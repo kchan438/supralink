@@ -1,0 +1,112 @@
+# SupraLink for BoostDeck
+
+SupraLink uses the existing BoostDeck app slot. The archive contains the native app, display resources and telemetry worker. The menu entry and dashboard title are **SupraLink**.
+
+The five-page emulator build follows the approved dashboard, oil pressure, engine coolant, intake/outside air and cylinder ignition order. The footer tabs select a page, and the native compositor animates the change horizontally. The four detail pages use the same card geometry as supra-can. The artwork contains static labels and icons. The ARM plugin draws the numeric values, markers, bars and ignition deviations from CDS pedal callbacks and diagnostic snapshots.
+
+The oil minimum and cooling workload are calculated references from supra-can. The ignition strips compare fresh cylinder angles against their median. Turn the iDrive knob in the footer or tap a tab to change pages. The blue bar displays the driver's accelerator percentage from `driving.acceleratorPedal` → `acceleratorPedal.position`. The red bar displays the numeric `driving.brakeContact` → `brakeContact` percentage. The red number sits above the bars and the blue number below. A valid zero displays 0%. An unavailable, invalid or out-of-scale value displays a slash and a dash label.
+
+Open **My Vehicle → SupraLink** and select **Drive overview**. The head unit subscribes locally and requests the current values when the dashboard becomes visible. It requests a 50 ms notification interval. A held pedal retains its last reported value until a change, error, or session end. The brake property's usable resolution on this Supra needs a parked check. [CDS catalog](https://bimmergestalt.github.io/BMWConnectedAnalysis/cds/)
+
+The separate diagnostic collector publishes after each diagnostic reply. The timings below describe that worker. On Drive overview it targets 50 ms for accelerator, boost and RPM, 100 ms for brake travel, and 250 ms for AFR. Oil pressure and RPM target 50 ms on Oil, manifold pressure targets 50 ms on Air, and each of the nine angles targets 100 ms on Ignition. The collector issues one request at a time, so actual intervals depend on reply times and competing reads. Due background channels gain priority as they age. The visible app checks its pipe every 50 ms. Oil, Air and Ignition can repaint every 100 ms. The DSC identity and four tire records take five staggered turns, targeting one read per wheel each second. The factory tire screen subscribes to updates. The wheel sensors' transmission intervals and the head unit's delivery latency still need measurement.
+
+Tap the boost dial to set the peak to the current valid reading. Each temperature tile has its own unit setting. Tapping the four-tire panel changes all four temperatures together. Tire pressure stays in PSI. The shift strip starts enabled. **Options → Toggle shift lights** hides or shows it. It starts lighting within 2,000 RPM of the 6,500 RPM target and flashes at 2 Hz at or above that target. Unit and shift-light preferences are saved in the writable BoostDeck plugin directory.
+
+| Reading | Target on its fast page | Target elsewhere while SupraLink is visible |
+|---|---|---|
+| Accelerator | 50 ms on Overview | 200 ms |
+| Boost | 50 ms on Overview | 100 ms |
+| Engine RPM | 50 ms on Overview and Oil | 100 ms |
+| Brake travel | 100 ms on Overview | 1 s |
+| Oil pressure | 50 ms on Oil | 500 ms |
+| Manifold pressure | 50 ms on Air | 500 ms |
+| Six cylinder angles and three ignition summary angles | 100 ms per angle on Ignition | 500 ms per angle |
+| AFR | 250 ms | 250 ms |
+| Intake, oil, coolant, transmission and radiator-outlet temperatures | 1 s | 1 s |
+| Pump target speed, actual speed and current, vehicle speed | 1 s | 1 s |
+| Outside temperature | 2 s | 2 s |
+| Tire pressure and temperature | About 1 s per wheel from the DSC cache | Same |
+
+The cooling page can redraw every 220 ms. Values derived from several channels update with their inputs. SupraLink stops the diagnostic worker when the dashboard is hidden.
+
+The collector prefers HSFZ. Five consecutive failed connects or broken exchanges trigger a MOST attempt, including after a previously working connection drops. A DME reply clears the failure count, including a negative UDS response. TCP connect alone does not clear it. If MOST cannot open, the worker continues trying HSFZ and allows 30 seconds before another tunnel attempt. A missing DSI library disables MOST for that worker. While the DME tunnel is active, the worker checks the configured HSFZ gateway every 30 seconds and returns to HSFZ after the DSC identity matches. If the tunnel disconnects, the visible plugin relaunches the worker and HSFZ gets the first attempt again.
+
+On MOST the collector sends only DME reads to ECU `0x12`, including transmission temperature (`22 46 50`). DSC brake travel uses HSFZ. For tires, the display starts an independent factory Vehicle reader when the diagnostic worker switches to MOST or its snapshots age past 1.8 seconds. This also covers startup without either diagnostic transport. The reader requests the measured pressure and temperature, TPM status, and vehicle units once per second from the registered Vehicle endpoint. It clears invalid wheel readings independently and expires status, units, and measurements after 3.5 seconds without a reply. A reply can contain cached wheel values. The tire profile applies to the resulting Celsius temperature with either source. Fresh HSFZ snapshots take priority and stop the factory reader. The local CDS pedal bars operate independently. The polling intervals above are HSFZ targets. Actual MOST coverage and refresh rates on T24081I still require a vehicle run.
+
+An eight-second host replay on Overview measured the following intervals between completed diagnostic replies. The 95th percentile means 95% of observed intervals were at or below that value. The byte count includes both HSFZ messages and excludes Ethernet and TCP overhead.
+
+| Simulated reply delay | Completed requests/s across all channels | HSFZ bytes/s | Accelerator p95 | Brake travel p95 | Each wheel's p95 |
+|---|---:|---:|---:|---:|---:|
+| 10 ms | 94 | 2,369 | 83 ms | 146 ms | 1.36–1.48 s |
+| 20 ms | 49 | 1,227 | 225 ms | 286 ms | 2.06–2.11 s |
+
+In the host compositor benchmark, drawing and encoding a changed detail frame took 1.1–1.3 ms of CPU time on the development PC. Timing the installed head unit requires a vehicle capture. For a comparison of collector-pipe intervals at 20 ms, run `test_latency.py "$OUT/host-collector" --reply-ms 20 --report-only`.
+
+The dial uses the turbo artwork from `supra-can/ui/assets/icons/turbo-cluster.svg`. Each wheel's temperature determines the solid fill of its tire icon and the color of its pressure and temperature readings.
+
+Choose **Options → Tire profile** to apply one preset to all four wheels. Selecting a model saves it and returns to the dashboard. Reopen the picker to see the current model. iDrive saves the stable model ID locally. The default is Michelin Pilot Sport 4 S. Blue means warming, green normal estimate, orange hot and red cool down. The build uses the supra-can tire catalog snapshot; pass `--profiles PATH/TO/supra-can/config/tire_temperature_profiles.json` to resources.py to use the owning checkout directly. A valid temperature from the DSC cache uses the same colors. Gray indicates a missing temperature.
+
+Oil, coolant and transmission readings are blue below 80 °C and turn red above 125, 115 and 120 °C respectively. The intervening range is green. Unit changes preserve these bands.
+
+## Request sources
+
+Drive overview stacks AFR, oil pressure in PSI, intake air temperature and outside temperature in the center column. Overview uses the existing oil pressure sample and its 500 ms polling target. The Oil page keeps its 50 ms target.
+
+The signal reference is `kchan438/supra-can` at `351aeee`. The HSFZ tester address is `F4`. The table lists the physical ECU destination and complete diagnostic request. Temperatures are decoded to Celsius and converted at display time.
+
+| Reading | ECU | Request | Positive payload interpretation |
+|---|---:|---|---|
+| Boost | 12 | 22 4205 | Big-endian word. `(raw × 20 / 256000 − 1.013) × 14.5038` PSI |
+| Shift lights | 12 | 22 4807 | Big-endian word divided by 2 RPM |
+| Accelerator pedal position | 12 | 22 5545 | Big-endian word × 0.025%. Accept raw 0–4000. The matching DME definition describes the bus pedal value |
+| Intake air | 12 | 22 580F | Byte × 0.75 − 48 °C |
+| Outside | 12 | 22 5512 | Byte × 0.5 − 40 °C |
+| Oil | 12 | 22 4402 | Big-endian word × 0.75 − 48 °C |
+| Coolant | 12 | 22 4300 | Big-endian word × 0.1 − 273.14 °C |
+| Transmission | 12 | 22 4650 | Byte × 0.75 − 48 °C |
+| DSC identity | 29 | 22 F150 | Require the exact positive response `62 F1 50 0F 25 10` before chassis reads |
+| Brake pedal travel | 29 | 22 DBF5 | Eight bytes. First signed big-endian word × 0.01 mm gives travel relative to zero. Diagnostic collector value in millimeters |
+| Tire pressure and temperature | 29 | 22 DC98 through 22 DC9B | 24 bytes per record. Assign by reported wheel position. An unavailable or duplicate assignment clears the affected corner. The reception counter and status control freshness independently of pressure and temperature |
+| AFR | 12 | 22 5889 | Original BoostDeck measured lambda = big-endian word × 16 / 65535, accepted from 0.5 through 2.0. Multiply by 14.7 for gasoline-equivalent AFR |
+
+The collector checks the response ECU, tester address, service, identifier and payload length. It sends read requests only. The emulator fixture supplies synthetic values. Figures from a replay do not establish compatibility with a particular car.
+
+## Five-page emulator results
+
+With the parked replay on the F32 X20511I guest, the dashboard displayed the four temperatures from the car photo (63, 63, 61 and 59 °F) with solid blue tires and blue numbers. The mixed-temperature replay showed green, amber and red tires. A missing reading produced a solid gray tire. The earlier DSC-calibrated dashboard included a brake setup screen. Capturing the same position twice displayed “More travel needed,” a moving replay displayed “Vehicle moving,” and a rejected DSC read displayed “No brake reading.” After saving 0 and 32 mm, a 16 mm sample filled half the brake bar. Signal loss restored the unavailable mark.
+
+On the F32 X20511I profile the guest displayed the fixture's 11.9 AFR and all four tire pressures (35.0, 35.3, 35.6 and 35.9 PSI). Each overview temperature control changed units by touch. A boost tap followed by one forward detent opened Oil, and a detail-temperature tap followed by one reverse detent returned to Overview. Direct touches selected all five footer tabs. The compositor test checks stationary outgoing pixels and moving incoming pixels in both directions. The appearance of the selector on Toyota's installed theme still needs a car check.
+
+## Earlier single-page emulator results
+
+On the BMW F32 X20511I Bimmulator profile, the native app opened from My Vehicle. The replay reached all 14 mapped requests and the dashboard received the collector's output through its child-process pipe. A CID tap reset the held 14.3 PSI peak to the current −0.2 PSI. Individual intake, outside, oil, coolant and transmission tiles changed units. A tire-panel tap switched all corners while pressure stayed in PSI. The strip lit progressively, flashed red above target and stayed hidden at redline when disabled in Options. Rejected diagnostic reads cleared the live gauges.
+
+Framebuffer checks on the styled dashboard verified the turbo artwork, centered digital values, right-aligned right tires, and temperature-based colors on all eight tire values and three fluid values. The replay also exercised the blue oil and red transmission bands and the gray unavailable state.
+
+The host replay compared all 17 populated outputs against the pinned Supra decoders. The upstream stock collector's paced transport test exceeded its ten-second deadline on both the feature checkout and an independent export of its base commit. Vehicle firmware T24081I has not been tested with this package.
+
+## Build and test
+
+From this directory on Linux, supply the staged firmware root, the ARM-capable Clang and LLD paths for the plugin, QNX SDP 6.5 for the diagnostic worker, and an output directory. The worker uses the same qcc ARM configuration as the stock native build. The default build uses the emulator's isolated socket stack and guest-forwarded port 46801. An explicitly configured vehicle build accepts the IPv4 address identified by Supra ENET discovery through `SUPRALINK_VEHICLE_GATEWAY` and uses port 6801.
+
+For an installer-managed vehicle build, set `SUPRALINK_VEHICLE_GATEWAY=installer` when invoking `build.sh` and supply the T24081I runtime root. The worker reads the installer's per-app `gateway-ip.txt` and connects on port 6801. A missing or invalid address triggers an immediate MOST attempt. Package the result in a separate output directory from the emulator build. The resulting ZIP contains five native files for the BoostDeck slot. The stock Windows installer embeds its own apps at build time.
+
+```sh
+python3 resources.py "$OUT/BoostDeck" --font "$BOLD_FONT_PATH" --regular "$REGULAR_FONT_PATH"
+bash build.sh "$STAGED_ROOT" "$OUT"
+python3 package.py "$OUT/BoostDeck" "$OUT/SupraLink-emulator.zip"
+cc -std=c99 -Wall -Wextra -Werror -I"$OUT" test_dashboard.c -o "$OUT/test-dashboard"
+"$OUT/test-dashboard"
+c++ -std=c++17 -Wall -Wextra -Werror test_cds_pedals.cpp -o "$OUT/test-cds-pedals"
+"$OUT/test-cds-pedals"
+c++ -std=c++98 -Wall -Wextra -Werror -I"$OUT" test_readout.cpp -lz -o "$OUT/test-readout"
+"$OUT/test-readout"
+make -C .. test-supralink
+python3 -B test_latency.py ../../build/tests/host-worker
+```
+
+Pass `--supra-tree PATH` to the replay test to compare engine outputs with the referenced Supra checkout. Separate assertions check pedal endpoints, AFR and wheel assignments. Set the emulator phase file to `drive` for repeating pedal and RPM sweeps.
+
+Set the phase to `colors` for four active tires across three temperature bands, or `limits` for cold oil, normal coolant and hot transmission fluid. The `parked`, `parked-half` and `parked-press` phases provide 0, 16 and 32 mm of brake travel at zero speed. The `parked-no-brake` phase rejects the brake read. All four parked phases retain the reported 59–63 °F wheel temperatures with stationary transmission counters.
+
+Use a private copy of the F32 profile that already runs BoostDeck. Place the five app files in its existing read-only BoostDeck app folder and the matching worker in its existing writable BoostDeck worker location. The simulator's forwarding rule should point guest port 46801 to the host fixture. Start `fixture.py --phase PATH --trace JSONL --port PORT` on loopback. The phase file accepts `0` for a partial shift bar, `1` for redline, and `2` for rejected diagnostic reads. Both populated phases have deliberately shuffled wheel records.

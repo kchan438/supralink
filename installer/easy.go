@@ -1,0 +1,158 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+)
+
+type request struct {
+	Apps                                []string
+	Head, Gateway, Local, Fingerprint   string
+	ServicePassword                     string
+	Version, DisplayResolution          string
+	WiFi, CheckOnly, Uninstall, CarPlay bool
+}
+
+type outcome struct {
+	State, Message, Head, Gateway, Local, Fingerprint string
+}
+
+func choose(names []string) ([]plugin, error) {
+	return selectMenus(names, false)
+}
+
+func selectMenus(names []string, removal bool) ([]plugin, error) {
+	available := apps
+	if removal {
+		available = append(append([]plugin(nil), apps...),
+			plugin{name: "ExhaustFlap", connector: "120"})
+	}
+	var selected []plugin
+	seen := map[string]bool{}
+	for _, name := range names {
+		if seen[name] {
+			return nil, errors.New("One menu was selected twice.")
+		}
+		seen[name] = true
+		for _, app := range available {
+			if app.name == name {
+				selected = append(selected, app)
+				break
+			}
+		}
+	}
+	if len(selected) == 0 || len(selected) != len(names) {
+		return nil, errors.New("Choose at least one available menu.")
+	}
+	if !removal && ((seen["MhdMaps"] && seen["Bootmod3Suite"]) ||
+		(seen["MgFlasher"] && (seen["MhdMaps"] || seen["Bootmod3Suite"]))) {
+		return nil, errors.New("Choose the tuning suite that matches your car: MHD+, Bootmod3, or MG Flasher.")
+	}
+	return selected, nil
+}
+
+func perform(in request) outcome {
+	fail := func(err error) outcome { return outcome{Message: err.Error()} }
+	targetApp := "BoostDeck"
+	if in.Uninstall {
+		targetApp = "ShiftDeck"
+	}
+	if in.CarPlay || (in.CheckOnly && in.Uninstall) || len(in.Apps) != 1 || in.Apps[0] != targetApp {
+		return fail(errors.New("Choose Install SupraLink or Remove ShiftDeck."))
+	}
+	selection, err := choose(in.Apps)
+	if err != nil {
+		return fail(err)
+	}
+	in.normalizeAddresses()
+	if _, err := usableIP(in.Gateway); err != nil {
+		return fail(err)
+	}
+	var target endpoint
+	if in.Head == "" {
+		target, err = findHead(in.WiFi, in.Gateway)
+		if err != nil {
+			return fail(err)
+		}
+	} else {
+		if _, err := usableIP(in.Head); err != nil {
+			return fail(err)
+		}
+		target = endpoint{Head: in.Head, Gateway: in.Gateway, Local: in.Local}
+	}
+	settings := vehicleInput{Head: target.Head, Gateway: target.Gateway, Local: target.Local,
+		Fingerprint: in.Fingerprint, WiFi: in.WiFi, Version: strings.TrimSpace(in.Version),
+		DisplayResolution: in.DisplayResolution, ServicePassword: in.ServicePassword}
+	client, socket, observed, err := sshConnect(settings)
+	if err != nil {
+		if observed != "" && observed != in.Fingerprint {
+			return outcome{State: "trust", Head: target.Head, Gateway: target.Gateway, Local: target.Local, Fingerprint: observed}
+		}
+		if in.ServicePassword == "" && observed != "" && observed == in.Fingerprint &&
+			strings.Contains(err.Error(), "ssh: unable to authenticate") {
+			return outcome{State: "password", Message: "The head unit did not accept an SSH key from this PC."}
+		}
+		return fail(fmt.Errorf("SSH could not connect to %s. Check that temporary SSH access is enabled. %w", target.Head, err))
+	}
+	defer client.Close()
+	runner := remote{client: client, socket: socket}
+	kernel, err := runner.run("uname -a", nil, 1024)
+	if err != nil {
+		return fail(err)
+	}
+	runner.split = strings.Contains(strings.ToLower(string(kernel)), "hu-jacinto")
+	settings.Split = runner.split
+	if in.Uninstall {
+		return removeShiftDeck(runner, selection)
+	}
+	result := inspect(runner, settings, checkGateway)
+	if !result.Ready {
+		return fail(errors.New(result.Result))
+	}
+	if result.Version != "NBTevo_T24081I" || result.screen != (panel{1280, 480}) {
+		return fail(errors.New("This SupraLink build targets NBTevo_T24081I with a 1280 Ã— 480 display."))
+	}
+	if err := checkAppLayouts(result.screen, selection); err != nil {
+		return fail(err)
+	}
+	if in.CheckOnly {
+		if err := checkConnectors(runner, selection...); err != nil {
+			return fail(err)
+		}
+		return outcome{State: "checked", Message: fmt.Sprintf("Compatible head unit: %s (%s). Gateway: %s. Selected connectors are available.", result.Version, result.Display, target.Gateway)}
+	}
+	backup, err := install(runner, target.Gateway, result.screen, false, selection...)
+	if err != nil {
+		if backup != "" {
+			return fail(fmt.Errorf("%w. Head-unit transaction folder %s", err, backup))
+		}
+		return fail(err)
+	}
+	return outcome{State: "installed", Message: fmt.Sprintf(
+		"SupraLink installed and verified on %s (%s). Save the backup path and restart iDrive while parked. Backup: %s",
+		result.Version, result.Display, backup)}
+}
+
+func removeShiftDeck(runner remoteRunner, selection []plugin) outcome {
+	backup, count, err := uninstall(runner, selection)
+	if err != nil {
+		message := err.Error()
+		if backup != "" {
+			message += " Transaction folder: " + backup
+		}
+		return outcome{Message: message}
+	}
+	if count == 0 {
+		return outcome{State: "uninstalled", Message: "ShiftDeck is already absent."}
+	}
+	return outcome{State: "uninstalled", Message: "ShiftDeck removed. Restart iDrive while parked. Backup: " + backup}
+}
+
+func (in *request) normalizeAddresses() {
+	in.Head = strings.TrimSpace(in.Head)
+	in.Gateway = strings.TrimSpace(in.Gateway)
+	if in.Gateway == "" {
+		in.Gateway = "169.254.21.3"
+	}
+}

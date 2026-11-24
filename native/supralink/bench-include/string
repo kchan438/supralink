@@ -1,0 +1,7 @@
+// Only referenced by const reference in the QNX framework interface.
+namespace std {
+template<class> class allocator;
+template<class> struct char_traits;
+template<class C,class T,class A> class basic_string;
+typedef basic_string<char,char_traits<char>,allocator<char> > string;
+}

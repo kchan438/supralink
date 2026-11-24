@@ -1,0 +1,96 @@
+#ifndef SUPRALINK_DASHBOARD_H
+#define SUPRALINK_DASHBOARD_H
+#include <stdint.h>
+
+enum channel { BOOST, RPM, PEDAL, BRAKE, AFR, INTAKE, OUTSIDE, OIL, COOLANT, TRANS,
+               FL_P, FL_T, FR_P, FR_T, RL_P, RL_T, RR_P, RR_T,
+               PRESSURE, RADIATOR, PUMP_TARGET, PUMP_ACTUAL, PUMP_AMPS, SPEED, MANIFOLD, CYL1, CYL2, CYL3, CYL4, CYL5, CYL6, IGN_OUTPUT, IGN_ACTUAL, IGN_TARGET, CHANNELS };
+#define BIT(ch) ((uint64_t)1 << (ch))
+#define WHEEL_BITS ((uint64_t)255 << FL_P)
+struct snapshot {
+    uint64_t time, valid;
+    unsigned recent_tires, page;
+    double value[CHANNELS];
+    uint64_t brake_read, speed_read;
+};
+static inline void put(struct snapshot *s, unsigned ch, double value) {
+    s->valid |= BIT(ch);
+    s->value[ch] = value;
+}
+struct scalar { unsigned channel, target, service, id, bytes, interval; };
+/* supra-can origin/main 351aeee: config/pids.json, diagnostic_readings.json.
+ * Keep temperatures in Celsius until the last display conversion. */
+static const struct scalar channels[] = {
+    {BOOST,0x12,0x22,0x4205,2,100}, {RPM,0x12,0x22,0x4807,2,100},
+    {PEDAL,0x12,0x22,0x5545,2,200}, {INTAKE,0x12,0x22,0x580f,1,1000},
+    {OUTSIDE,0x12,0x22,0x5512,1,2000}, {OIL,0x12,0x22,0x4402,2,1000},
+    {COOLANT,0x12,0x22,0x4300,2,1000}, {TRANS,0x12,0x22,0x4650,1,1000},
+    {BRAKE,0x29,0x22,0xdbf5,8,1000}, {AFR,0x12,0x22,0x5889,2,250},
+    {PRESSURE,0x12,0x22,0x4436,2,500},
+    {RADIATOR,0x12,0x22,0x5890,1,1000},
+    {PUMP_TARGET,0x12,0x22,0x4306,1,1000},
+    {PUMP_ACTUAL,0x12,0x22,0x58ea,1,1000},
+    {PUMP_AMPS,0x12,0x22,0x58ed,1,1000},
+    {SPEED,0x12,0x22,0x4ab1,2,1000},
+    {MANIFOLD,0x12,0x22,0x4a2d,2,500},
+    {CYL1,0x12,0x22,0x4a49,2,500},
+    {CYL2,0x12,0x22,0x4a4a,2,500},
+    {CYL3,0x12,0x22,0x4a4c,2,500},
+    {CYL4,0x12,0x22,0x4a4d,2,500},
+    {CYL5,0x12,0x22,0x4a4e,2,500},
+    {CYL6,0x12,0x22,0x4a4f,2,500},
+    {IGN_OUTPUT,0x12,0x22,0x5624,1,500},
+    {IGN_ACTUAL,0x12,0x22,0x59fa,1,500},
+    {IGN_TARGET,0x12,0x22,0x59fd,1,500}
+};
+static inline int scalar_value(const struct scalar *r,const unsigned char *d,unsigned n,double *v) {
+    if(n!=r->bytes) return 0;
+    unsigned raw=n==1?d[0]:256u*d[0]+d[1];
+    switch(r->channel) {
+    case PRESSURE: *v=raw*.0145038; return raw!=65535;
+    case SPEED: *v=raw*.00621371; return raw!=65535;
+    case PUMP_TARGET: case PUMP_ACTUAL: *v=raw; return 1;
+    case PUMP_AMPS: *v=raw*.5; return raw!=255;
+    case CYL1: case CYL2: case CYL3: case CYL4: case CYL5: case CYL6:
+        *v=(int16_t)raw/10.; return raw!=65535;
+    case IGN_OUTPUT: case IGN_ACTUAL: case IGN_TARGET: *v=(int8_t)raw*.75; return 1;
+    case MANIFOLD: case BOOST: *v=(raw*20.0/256000.0-1.013)*14.5038; return raw!=65535;
+    case RPM: *v=raw/2.0; return raw!=65535;
+    case PEDAL: *v=raw*.025; return raw<=4000;
+    case BRAKE: *v=(int16_t)raw*.01; return raw!=0x7fff && raw!=0x8000;
+    case AFR: {
+        double lambda=raw*16./65535.;
+        *v=lambda*14.7; return lambda>=.5 && lambda<=2.;
+    }
+    case OUTSIDE: *v=raw*.5-40; return raw!=255;
+    case COOLANT: *v=raw*.1-273.14; return *v>=-48 && *v<=150;
+    case RADIATOR: case OIL: case TRANS: case INTAKE:
+        *v=raw*.75-48; return *v>=-48 && *v<=200 && raw!=255;
+    default: return 0;
+    }
+}
+static inline int wheel(const unsigned char *d,unsigned n,double *psi,double *c) {
+    if(n!=24 || d[17]>1 || (d[18]!=0 && d[18]!=1 && d[18]!=3 && d[18]!=4)) return -1;
+    unsigned pressure=d[5]*256u+d[6];
+    if(!pressure || pressure>6000 || d[7]>200) return -1;
+    *psi=pressure*.0145037738; *c=(int)d[7]-50;
+    unsigned corner=d[4]&15;
+    return d[4]<=0xc3 && corner<4 ? (int)corner : -1;
+}
+struct tire_profile { const char *id, *name; double normal, hot, cooldown; };
+struct tire_style {
+    unsigned band, image;
+};
+static inline struct tire_style tire_style_for(const struct snapshot *s,unsigned corner,const struct tire_profile *p) {
+    unsigned temperature=FL_T+2*corner;
+    double c=s->value[temperature];
+    unsigned band=(s->valid&BIT(temperature))?(c<p->normal?1:c<p->hot?2:c<p->cooldown?3:4):0;
+    struct tire_style style={band,51900+band};
+    return style;
+}
+static inline int lights(double rpm,uint64_t now) {
+    if(rpm>=6500) return (now/250)%2 ? 13 : 14;
+    if(rpm<=4500) return 0;
+    return (int)((rpm-4500)*12/2000);
+}
+#endif

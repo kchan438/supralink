@@ -1,0 +1,415 @@
+#include "../src/plugin_factory.h"
+#include "dashboard.h"
+#include "factory_tires.h"
+#include "cds_pedals.h"
+#include "guest_io.h"
+#include "readout.h"
+#include "topic_screen.h"
+
+namespace bmw {
+// F32 libCoreFramework.A stores the image path followed by its 24-byte buffer.
+class BufferStream { unsigned storage[6]; public: ~BufferStream(); };
+class Image {
+    BasicString<char> path;
+    BufferStream stream;
+public:
+    Image(const unsigned char*,unsigned);
+};
+}
+
+extern "C" {
+struct timespec32 { int sec,nsec; };
+struct pollfd { int fd; short events,revents; };
+int pipe(int*),read(int,void*,unsigned),poll(pollfd*,unsigned,int);
+int kill(int,int),waitpid(int,int*,int);
+int spawn(const char*,int,const int*,const void*,char *const*,char *const*);
+int clock_gettime(int,timespec32*),snprintf(char*,unsigned,const char*,...);
+int strcmp(const char*,const char*);
+void *fopen(const char*,const char*);
+unsigned fread(void*,unsigned,unsigned,void*),fwrite(const void*,unsigned,unsigned,void*);
+int fclose(void*),rename(const char*,const char*);
+}
+namespace {
+const char profilePreference[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/tire-profile";
+const tire_profile profiles[]={
+#define TIRE_PROFILE(i,id,name,normal,hot,cooldown) {id,name,normal,hot,cooldown},
+#include "tire_profiles.inc"
+#undef TIRE_PROFILE
+};
+unsigned profileIndex(const char *id) {
+    for(unsigned i=0;i<sizeof profiles/sizeof profiles[0];++i)
+        if(strcmp(profiles[i].id,id)==0) return i;
+    return sizeof profiles/sizeof profiles[0];
+}
+unsigned idLength(const char *id) { unsigned n=0; while(id[n]) ++n; return n; }
+unsigned loadTireProfile() {
+    char id[96]={0};
+    void *file=fopen(profilePreference,"rb");
+    if(file) {
+        unsigned count=fread(id,1,sizeof id,file);
+        fclose(file);
+        if(count && count<sizeof id) {
+            unsigned found=profileIndex(id);
+            if(found<sizeof profiles/sizeof profiles[0] && idLength(profiles[found].id)==count) return found;
+        }
+    }
+    return profileIndex("michelin-pilot-sport-4-s");
+}
+const unsigned poll_key=0x53554c4b;
+const int qnx_wait_nohang=0x0040;
+char collectorPath[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/boostdeck-collector-qnx";
+char collectorLibs[]="LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib";
+const char prefs[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/supralink.prefs";
+uint64_t milliseconds() {
+    timespec32 t;
+    if(clock_gettime(2,&t)) return 0;
+    return (uint64_t)(unsigned)t.sec*1000+(unsigned)t.nsec/1000000;
+}
+int step(double value,double low,double high,int count) {
+    if(value<=low) return 0;
+    if(value>=high) return count;
+    return (int)((value-low)*count/(high-low)+.5);
+}
+}
+class SupraLink: public bmw::PluginApp {
+    int child,input;
+    int control[2];
+    unsigned sentPage;
+    unsigned selectedTire;
+    unsigned used;
+    snapshot pending;
+    snapshot primary;
+    int tireChild,tireInput;
+    unsigned tireUsed;
+    uint64_t tireRetry;
+    factory_tires tirePending,factory;
+    bool visible, have_peak;
+    unsigned settings, generation, images[13];
+    CdsPedals pedals;
+    unsigned cdsFault;
+    uint64_t retry;
+    double peak;
+    snapshot data;
+    readout::Renderer renderer;
+    topics::Screen topics;
+    char previous_text[19][32];
+    unsigned previous_band[19];
+    struct Preferences { unsigned bits; int legacyTravel[2]; } disk;
+    bool save() {
+        const char tmp[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/supralink.prefs.tmp";
+        void *f=fopen(tmp,"wb");
+        if(f) {
+            disk.bits=settings;
+            bool ok=fwrite(&disk,sizeof disk,1,f)==1;
+            return fclose(f)==0 && ok && rename(tmp,prefs)==0;
+        }
+        return false;
+    }
+    void closeInput() {
+        if(input>=0) close(input);
+        input=-1; used=0;
+        for(int i=0;i<2;++i) {
+            if(control[i]>=0) close(control[i]);
+            control[i]=-1;
+        }
+    }
+    void sendPage() {
+        // One outstanding byte, acknowledged in the next collector snapshot.
+        // Keep the read end open locally so a child exit cannot raise SIGPIPE.
+        unsigned char page=(unsigned char)topics.page;
+        if(control[1]>=0 && data.page==sentPage && page!=sentPage &&
+           write(control[1],&page,1)==1) sentPage=page;
+    }
+    void stopChild() { if(child>0) kill(child,15); closeInput(); }
+    void closeTires() {
+        if(tireInput>=0) close(tireInput);
+        tireInput=-1; tireUsed=0; factory=factory_tires();
+    }
+    void stopTires() {
+        if(tireChild>0 && tireInput>=0) kill(tireChild,15);
+        closeTires();
+    }
+    void reap() {
+        if(child>0 && waitpid(child,0,qnx_wait_nohang)==child) child=-1;
+        if(tireChild>0 && waitpid(tireChild,0,qnx_wait_nohang)==tireChild) {
+            tireChild=-1; closeTires();
+        }
+    }
+    void serviceTires(uint64_t now) {
+        if(hsfz_tire_source(&primary,now)) {
+            if(tireInput>=0) stopTires();
+            tireRetry=0;
+            return;
+        }
+        if(tireChild<=0 && now>=tireRetry) {
+            tireRetry=now+5000;
+            int nullfd=open("/dev/null",2), ends[2];
+            if(nullfd>=0) {
+                if(!pipe(ends)) {
+                    char mode[]="--factory-tires";
+                    char *args[]={collectorPath,mode,0}, *env[]={collectorLibs,0};
+                    int descriptors[]={nullfd,ends[1],nullfd};
+                    tireChild=spawn(collectorPath,3,descriptors,0,args,env);
+                    close(ends[1]);
+                    if(tireChild>0) tireInput=ends[0]; else close(ends[0]);
+                }
+                close(nullfd);
+            }
+        }
+        for(unsigned i=0;tireInput>=0 && i<16;++i) {
+            pollfd fd={tireInput,1,0};
+            if(poll(&fd,1,0)<=0) break;
+            int n=read(tireInput,(char*)&tirePending+tireUsed,sizeof tirePending-tireUsed);
+            if(n<=0) { stopTires(); break; }
+            tireUsed+=n;
+            if(tireUsed==sizeof tirePending) { factory=tirePending; tireUsed=0; }
+        }
+    }
+    void start(uint64_t now) {
+        if(child>0 || now<retry) return;
+        char *argv[]={collectorPath,0}, *env[]={collectorLibs,0};
+        closeInput();
+        int nullfd=open("/dev/null",2);
+        if(nullfd>=0) {
+            int ends[2];
+            if(!pipe(ends)) {
+                int command[2];
+                if(!pipe(command)) {
+                    control[0]=command[0]; control[1]=command[1];
+                    int descriptors[]={control[0],ends[1],nullfd};
+                    child=spawn(collectorPath,3,descriptors,0,argv,env);
+                }
+                close(ends[1]);
+                input=ends[0];
+                if(child>0) { sentPage=primary.page=data.page=0; sendPage(); }
+                else closeInput();
+            }
+            close(nullfd);
+        }
+        if(retry==0) trace_event(child>0?"SupraLink child launched\n":"SupraLink child launch failed\n");
+        retry=now+2000;
+    }
+    bool valid(unsigned ch) const { return (data.valid & BIT(ch))!=0; }
+    void text(unsigned i,const char *s,unsigned band=5) {
+        if(previous_band[i]==band && strcmp(previous_text[i],s)==0) return;
+        unsigned size=renderer.draw(i,s,band);
+        if(!size) return;
+        const bmw::Image image(renderer.png,size);
+        updateModel(110+i,image);
+        snprintf(previous_text[i],sizeof previous_text[i],"%s",s);
+        previous_band[i]=band;
+    }
+    void image(unsigned i,unsigned resource) {
+        if(images[i]==resource) return;
+        updateModel(70+i,bmw::ImageID(resource));
+        images[i]=resource;
+    }
+    bool fahrenheit(unsigned bit) const { return !(settings & (1u<<bit)); }
+    void temp(unsigned label,unsigned ch,unsigned bit,unsigned band=5) {
+        char s[48];
+        const bool f=fahrenheit(bit);
+        if(valid(ch)) snprintf(s,sizeof s,"%.0f^%s",f?data.value[ch]*1.8+32:data.value[ch],f?"F":"C");
+        else snprintf(s,sizeof s,"--^%s",f?"F":"C");
+        text(label,s,band);
+    }
+    void refresh(uint64_t now) {
+        char s[48];
+        select_tire_source(&data,&primary,&factory,now);
+        if(valid(BOOST)) {
+            snprintf(s,sizeof s,"%.1f",data.value[BOOST]);
+        } else snprintf(s,sizeof s,"--");
+        if(visible) {
+            unsigned size=topics.draw(data,fahrenheit(7+topics.page),now);
+            if(size) updateModel(150,bmw::Image(topics.png,size));
+        }
+        if(topics.page && !topics.direction) return;
+        text(0,s);
+        if(have_peak) snprintf(s,sizeof s,"%.1f",peak);
+        else snprintf(s,sizeof s,"--");
+        text(1,s,3);
+        if(valid(AFR)) snprintf(s,sizeof s,"%.1f",data.value[AFR]);
+        else snprintf(s,sizeof s,"--");
+        text(2,s);
+        if(valid(PRESSURE)) snprintf(s,sizeof s,"%.1f",data.value[PRESSURE]);
+        else snprintf(s,sizeof s,"--");
+        text(17,s);
+        temp(3,INTAKE,1);
+        temp(4,OUTSIDE,2);
+        for(unsigned i=0;i<4;++i) {
+            unsigned ch=FL_P+2*i;
+            if(valid(ch)) snprintf(s,sizeof s,"%.1f PSI",data.value[ch]); else snprintf(s,sizeof s,"-- PSI");
+            const tire_style style=tire_style_for(&data,i,&profiles[selectedTire]);
+            text(8+2*i,s,style.band);
+            temp(9+2*i,ch+1,6,style.band);
+            image(9+i,style.image);
+        }
+        image(8,51800+(have_peak?1+step(peak,-14.5038,29.0076,90):0));
+        image(0,51000+(valid(BOOST)?1+step(data.value[BOOST],-14.5038,29.0076,90):0));
+        for(unsigned i=0;i<2;++i) {
+            double percent=pedals.percent(i);
+            image(1+i,53000+i*300+(percent>=0 ? 1+step(percent,0,100,297) : 0));
+            if(percent<0) snprintf(s,sizeof s,"--");
+            else if(percent==(unsigned)percent) snprintf(s,sizeof s,"%u%%",(unsigned)percent);
+            else snprintf(s,sizeof s,"%.1f%%",percent);
+            text(i==0 ? 18 : 16,s,i==0 ? 1 : 4);
+        }
+        for(unsigned i=0;i<3;++i) {
+            const double hot=i==0?125:i==1?115:120;
+            double v=data.value[OIL+i];
+            unsigned band=valid(OIL+i)?(v<80?1:v<=hot?2:4):0;
+            temp(5+i,OIL+i,3+i,band);
+            unsigned pos=v<80?step(v,20,80,9):v<=hot?9+step(v,80,hot,22):31+step(v,hot,hot+15,9);
+            image(3+i,51400+(valid(OIL+i)?1+pos:0));
+        }
+        image(6,51600+((settings&1)?(valid(RPM)?lights(data.value[RPM],now):0):15));
+    }
+    void schedule() {
+        bmw::Parcel p; p.writeUInt32(poll_key); p.writeUInt32(generation);
+        bmw::Message m(0x40000003,p); post(m,visible?50:400);
+    }
+public:
+    SupraLink(bmw::IDispatcher& d,bmw::BasicString<char> n,unsigned a,unsigned b,bmw::RHMIInterfaceVersion v,
+              const bmw::Bundle& cfg,const bmw::Bundle& res)
+       : PluginApp(d,n,a,b,v,cfg,res),child(-1),input(-1),sentPage(0),selectedTire(0),used(0),pending(),primary(),
+         tireChild(-1),tireInput(-1),tireUsed(0),tireRetry(0),tirePending(),factory(),visible(false),have_peak(false),settings(1),
+         generation(0),images(),pedals(),cdsFault(0),retry(0),peak(0),data(),previous_text(),previous_band(),disk() { control[0]=control[1]=-1; }
+    ~SupraLink() { onFinalize(); }
+    bool onFinalize() {
+        pedals.disconnect(*this);
+        visible=false; ++generation; stopChild(); stopTires(); reap();
+
+        return true;
+    }
+    bool visibility(const bmw::Parcel& p) {
+        bool v;
+        if(p.readBool(v) && visible!=v) {
+            visible=v;
+            trace_event(v?"SupraLink state shown\n":"SupraLink state hidden\n");
+            if(!v) { pedals.disconnect(*this); stopChild(); stopTires(); primary=snapshot(); data.valid=0; }
+            else { retry=0; uint64_t now=milliseconds(); tireRetry=now+DIAGNOSTIC_TTL_MS; pedals.connect(*this,now); start(now); }
+        }
+        return true;
+    }
+    void select(int page) {
+        if(page==topics.page) return;
+        topics.select(page,milliseconds());
+        sendPage();
+        for(unsigned i=0;i<7;++i) setProperty(320+i,3,bmw::Parcel(page==0));
+        for(unsigned i=0;i<4;++i)
+            setProperty(360+i,3,bmw::Parcel(page==(i<2?int(i)+1:3)));
+        updateModel(151,bmw::ImageID(52000+page));
+        trace_event("SupraLink page changed\n");
+        refresh(milliseconds());
+    }
+    template<unsigned Page> bool focus(const bmw::Parcel& p) {
+        bool gained=false;
+        if(visible && p.readBool(gained) && gained) select(Page);
+        return true;
+    }
+    template<unsigned A> bool action(const bmw::Parcel&) {
+        uint64_t now=milliseconds();
+        if(A==13) {
+            if(topics.page>0 && topics.page<=3) {
+                settings^=1u<<(7+topics.page); save(); topics.force=true; refresh(now);
+            }
+            return true;
+        }
+        if(A>=8) { select(int(A)-8); return true; }
+        if(A && topics.page) return true;
+        refresh(now);
+        if(A==7) { have_peak=valid(BOOST); if(have_peak) peak=data.value[BOOST]; }
+        else { settings^=1u<<A; save(); }
+        refresh(now);
+        return true;
+    }
+    void showTireProfile() {
+        char label[144];
+        const char *model=profiles[selectedTire].name;
+        const char *space=model;
+        while(*space && *space!=' ') ++space;
+        snprintf(label,sizeof label,"Current: %s",*space ? space+1 : model);
+        updateModel(152,bmw::BasicString<char>(label));
+    }
+    template<unsigned Index> bool chooseTire(const bmw::Parcel&) {
+        const char tmp[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/tire-profile.tmp";
+        const char *id=profiles[Index].id;
+        unsigned n=idLength(id);
+        void *f=fopen(tmp,"wb");
+        bool ok=false;
+        if(f) {
+            bool written=fwrite(id,1,n,f)==n;
+            ok=fclose(f)==0 && written && rename(tmp,profilePreference)==0;
+        }
+        if(!ok) {
+            updateModel(152,bmw::BasicString<char>("Could not save tire profile"));
+            return false;
+        }
+        selectedTire=Index;
+        showTireProfile();
+        if(visible) refresh(milliseconds());
+        return true;
+    }
+    bool onInit() {
+        selectedTire=loadTireProfile();
+        showTireProfile();
+        void *f=fopen(prefs,"rb");
+        if(f) {
+            unsigned n=fread(&disk,1,sizeof disk,f);
+            char extra;
+            if((n==sizeof disk.bits || n==sizeof disk) && !fread(&extra,1,1,f) && disk.bits<2048) {
+                settings=disk.bits;
+            }
+            fclose(f);
+        }
+        typedef bmw::Delegate<bool,const bmw::Parcel&> Handler;
+        Handler h; h.m_obj=this;
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::visibility>;
+        addHandler(100,11,h);
+#define REGISTER(bit) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::action<bit> >; addHandler(40+bit,h)
+        REGISTER(0); REGISTER(1); REGISTER(2); REGISTER(3); REGISTER(4); REGISTER(5); REGISTER(6); REGISTER(7);
+        REGISTER(8); REGISTER(9); REGISTER(10); REGISTER(11); REGISTER(12); REGISTER(13);
+#undef REGISTER
+#define TIRE_PROFILE(i,id,name,normal,hot,cooldown) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::chooseTire<i> >; addHandler(1001+3*i,h);
+#include "tire_profiles.inc"
+#undef TIRE_PROFILE
+#define FOCUS(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::focus<i> >; addHandler(350+i,1,h)
+        FOCUS(0); FOCUS(1); FOCUS(2); FOCUS(3); FOCUS(4);
+#undef FOCUS
+        ++generation; refresh(milliseconds()); schedule(); return true;
+    }
+    bool onError(unsigned code,const bmw::BasicString<char>& detail) {
+        __atomic_store_n(&cdsFault,1,__ATOMIC_RELEASE);
+        return PluginApp::onError(code,detail);
+    }
+    bool invokeDataUpdate(unsigned key,const bmw::Parcel& p) {
+        if(key!=poll_key) return PluginApp::invokeDataUpdate(key,p);
+        unsigned g;
+        if(!p.readUInt32(g) || g!=generation) return true;
+        reap();
+        uint64_t now=milliseconds();
+        if(__atomic_exchange_n(&cdsFault,0,__ATOMIC_ACQ_REL)) pedals.disconnect(*this);
+        if(visible) { pedals.connect(*this,now); start(now); }
+        for(unsigned i=0;visible && input>=0 && i<16;++i) {
+            pollfd f={input,1,0};
+            if(poll(&f,1,0)<=0) break;
+            int n=read(input,(char*)&pending+used,sizeof pending-used);
+            if(n<=0) { closeInput(); break; }
+            used+=n;
+            if(used==sizeof pending) {
+                used=0; now=milliseconds();
+                if(factory_fresh(pending.time,now,DIAGNOSTIC_TTL_MS) && pending.time>=primary.time) {
+                    if(!primary.time) trace_event("SupraLink display received telemetry\n");
+                    primary=pending;
+                    if((primary.valid&BIT(BOOST)) && (!have_peak || primary.value[BOOST]>peak)) {
+                        have_peak=true; peak=primary.value[BOOST];
+                    }
+                }
+            }
+        }
+        if(visible) { serviceTires(now); refresh(now); sendPage(); }
+        schedule(); return true;
+    }
+};
+extern "C" {
+PluginAppInfo pluginAppInfo={1,"BoostDeck","owner-development",1,create_app<SupraLink>,destroy_app};
+}

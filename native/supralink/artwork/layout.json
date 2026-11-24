@@ -1,0 +1,60 @@
+[
+ [
+  ["value", "OIL_PRESSURE", 41, 60, 600, 86, 0, 0],
+  ["bar", "OIL_PRESSURE", 41, 169, 600, 7, 0, 90],
+  ["value", "OIL_PRESSURE_MIN", 41, 288, 303, 33, 0, 0],
+  ["value", "OIL_PRESSURE_MARGIN", 355, 285, 297, 45, 0, 0],
+  ["status", "OIL_PRESSURE_MARGIN", 355, 346, 303, 19, 0, 0],
+  ["value", "OIL_TEMP", 780, 25, 358, 51, 0, 0],
+  ["thermal", "OIL_TEMP", 712, 102, 422, 11, 176, 257],
+  ["value", "RPM", 712, 247, 422, 49, 0, 0],
+  ["bar", "RPM", 712, 314, 422, 7, 0, 7000]
+ ],
+ [
+  ["value", "COOLANT_TEMP_F", 41, 68, 556, 80, 0, 0],
+  ["thermal", "COOLANT_TEMP_F", 41, 169, 556, 11, 176, 240],
+  ["value", "RADIATOR_OUTLET_TEMP", 41, 296, 300, 36, 0, 0],
+  ["value", "COOLANT_RADIATOR_DELTA", 366, 296, 278, 36, 0, 0],
+  ["value", "COOLING_WORKLOAD_INDEX", 956, 14, 183, 44, 0, 0],
+  ["bar", "COOLING_WORKLOAD_INDEX", 667, 76, 469, 7, 0, 100],
+  ["value", "WATER_PUMP_TARGET", 667, 210, 220, 39, 0, 0],
+  ["value", "WATER_PUMP_ACTUAL", 918, 210, 220, 39, 0, 0],
+  ["bar", "WATER_PUMP_ACTUAL", 667, 274, 469, 7, 0, 255],
+  ["value", "WATER_PUMP_CURRENT", 962, 332, 176, 35, 0, 0]
+ ],
+ [
+  ["value", "INTAKE_TEMP", 44, 77, 491, 57, 0, 0],
+  ["value", "AMBIENT_TEMP", 606, 77, 491, 57, 0, 0],
+  ["bar", "AMBIENT_TEMP", 186, 155, 941, 7, -4, 194],
+  ["bar", "INTAKE_TEMP", 186, 177, 941, 7, -4, 194],
+  ["scale", "AMBIENT_TEMP", 186, 200, 132, 19, -4, 0],
+  ["scale", "AMBIENT_TEMP", 635, 200, 132, 19, 95, 0],
+  ["scale", "AMBIENT_TEMP", 1066, 200, 88, 19, 194, 0],
+  ["value", "HEAT_SOAK_DELTA", 38, 278, 514, 50, 0, 0],
+  ["value", "INTAKE_MANIFOLD_PRESSURE", 621, 277, 511, 50, 0, 0],
+  ["signedbar", "INTAKE_MANIFOLD_PRESSURE", 621, 347, 511, 7, -14.5, 23.2]
+ ],
+ [
+  ["value", "IGN_FIRE_ANGLE_CYL_1", 41, 105, 164, 36, 0, 0],
+  ["bar", "IGN_FIRE_ANGLE_CYL_1", 41, 176, 154, 7, -30, 60],
+  ["delta", "IGN_FIRE_ANGLE_CYL_1", 41, 199, 164, 19, 0, 0],
+  ["value", "IGN_FIRE_ANGLE_CYL_2", 225, 105, 164, 36, 0, 0],
+  ["bar", "IGN_FIRE_ANGLE_CYL_2", 225, 176, 154, 7, -30, 60],
+  ["delta", "IGN_FIRE_ANGLE_CYL_2", 225, 199, 164, 19, 0, 0],
+  ["value", "IGN_FIRE_ANGLE_CYL_3", 408, 105, 164, 36, 0, 0],
+  ["bar", "IGN_FIRE_ANGLE_CYL_3", 408, 176, 154, 7, -30, 60],
+  ["delta", "IGN_FIRE_ANGLE_CYL_3", 408, 199, 164, 19, 0, 0],
+  ["value", "IGN_FIRE_ANGLE_CYL_4", 591, 105, 164, 36, 0, 0],
+  ["bar", "IGN_FIRE_ANGLE_CYL_4", 591, 176, 154, 7, -30, 60],
+  ["delta", "IGN_FIRE_ANGLE_CYL_4", 591, 199, 164, 19, 0, 0],
+  ["value", "IGN_FIRE_ANGLE_CYL_5", 774, 105, 164, 36, 0, 0],
+  ["bar", "IGN_FIRE_ANGLE_CYL_5", 774, 176, 154, 7, -30, 60],
+  ["delta", "IGN_FIRE_ANGLE_CYL_5", 774, 199, 164, 19, 0, 0],
+  ["value", "IGN_FIRE_ANGLE_CYL_6", 957, 105, 164, 36, 0, 0],
+  ["bar", "IGN_FIRE_ANGLE_CYL_6", 957, 176, 154, 7, -30, 60],
+  ["delta", "IGN_FIRE_ANGLE_CYL_6", 957, 199, 164, 19, 0, 0],
+  ["value", "IGN_OUTPUT_ANGLE", 198, 308, 160, 36, 0, 0],
+  ["value", "IGN_ACTUAL_ANGLE", 586, 308, 160, 36, 0, 0],
+  ["value", "IGN_TORQUE_TARGET_ANGLE", 974, 308, 160, 36, 0, 0]
+ ]
+]

@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SupraLink Installer</title>
+<style>
+:root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;color:#f1f4f8;background:#101318}
+*{box-sizing:border-box}
+body{margin:0;padding:clamp(1rem,5vw,3.5rem) 1rem}
+main{max-width:39rem;margin:auto}
+header{margin-bottom:1.75rem}
+h1{font-size:clamp(1.9rem,5vw,2.7rem);letter-spacing:-.04em;line-height:1.1;margin:0 0 .7rem}
+p{margin:.3rem 0 1rem;color:#b6c2ce}
+fieldset{border:1px solid #343c48;padding:0 1rem .3rem;border-radius:.7rem;margin:0 0 1.1rem;min-width:0}
+legend{font-weight:650;padding:0 .4rem}
+.options label{display:flex;align-items:center;gap:.8rem;padding:.82rem .2rem;cursor:pointer;min-height:3.3rem}
+.options label+label{border-top:1px solid #343c48}
+input[type=checkbox],input[type=radio]{width:1.17rem;height:1.17rem;accent-color:#74b8ff}
+details{margin:0 0 1.25rem;border:1px solid #343c48;border-radius:.7rem;padding:.8rem 1rem}
+summary{cursor:pointer;font-weight:620}
+.fields{display:grid;gap:.65rem;margin-top:.8rem}
+.fields label{display:grid;gap:.25rem;color:#d3dbe5}
+input:not([type=checkbox]):not([type=radio]),select{width:100%;padding:.6rem .7rem;background:#1c232d;color:inherit;border:1px solid #434e5f;border-radius:.35rem;font:inherit}
+.row{display:flex;gap:.7rem;flex-wrap:wrap}
+button{font:inherit;font-weight:650;border-radius:.45rem;border:1px solid #465367;padding:.65rem 1rem;background:#1c232d;color:inherit;cursor:pointer}
+.primary{color:#071728;background:#83c2ff;border-color:#83c2ff}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid #83c2ff;outline-offset:3px}
+dialog{width:min(32rem,calc(100% - 2rem));background:#18202a;border:1px solid #52647a;border-radius:.75rem;color:inherit;padding:1.4rem}
+dialog::backdrop{background:#090d13d9}
+code{display:block;overflow-wrap:anywhere;margin-bottom:1rem}
+#status{margin-top:1rem;overflow-wrap:anywhere;white-space:pre-wrap}
+#status[data-error=true]{color:#ffaaa3}
+</style>
+<main>
+<header>
+<h1>SupraLink Installer</h1>
+<p>Park the Supra, wake iDrive, and connect your Surface over wired ENET using your existing authorized service connection.</p></header>
+<form id="installer">
+<p>Install SupraLink on NBTevo_T24081I with a 1280 × 480 display. The installer backs up your current dashboard first.</p><details>
+<summary>Connection settings</summary>
+<div class="fields">
+<label>Adapter<select id="adapter"><option value="enet">Wired ENET</option></select></label>
+<label>Head unit IP<input id="head" placeholder="Discover automatically" inputmode="decimal" autocomplete="off"></label>
+<label>Diagnostic gateway IP<input id="gateway" placeholder="169.254.21.3" inputmode="decimal" autocomplete="off"></label>
+<label>Firmware<input id="version" placeholder="Automatic or enter the full NBTevo code" autocomplete="off"></label>
+<label>Display resolution<select id="resolution"><option value="">Automatic</option><option value="1280x480">1280 × 480</option></select></label>
+<button type="button" id="local-keys">Check this PC for a saved key</button>
+<span id="key-result" role="status"></span>
+</div>
+</details>
+<div class="row"><button id="check" type="submit">Check compatibility</button><button id="install" class="primary">Install SupraLink</button><button id="remove" type="submit">Remove ShiftDeck</button><button id="quit" type="button">Quit</button></div>
+</form>
+<p class="hint">Display layout measurements by <a href="https://github.com/AndreasBoehm/idrive6-layout-preview" target="_blank" rel="noopener noreferrer">Andreas Boehm</a>.</p>
+<p id="status" role="status" aria-live="polite"></p>
+<dialog id="trust">
+<h2 id="dialog-title">Trust this head unit?</h2>
+<p id="peer"></p><code id="fingerprint"></code>
+<form method="dialog" class="fields">
+<div id="password-field" hidden><label>Head-unit service password<input id="service-password" type="password" autocomplete="off"></label></div>
+<div class="row"><button value="cancel" formnovalidate>Cancel</button><button class="primary" value="continue" id="continue">Trust and continue</button></div>
+</form>
+</dialog>
+</main>
+<script>
+const byID = id => document.getElementById(id);
+const form = byID('installer'), status = byID('status'), dialog = byID('trust');
+const check = byID('check'), install = byID('install'), remove = byID('remove'), quit = byID('quit');
+let pending;
+function report(message, error = false) {
+  status.textContent = message;
+  status.dataset.error = error;
+}
+async function post(action, payload) {
+  const response = await fetch(action, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)});
+  if (!response.ok) throw new Error('The local installer stopped responding.');
+  return response.json();
+}
+async function run(request) {
+  check.disabled = true;
+  install.disabled = true;
+  remove.disabled = true;
+  quit.disabled = true;
+  const progress = request.Uninstall ? 'Backing up and removing ShiftDeck…' :
+    request.CheckOnly ? 'Checking compatibility…' : 'Backing up the current dashboard and installing SupraLink…';
+  report(request.Head ? progress : 'Finding iDrive on the adapter…');
+  try {
+    const result = await post('install', request);
+    if (result.State === 'trust' || result.State === 'password') {
+      const needsPassword = result.State === 'password';
+      pending = needsPassword ? {...request} :
+        {...request, Head: result.Head, Gateway: result.Gateway, Local: result.Local, Fingerprint: result.Fingerprint};
+      delete pending.ServicePassword;
+      byID('dialog-title').textContent = needsPassword ? 'Service login required' : 'Trust this head unit?';
+      byID('peer').textContent = needsPassword ? result.Message : pending.Head;
+      byID('fingerprint').textContent = pending.Fingerprint;
+      byID('password-field').hidden = !needsPassword;
+      byID('service-password').required = needsPassword;
+      byID('continue').textContent = needsPassword ? 'Sign in' : 'Trust and continue';
+      report('');
+      dialog.showModal();
+    } else {
+      report(result.Message, !['installed', 'checked', 'uninstalled'].includes(result.State));
+    }
+  } catch (error) {
+    report(error.message, true);
+  } finally {
+
+    check.disabled = false;
+    install.disabled = false;
+    remove.disabled = false;
+    quit.disabled = false;
+  }
+}
+byID('local-keys').addEventListener('click', async event => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    const result = await post('local-keys', {});
+    byID('key-result').textContent = result.Result || result.Message;
+  } catch (error) {
+    byID('key-result').textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+form.addEventListener('submit', event => {
+  event.preventDefault();
+  const checkOnly = event.submitter === check;
+  const removing = event.submitter === remove;
+  const confirmation = removing ? 'Back up and remove the standalone ShiftDeck menu from this parked car?' :
+    'Install SupraLink on this parked car?';
+  if (!checkOnly && !window.confirm(confirmation)) return;
+  run({Apps: [removing ? 'ShiftDeck' : 'BoostDeck'], Uninstall: removing, Head: byID('head').value, Gateway: byID('gateway').value,
+       Version: byID('version').value, DisplayResolution: byID('resolution').value, CheckOnly: checkOnly});
+});
+dialog.addEventListener('close', () => {
+  const request = pending;
+  pending = null;
+  if (dialog.returnValue === 'continue' && request) {
+    if (!byID('password-field').hidden) request.ServicePassword = byID('service-password').value;
+    run(request);
+  }
+  byID('service-password').value = '';
+  dialog.returnValue = '';
+});
+quit.addEventListener('click', async () => {
+  try {
+    await post('quit', {});
+    form.hidden = true;
+    report('Installer closed. You can close this tab.');
+  } catch (error) {
+    report(error.message, true);
+  }
+});
+</script>
+</html>

@@ -1,0 +1,73 @@
+// Replay the same compositor as the QNX plugin and verify derived values and transitions.
+#include <assert.h>
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+#include "dashboard.h"
+#include "readout.h"
+#include "topic_screen.h"
+
+static topics::Screen screen;
+static void check_slide(const snapshot& s,uint64_t start,bool forward) {
+    // Halfway through the 320 ms ease-out, one quarter of the old page remains.
+    assert(screen.draw(s,true,start+160));
+    const int width=topics::WIDTH, edge=width/4;
+    for(int y=0;y<topics::HEIGHT;++y) {
+        const unsigned char *row=screen.raw+y*(width+1)+1;
+        const unsigned char *old=screen.prior+y*width, *incoming=screen.next+y*width;
+        if(forward) {
+            assert(!memcmp(row,old,edge));
+            assert(!memcmp(row+edge,incoming,width-edge));
+        } else {
+            assert(!memcmp(row,incoming+edge,width-edge));
+            assert(!memcmp(row+width-edge,old+width-edge,edge));
+        }
+    }
+}
+static void capture(const char* path,unsigned size) {
+    assert(size);
+    FILE* f=fopen(path,"wb"); assert(f);
+    assert(fwrite(screen.png,1,size,f)==size); assert(!fclose(f));
+}
+int main() {
+    snapshot s={};
+    put(&s,PRESSURE,70); put(&s,::RPM,5977); put(&s,OIL,105);
+    put(&s,COOLANT,(201.-32)/1.8); put(&s,RADIATOR,(186.-32)/1.8);
+    put(&s,PUMP_TARGET,160); put(&s,PUMP_ACTUAL,156); put(&s,PUMP_AMPS,9.8); put(&s,SPEED,72);
+    put(&s,INTAKE,(148.-32)/1.8); put(&s,OUTSIDE,(72.-32)/1.8); put(&s,MANIFOLD,14.2);
+    for(int j=0;j<6;++j) put(&s,CYL1+j,10.2+.2*j);
+    put(&s,IGN_OUTPUT,11.2); put(&s,IGN_ACTUAL,10.8); put(&s,IGN_TARGET,12.1);
+    topics::Values v(s);
+    assert(fabs(v.r[topics::OIL_PRESSURE_MIN].value-59.839)<.0001);
+    assert(fabs(v.r[topics::OIL_PRESSURE_MARGIN].value-10.161)<.0001);
+    assert(fabs(v.r[topics::COOLANT_RADIATOR_DELTA].value*1.8-15)<.0001);
+    assert(fabs(v.r[topics::HEAT_SOAK_DELTA].value*1.8-76)<.0001);
+    assert(fabs(v.median.value-10.7)<.0001);
+    double load=35./35 + 6./45*20 + (1.-7./27)*15 + 70./130*15;
+    assert(fabs(v.r[topics::COOLING_WORKLOAD_INDEX].value-load)<.0001);
+    for(int page=1;page<5;++page) {
+        uint64_t now=1000*page;
+        screen.select(page,now);
+        screen.draw(s,true,now); assert(screen.direction==1);
+        char path[40]; snprintf(path,sizeof path,"host-slide-%d.png",page);
+        capture(path,screen.draw(s,true,now+130));
+        check_slide(s,now,true);
+        snprintf(path,sizeof path,"host-page-%d.png",page);
+        capture(path,screen.draw(s,true,now+350)); assert(screen.direction==0);
+        if(page==1 || page==3 || page==4) {
+            int channel=page==1?PRESSURE:page==3?MANIFOLD:CYL1;
+            put(&s,channel,s.value[channel]+3);
+            assert(!screen.draw(s,true,now+400));
+            assert(screen.draw(s,true,now+450));
+        }
+    }
+    snapshot missing={};
+    topics::Values stale(missing);
+    assert(!stale.median.ok && !stale.r[topics::COOLING_WORKLOAD_INDEX].ok);
+    capture("host-missing.png",screen.draw(missing,true,5000));
+    screen.select(0,5100);
+    screen.draw(s,true,5100); assert(screen.direction==-1);
+    check_slide(s,5100,false);
+    capture("host-home-overlay.png",screen.draw(s,true,5500));
+    puts("PASS: four live layouts, pressure and cooling models, median, signal loss, both slide directions");
+}

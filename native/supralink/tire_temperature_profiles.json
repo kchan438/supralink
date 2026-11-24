@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "measurement": "tpms_sensor_temperature",
+  "threshold_unit": "C",
+  "default_display_unit": "F",
+  "pressure_display_unit": "psi",
+  "threshold_source": "thread://01a12dd5-ba84-7352-90f8-f812c07f0b4f?hostId=local",
+  "boundary_policy": "hotter_band_at_shared_boundary",
+  "note": "Owner-selected provisional factory-TPMS starter values from the linked research chat's latest reply. Low-confidence tuning estimates, not measured optimum-grip bands or manufacturer limits. Red is a conservative cooldown advisory, not confirmed structural overheating. Stored in Celsius for classification; default display is Fahrenheit. Below the working window means warming; missing/invalid/stale sensor data means unknown. Consumed by the Tires & Chassis dashboard.",
+  "profiles": [
+    {
+      "id": "michelin-pilot-super-sport",
+      "name": "Michelin Pilot Super Sport",
+      "category": "street_performance",
+      "source": "https://www.michelinman.com/auto/tires/michelin-pilot-super-sport",
+      "limits_c": {"cold_below": 35, "hot_at": 55, "very_hot_at": 65},
+      "calibration_status": "provisional_owner_selected"
+    },
+    {
+      "id": "michelin-pilot-sport-4-s",
+      "name": "Michelin Pilot Sport 4 S",
+      "category": "street_performance",
+      "source": "https://www.michelinman.com/auto/tires/michelin-pilot-sport-4-s",
+      "limits_c": {"cold_below": 35, "hot_at": 60, "very_hot_at": 70},
+      "calibration_status": "provisional_owner_selected"
+    },
+    {
+      "id": "bridgestone-potenza-re-71rz",
+      "name": "Bridgestone Potenza RE-71RZ",
+      "category": "200tw_track",
+      "source": "https://www.bridgestoneamericas.com/content/dam/corpcomm/americas/press-assets/2025/bridgestone-launches-potenza-re-71rz-tire/bridgestone-potenza-re-71rz-sales-sheet.PDF",
+      "limits_c": {"cold_below": 30, "hot_at": 50, "very_hot_at": 65},
+      "calibration_status": "provisional_owner_selected"
+    }
+  ]
+}

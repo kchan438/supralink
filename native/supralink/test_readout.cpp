@@ -1,0 +1,39 @@
+#include <cassert>
+#include <cstdio>
+#include "readout.h"
+
+int main() {
+    readout::Renderer r;
+    const char* samples[]={"14.2","14.2","--","148^F","72^F","221^F","208^F","189^F",
+        "35.0 PSI","113^F","35.3 PSI","140^F","35.6 PSI","122^F","35.9 PSI","158^F","99.9%","950.5","100%"};
+    for(unsigned i=0;i<sizeof samples/sizeof samples[0];++i) {
+        const readout::Row& row=readout::rows[i];
+        for(unsigned band=0;band<6;++band) {
+            assert(r.draw(i,samples[i],band)>0);
+            if(band==3) {
+                // The first palette entry follows the PNG signature, IHDR and PLTE header.
+                assert(r.png[41]==255);
+                const bool tire=i>=8 && i<=15;
+                assert(r.png[42]==(tire?128:197) && r.png[43]==(tire?30:27));
+            }
+            unsigned left=row.width,right=0;
+            for(unsigned y=0;y<row.height;++y) {
+                for(unsigned x=0;x<row.width;++x) {
+                    if(r.pixels[y*(row.width+1)+x+1]<96) continue;
+                    if(x<left) left=x;
+                    if(x>right) right=x;
+                }
+            }
+            assert(left<=right);
+            int offset=(int)(left+right)-(int)(row.width-1);
+            if(row.align==1) assert(offset>=-9 && offset<=9);
+            else if(row.align==2) assert(right+6>=row.width);
+            else assert(left<=6);
+        }
+    }
+    assert(r.draw(0,"-14.7",5) && r.draw(5,"392^F",4));
+    assert(r.draw(10,"-- PSI",0) && r.draw(11,"--^C",0));
+    assert(r.draw(16,"",5) && r.draw(16,"--",5) && r.draw(16,"100.0%",4) && r.draw(18,"0%",1));
+    assert(!r.draw(0,"?",0) && !r.draw(0,"0",6));
+    std::puts("PASS: native PNG generation, value alignment, temperature bands and unavailable glyphs");
+}

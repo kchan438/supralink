@@ -1,0 +1,97 @@
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestSupraLinkPackage(t *testing.T) {
+	dir := t.TempDir()
+	slot := filepath.Join(dir, "Plugins", "BoostDeck")
+	if err := os.MkdirAll(slot, 0755); err != nil {
+		t.Fatal(err)
+	}
+	original := []byte("<plugin><name>BoostDeck</name></plugin>")
+	if err := os.WriteFile(filepath.Join(slot, "BoostDeck.manifest"), original, 0644); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := install(shellFixture{dir: dir}, "169.254.76.53", panel{1280, 480}, false, apps[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(path string, want []byte) {
+		t.Helper()
+		got, err := os.ReadFile(path)
+		if err != nil || !bytes.Equal(got, want) {
+			t.Fatalf("unexpected contents for %s: %v", path, err)
+		}
+	}
+	check(filepath.Join(dir, filepath.Base(tx), "old-BoostDeck", "BoostDeck.manifest"), original)
+	check(filepath.Join(slot, "gateway-ip.txt"), []byte("169.254.76.53\n"))
+	files, err := bundled.ReadDir("payload/BoostDeck")
+	if err != nil || len(files) != 5 {
+		t.Fatalf("invalid embedded payload: %v", err)
+	}
+	for _, f := range files {
+		want, err := bundled.ReadFile("payload/BoostDeck/" + f.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(filepath.Join(slot, f.Name()), want)
+	}
+	if got, err := os.ReadDir(filepath.Dir(slot)); err != nil || len(got) != 1 {
+		t.Fatal("unexpected change to another menu", err)
+	}
+	for _, other := range []request{{Apps: []string{"ShiftDeck"}}, {CarPlay: true}, {Apps: []string{"BoostDeck"}, Uninstall: true}, {Apps: []string{"ShiftDeck", "BoostDeck"}, Uninstall: true}, {Apps: []string{"ShiftDeck"}, Uninstall: true, CheckOnly: true}} {
+		if got := perform(other); got.Message != "Choose Install SupraLink or Remove ShiftDeck." {
+			t.Fatalf("unexpected result for out-of-scope operation: %+v", got)
+		}
+	}
+}
+
+func TestSupraLinkRemoveShiftDeck(t *testing.T) {
+	dir := t.TempDir()
+	fixture := shellFixture{dir: dir}
+	for _, name := range []string{"BoostDeck", "ShiftDeck"} {
+		slot := filepath.Join(dir, "Plugins", name)
+		if err := os.MkdirAll(slot, 0755); err != nil {
+			t.Fatal(err)
+		}
+		app, err := choose([]string{name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		manifest := fmt.Sprintf("<plugin><name>%s</name><config><dependencies><pluginAppConnector><id>%s</id></pluginAppConnector></dependencies></config></plugin>", name, app[0].connector)
+		if err := os.WriteFile(filepath.Join(slot, name+".manifest"), []byte(manifest), 0644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(slot, "settings"), []byte(name), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	shift, err := choose([]string{"ShiftDeck"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := removeShiftDeck(fixture, shift)
+	_, backup, ok := strings.Cut(got.Message, "Backup: ")
+	if got.State != "uninstalled" || !ok {
+		t.Fatalf("missing backup: %+v", got)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "Plugins", "ShiftDeck")); !os.IsNotExist(err) {
+		t.Fatal("ShiftDeck still present", err)
+	}
+	for path, want := range map[string]string{"Plugins/BoostDeck/settings": "BoostDeck", filepath.Base(backup) + "/old-ShiftDeck/settings": "ShiftDeck"} {
+		data, err := os.ReadFile(filepath.Join(dir, path))
+		if err != nil || string(data) != want {
+			t.Fatal(path, err)
+		}
+	}
+	if again := removeShiftDeck(fixture, shift); again.Message != "ShiftDeck is already absent." {
+		t.Fatal(again)
+	}
+}

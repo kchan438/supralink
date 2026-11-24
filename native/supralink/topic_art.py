@@ -1,0 +1,56 @@
+"""Pack the approved page backplates, font masks and slot geometry for the native renderer."""
+import json
+from pathlib import Path
+import zlib
+from PIL import Image, ImageDraw, ImageFont
+
+ART=Path(__file__).with_name("artwork")
+WIDTH, HEIGHT = 1172,400
+SYMBOLS="~0123456789-+.,^% ABCDEFGHIKLMNOPQRSTUVWYabcdefghijklmnopqrstuvwxyz"
+KEYS=("OIL_PRESSURE OIL_PRESSURE_MIN OIL_PRESSURE_MARGIN OIL_TEMP RPM COOLANT_TEMP_F "
+      "RADIATOR_OUTLET_TEMP COOLANT_RADIATOR_DELTA COOLING_WORKLOAD_INDEX WATER_PUMP_TARGET "
+      "WATER_PUMP_ACTUAL WATER_PUMP_CURRENT INTAKE_TEMP AMBIENT_TEMP HEAT_SOAK_DELTA "
+      "INTAKE_MANIFOLD_PRESSURE IGN_FIRE_ANGLE_CYL_1 IGN_FIRE_ANGLE_CYL_2 IGN_FIRE_ANGLE_CYL_3 "
+      "IGN_FIRE_ANGLE_CYL_4 IGN_FIRE_ANGLE_CYL_5 IGN_FIRE_ANGLE_CYL_6 IGN_OUTPUT_ANGLE "
+      "IGN_ACTUAL_ANGLE IGN_TORQUE_TARGET_ANGLE").split()
+
+def export(out, font):
+    def array(name,data):
+        return "static const unsigned char "+name+"[]={\n"+",\n".join(
+            ",".join(map(str,data[i:i+64])) for i in range(0,len(data),64))+"\n};\n"
+    imgs=[Image.open(ART/f"page-{i}.png").convert("RGB") for i in range(1,5)]
+    colors=Image.new("RGB",(WIDTH,HEIGHT*4))
+    for i,im in enumerate(imgs): colors.paste(im,(0,i*HEIGHT))
+    reference=colors.quantize(colors=144)
+    palette=[0,0,0]+reference.getpalette()[:144*3]
+    inks=("b7cad9","00a9fa","39ca77","ffb020","ff4d4f","fafafa")
+    for rgb in inks:
+        for j in range(1,17):
+            for v in bytes.fromhex(rgb): palette.append(round(v*j/16))
+    code=array("palette",bytes(palette))
+    for i,im in enumerate(imgs):
+        indices=im.quantize(palette=reference,dither=Image.Dither.NONE).tobytes()
+        # Unused entries in the PIL palette are black and can be returned for black.
+        black=reference.getpixel((0,0))
+        table=bytes((i if i<144 else black)+1 for i in range(256))
+        code+=array(f"background{i+1}",zlib.compress(indices.translate(table),9))
+    code+='static const Backplate art[]={{0,0},'+','.join(
+        f'{{background{i},sizeof background{i}}}' for i in range(1,5))+'};\n'
+    face=ImageFont.truetype(font,64)
+    mask=bytearray(); widths=[]
+    for char in SYMBOLS:
+        glyph={"^":"°","~":"Δ"}.get(char,char)
+        w=max(1,round(face.getlength(glyph)))
+        im=Image.new("L",(w,80))
+        ImageDraw.Draw(im).text((0,0),glyph,font=face,fill=255)
+        widths.append((len(mask),w)); mask.extend(im.tobytes())
+    code+=array("fontMask",mask)
+    code+='static const char chars[]='+json.dumps(SYMBOLS)+';\n'
+    code+='static const Glyph font[]={'+','.join('{%d,%d}'%v for v in widths)+'};\n'
+    code+='enum Key {'+','.join(KEYS)+', KEY_COUNT};\n'
+    slots=[]
+    for page,items in enumerate(json.loads((ART/"layout.json").read_text()),1):
+        for kind,key,x,y,w,h,lo,hi in items:
+            slots.append(f'{{{page},{kind.upper()},{key},{x},{y},{w},{h},{lo},{hi}}}')
+    code+='static const Slot slots[]={\n'+',\n'.join(slots)+'};\n'
+    out.write_text(code)

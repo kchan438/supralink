@@ -1,0 +1,216 @@
+"""Generate the native RHMI screen and its ImageID resources."""
+import argparse
+import math
+import json
+from io import BytesIO
+from pathlib import Path
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile, ZIP_DEFLATED
+from PIL import Image, ImageDraw, ImageFont
+from topic_art import ART, export as export_topics
+from footer_layout import BUTTON_WIDTH, button_left
+from readout_art import AMBER, BLUE, CAPTION, GREEN, LAYOUT, RED, WHITE, export_atlas
+
+W, H = 1172, 400
+BG, PANEL, EDGE, TRACK = "#000000", "#010303", "#175363", "#0D252D"
+
+def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temperature_profiles.json")):
+    out.mkdir(parents=True, exist_ok=True)
+    fonts = {s: ImageFont.truetype(font, s) for s in (13,16,18,20,24,30)}
+    tree = ET.ElementTree(ET.Element("pluginApps"))
+    app = ET.SubElement(tree.getroot(), "pluginApp", applicationType="VehicleInformation", applicationWeight="210", text="SupraLink")
+    entry = ET.SubElement(app,"entryButton",id="1",action="10")
+    ET.SubElement(ET.SubElement(entry,"properties"),"property",id="23",value="2")
+    actions = ET.SubElement(app,"actions")
+    ET.SubElement(actions,"hmiAction",id="10",target="100")
+    for i in range(14):
+        ET.SubElement(actions,"raAction",id=str(40+i))
+    models = ET.SubElement(app,"models")
+    state = ET.SubElement(ET.SubElement(app,"hmiStates"),"hmiState",id="100",text="SupraLink")
+    # The same catalog drives both the native menu and the compiled heat bands.
+    catalog = json.loads(profile_path.read_text(encoding="utf-8"))
+    if catalog["schema_version"] != 1 or catalog["threshold_unit"] != "C":
+        raise ValueError("Unsupported tire profile catalog")
+    profiles = catalog["profiles"]
+    ids = [p["id"] for p in profiles]
+    if len(set(ids)) != len(ids) or "michelin-pilot-sport-4-s" not in ids:
+        raise ValueError("Invalid tire profile IDs")
+    ET.SubElement(actions,"hmiAction",id="60",target="101")
+    ET.SubElement(models,"raDataModel",id="152",modelType="Richtext")
+    picker = ET.SubElement(app.find("hmiStates"),"hmiState",id="101",parentId="100",text="Tire profile")
+    choices = ET.SubElement(picker,"components")
+    ET.SubElement(choices,"label",id="400",model="152")
+    table = []
+    for i, profile in enumerate(profiles):
+        limits = [profile["limits_c"][key] for key in ("cold_below","hot_at","very_hot_at")]
+        if not all(math.isfinite(v) for v in limits) or not limits[0] < limits[1] < limits[2]:
+            raise ValueError(f"Invalid tire temperatures for {profile['id']}")
+        if len(profile["id"].encode()) >= 96:
+            raise ValueError("Tire profile ID exceeds preference capacity")
+        # Save the choice before the native HMI returns to the dashboard.
+        action = str(1000+3*i)
+        group = ET.SubElement(actions,"combinedAction",id=action,sync="true")
+        steps = ET.SubElement(group,"actions")
+        ET.SubElement(steps,"raAction",id=str(1001+3*i))
+        ET.SubElement(steps,"hmiAction",id=str(1002+3*i),target="100")
+        ET.SubElement(choices,"button",id=str(700+i),action=action,text=profile["name"])
+        fields = [str(i),json.dumps(profile["id"]),json.dumps(profile["name"]),*map(str,limits)]
+        table.append("TIRE_PROFILE(" + ", ".join(fields) + ")")
+    (out.parent/"tire_profiles.inc").write_text("\n".join(table)+"\n",encoding="utf-8")
+    opts = ET.SubElement(state,"optionComponents")
+    ET.SubElement(opts,"button",id="301",action="60",text="Tire profile")
+    ET.SubElement(opts,"button",id="300",action="40",text="Toggle shift lights")
+    components = ET.SubElement(state,"components")
+    def component(kind, cid, x,y,w,h, **attrs):
+        item=ET.SubElement(components,kind,id=str(cid),**attrs)
+        props=ET.SubElement(item,"properties")
+        for key,value in [(20,x+24),(21,y+13),(9,w),(10,h)]:
+            ET.SubElement(props,"property",id=str(key),value=str(value))
+        if kind=="image":
+            ET.SubElement(props,"property",id="2",value="false")
+            ET.SubElement(props,"property",id="3",value="true")
+        return props
+    def pic(slot, first,x,y,w,h):
+        model=70+slot
+        ET.SubElement(models,"imageIdModel",id=str(model),imageId=str(first))
+        component("image",210+slot,x,y,w,h,model=str(model))
+    def canvas(size):
+        return Image.new("RGBA",size,(0,0,0,0))
+    def store(z,idx,im):
+        buf=BytesIO()
+        im.save(buf,format="PNG")
+        z.writestr(f"{idx}.png",buf.getvalue())
+    with ZipFile(out/"BoostDeck_ALL_Images.zip","w",ZIP_DEFLATED) as z:
+        im=Image.new("RGBA",(W,H),BG)
+        d=ImageDraw.Draw(im)
+        def panel(box): d.rounded_rectangle(box,9,fill=PANEL,outline=EDGE)
+        panel((0,20,407,391)); panel((415,20,472,391))
+        for j,caption in enumerate(("AFR","OIL PRESSURE (PSI)","INTAKE AIR","OUTSIDE")):
+            y=20+j*94
+            panel((480,y,693,y+89))
+            d.text((586,y+7),caption,font=fonts[20],fill=CAPTION,anchor="mt")
+        for j,sym in enumerate(("oil","cool","gear")):
+            panel((701,20+j*56,1171,71+j*56))
+            cx,cy=733,45+j*56
+            if sym=="gear":
+                ring=[(cx+math.cos(t*math.pi/16)*(19 if t%4 in (0,1) else 15),cy+math.sin(t*math.pi/16)*(19 if t%4 in (0,1) else 15)) for t in range(32)]
+                d.polygon(ring,fill=WHITE); d.ellipse((cx-7,cy-7,cx+7,cy+7),fill=PANEL)
+            else:
+                asset="oil-can.png" if sym=="oil" else "coolant-thermometer.png"
+                with Image.open(Path(__file__).with_name(asset)) as icon:
+                    im.alpha_composite(icon,(cx-icon.width//2,cy-icon.height//2))
+            d.line((773,cy-18,773,cy+18),fill=WHITE,width=2)
+            for x,caption,color in [(971,"COLD",BLUE),(1053,"NORMAL",GREEN),(1138,"HOT",RED)]:
+                d.text((x,cy+9),caption,font=fonts[13],fill=color,anchor="mt")
+        d.text((393,28),"PEAK",font=fonts[16],fill=AMBER,anchor="rt")
+        d.text((200,222),"PSI",font=fonts[30],fill=CAPTION,anchor="mt")
+        turbo=Image.open(Path(__file__).with_name("turbo-cluster.png")).convert("RGBA")
+        im.alpha_composite(turbo.resize((77,77),Image.Resampling.LANCZOS),(263,269))
+        for i,corner in enumerate(("FRONT LEFT","FRONT RIGHT","REAR LEFT","REAR RIGHT")):
+            right=i%2; top=190+103*(i//2); left=701+238*right
+            panel((left,top,left+232,top+97))
+            d.text((left+(220 if right else 12),top+6),corner,font=fonts[16],fill=CAPTION,anchor="rt" if right else "lt")
+            tx=left+(24 if right else 207)
+            d.rounded_rectangle((tx-19,top+27,tx+19,top+89),radius=10,fill="#465561")
+        store(z,5100,im); pic(7,5100,0,0,W,H)
+        for i,c in enumerate(("#465561",BLUE,GREEN,"#FF801E",RED)):
+            tire=canvas((41,65))
+            ImageDraw.Draw(tire).rounded_rectangle((1,1,39,63),10,fill=c)
+            store(z,51900+i,tire)
+        for i in range(4):
+            pic(9+i,51900,701+238*(i%2)+(24 if i%2 else 207)-20,216+103*(i//2),41,65)
+        for j in range(92):
+            im=canvas((358,337)); d=ImageDraw.Draw(im)
+            cx,cy=179,168
+            def polar(radius,deg):
+                a=math.radians(deg)
+                return (cx+radius*math.cos(a),cy+radius*math.sin(a))
+            def cap(point,r,color):
+                x,y=point
+                d.ellipse((x-r,y-r,x+r,y+r),fill=color)
+            rect=(cx-164,cy-164,cx+164,cy+164)
+            d.arc(rect,90,360,fill=TRACK,width=22)
+            for end in (90,360): cap(polar(153,end),10,TRACK)
+            if j:
+                end=90+3*(j-1)
+                d.arc(rect,min(180,end),max(180,end),fill=BLUE,width=22)
+                for angle in (180,end): cap(polar(153,angle),10,BLUE)
+            for angle in list(range(90,181,9))+[225,270,315,360]:
+                major=angle%90==0
+                p,q=polar(110 if major else 122,angle),polar(134,angle)
+                width=6 if major else 4
+                d.line((p,q),fill=CAPTION,width=width)
+                for point in (p,q): cap(point,width//2,CAPTION)
+            for v,tick in enumerate(("-1","0","1","2")):
+                d.text(polar(91,90+90*v),tick,font=fonts[24],fill=CAPTION,anchor="mm")
+            store(z,51000+j,im)
+            marker=canvas(im.size)
+            if j:
+                x,y=polar(153,90+3*(j-1))
+                ImageDraw.Draw(marker).ellipse((x-10,y-10,x+10,y+10),fill=AMBER)
+            store(z,51800+j,marker)
+        pic(0,51000,18,32,358,337)
+        pic(8,51800,18,32,358,337)
+        for idx,(color,x) in enumerate(((BLUE,449),(RED,426))):
+            for j in range(299):
+                im=canvas((12,298)); d=ImageDraw.Draw(im)
+                d.rounded_rectangle((1,0,10,297),4,fill=TRACK)
+                if j>1: d.rounded_rectangle((1,298-j,10,297),min(3,(j-1)//2),fill=color)
+                if not j: d.line((2,293,9,288),fill=CAPTION,width=2)
+                store(z,53000+idx*300+j,im)
+            pic(1+idx,53000+idx*300,x,56,12,298)
+        for j in range(42):
+            im=canvas((213,20)); d=ImageDraw.Draw(im)
+            for x,end,c in [(2,46,BLUE),(48,166,GREEN),(168,210,RED)]:
+                d.rectangle((x,9,end,14),fill=c if j else EDGE)
+            if j:
+                x=3+round((j-1)*205/40); d.polygon([(x-5,1),(x+5,1),(x,8)],fill=WHITE)
+            store(z,51400+j,im)
+        for i in range(3): pic(3+i,51400,947,26+56*i,213,20)
+        for j in range(16):
+            im=canvas((W,12)); d=ImageDraw.Draw(im)
+            if j!=15:
+                for n in range(12):
+                    c=(GREEN if n<5 else AMBER if n<9 else RED) if n<j else TRACK
+                    if j==13: c=RED
+                    if j==14: c=TRACK
+                    d.rounded_rectangle((n*98,2,min(W-1,n*98+91),9),3,fill=c)
+            store(z,51600+j,im)
+        pic(6,51600,0,0,W,12)
+    for i,(x,y,w,h,align,face) in enumerate(LAYOUT):
+        model=110+i
+        ET.SubElement(models,"raImageModel",id=str(model))
+        component("image",240+i,x,y,w,h,model=str(model))
+    ET.SubElement(models,"raImageModel",id="150")
+    component("image",280,0,0,W,H,model="150")
+    with ZipFile(out/"BoostDeck_ALL_Images.zip","a",ZIP_DEFLATED) as z:
+        for i in range(5):
+            z.write(ART/f"footer-{i}.png",f"{52000+i}.png")
+    ET.SubElement(models,"imageIdModel",id="151",imageId="52000")
+    component("image",281,0,400,W,46,model="151")
+    for i in range(5):
+        # Toyota's J29 cursor script selects its simple style below 20 px.
+        # Request an explicit narrow cursor while keeping the whole tab tappable.
+        props=component("button",350+i,button_left(i,5,W)+5,407,BUTTON_WIDTH-10,32,
+                        action=str(48+i),selectAction=str(48+i),text=" ")
+        ET.SubElement(props,"property",id="25",value="1")
+    # Buttons provide native controller/touch actions above the display layers.
+    for j,(act,box) in enumerate([(47,(0,20,407,370)),(41,(480,208,214,90)),(42,(480,302,214,90)),
+                                  (43,(701,20,471,52)),(44,(701,76,471,52)),(45,(701,132,471,52)),(46,(701,190,471,202))]):
+        props=component("button",320+j,*box,action=str(act),text=" ")
+        ET.SubElement(props,"property",id="2",value="false")
+    # Temperature hit regions follow the visible topic cards.
+    for j,box in enumerate(((686,7,474,189),(12,7,615,386),(12,7,1148,225),(12,241,567,151))):
+        props=component("button",360+j,*box,action="53",text=" ")
+        ET.SubElement(props,"property",id="2",value="false")
+        ET.SubElement(props,"property",id="3",value="false")
+    ET.indent(tree); tree.write(out/"BoostDeck.xml",encoding="utf-8",xml_declaration=True)
+    export_topics(out.parent/"topic_atlas.inc",font)
+    export_atlas(out.parent/"readout_atlas.inc",font,regular)
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser()
+    p.add_argument("out",type=Path); p.add_argument("--font",default="DejaVuSans-Bold.ttf")
+    p.add_argument("--regular",default="DejaVuSans.ttf")
+    p.add_argument("--profiles",type=Path,default=Path(__file__).with_name("tire_temperature_profiles.json"))
+    args=p.parse_args(); build(args.out,args.font,args.regular,args.profiles)
