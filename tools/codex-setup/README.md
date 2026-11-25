@@ -6,6 +6,8 @@ Run `./Install.ps1 -VerifyOnly` to compare the complete installed file inventory
 
 ## Runtime dependencies
 
+On NC-218 the tested notebook interpreter is `%LOCALAPPDATA%\SupraLink\tools\notebook-env\Scripts\python.exe`. To reproduce it, create a venv there with Python 3.12 and use its Python to install `nbclient==0.11.0 nbformat==5.11.1 ipykernel==7.4.0`. The browser smoke test used Playwright CLI 0.1.25 with Edge. Use the bundled `codex.exe` when the npm shim shadows it. See the [Ghidra setup](../ghidra-setup/README.md) for the separate native analysis tool and the [routing checks](../../docs/CODEX_ROUTING_CHECKS.md) for observed skill selection.
+
 | Workflow | Dependencies |
 | --- | --- |
 | Git workflows and CI review | Git, GitHub CLI with authorized repository access, Python 3 for GitHub helper scripts |
