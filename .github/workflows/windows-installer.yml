@@ -2,7 +2,7 @@ name: Fullscreen Windows installer
 
 on:
   push:
-    branches: [main, feature/fullscreen-installer-ci]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
