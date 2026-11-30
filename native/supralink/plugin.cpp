@@ -101,7 +101,7 @@ class SupraLink: public bmw::PluginApp {
     expanded::View fullscreen;
     unsigned visibleStates;
     uint64_t hideAt;
-    bool returning;
+    expanded::FooterFocus footerFocus[2];
     bool fullscreenChecked;
     void syncFullscreenCheckbox() {
         if(fullscreenChecked==fullscreen.active()) return;
@@ -329,7 +329,7 @@ public:
               const bmw::Bundle& cfg,const bmw::Bundle& res)
        : PluginApp(d,n,a,b,v,cfg,res),child(-1),input(-1),watcher(0),streamGeneration(0),watching(false),sentPage(0),selectedTire(0),used(0),pending(),primary(),
          tireChild(-1),tireInput(-1),tireUsed(0),tireRetry(0),tirePending(),factory(),visible(false),have_peak(false),settings(1),
-         generation(0),images(),pedals(pedalsChanged,this),cdsFault(0),retry(0),peak(0),data(),visibleStates(0),hideAt(0),returning(false),fullscreenChecked(false),previous_text(),previous_band(),disk() { control[0]=control[1]=-1; }
+         generation(0),images(),pedals(pedalsChanged,this),cdsFault(0),retry(0),peak(0),data(),visibleStates(0),hideAt(0),fullscreenChecked(false),previous_text(),previous_band(),disk() { control[0]=control[1]=-1; }
     ~SupraLink() { onFinalize(); }
     bool onFinalize() {
         pedals.disconnect(*this);
@@ -341,6 +341,7 @@ public:
     template<unsigned State> bool visibility(const bmw::Parcel& p) {
         bool shown;
         if(!p.readBool(shown)) return true;
+        footerFocus[State==102].visibility(shown);
         unsigned bit=State==102?2:1;
         if(shown) visibleStates|=bit; else visibleStates&=~bit;
         uint64_t now=milliseconds();
@@ -353,7 +354,6 @@ public:
                 topics.hasFrame=false;
             } else if(!shown) fullscreen.close();
             syncFullscreenCheckbox();
-            returning=true;
         }
         if(visibleStates) {
             hideAt=0;
@@ -387,12 +387,10 @@ public:
         trace_event("SupraLink page changed\n");
         refresh(milliseconds());
     }
-    template<unsigned Page> bool focus(const bmw::Parcel& p) {
+    template<unsigned State,unsigned Page> bool focus(const bmw::Parcel& p) {
         bool gained=false;
-        if(visible && p.readBool(gained) && gained) {
-            if(returning) returning=false;
-            else select(Page);
-        }
+        if(p.readBool(gained) && footerFocus[State==102].selects(Page,gained) && visible)
+            select(Page);
         return true;
     }
     template<unsigned A> bool action(const bmw::Parcel&) {
@@ -464,9 +462,9 @@ public:
 #define TIRE_PROFILE(i,id,name,normal,hot,cooldown) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::chooseTire<i> >; addHandler(1001+3*i,h);
 #include "tire_profiles.inc"
 #undef TIRE_PROFILE
-#define FOCUS(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::focus<i> >; addHandler(350+i,1,h)
+#define FOCUS(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::focus<100,i> >; addHandler(350+i,1,h)
         FOCUS(0); FOCUS(1); FOCUS(2); FOCUS(3); FOCUS(4);
-#define FULL_FOCUS(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::focus<i> >; addHandler(2350+i,1,h)
+#define FULL_FOCUS(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::focus<102,i> >; addHandler(2350+i,1,h)
         FULL_FOCUS(0); FULL_FOCUS(1); FULL_FOCUS(2); FULL_FOCUS(3); FULL_FOCUS(4);
 #undef FULL_FOCUS
 #undef FOCUS
@@ -484,7 +482,7 @@ public:
         reap();
         uint64_t now=milliseconds();
         if(hideAt && !visibleStates && now>=hideAt) {
-            visible=false; hideAt=0; returning=false;
+            visible=false; hideAt=0;
             pedals.disconnect(*this); stopChild(); stopTires(); primary=snapshot(); data.valid=0;
         }
         if(__atomic_exchange_n(&cdsFault,0,__ATOMIC_ACQ_REL)) pedals.disconnect(*this);

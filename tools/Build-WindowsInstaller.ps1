@@ -6,7 +6,7 @@ $python = if (Test-Path -LiteralPath $runtimePython) { $runtimePython } else { (
 $saved = @{}
 Push-Location -LiteralPath $repo
 try {
-    & wsl.exe --exec bash -lc 'bash tools/build-native.sh'
+    & wsl.exe -d Ubuntu --exec bash tools/build-native.sh
     if ($LASTEXITCODE -ne 0) { throw "The native WSL build failed (exit $LASTEXITCODE)." }
     foreach ($name in 'GO', 'GOCACHE', 'GOMODCACHE') {
         $saved[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
@@ -19,7 +19,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Installer packaging failed (exit $LASTEXITCODE)." }
     $archive = Get-Item -LiteralPath 'build\SupraLink-Installer-T24081I-Fullscreen-Windows.zip'
     Write-Output $archive.FullName
-    Get-FileHash -Algorithm SHA256 -LiteralPath $archive.FullName
+    (Get-FileHash -Algorithm SHA256 -LiteralPath $archive.FullName).Hash
 } finally {
     foreach ($name in $saved.Keys) {
         [Environment]::SetEnvironmentVariable($name, $saved[$name], 'Process')

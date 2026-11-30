@@ -8,6 +8,24 @@ void *dlopen(const char*,int), *dlsym(void*,const char*);
 int dlclose(void*);
 }
 namespace expanded {
+// Each RHMI state owns a separate footer. Entering it can focus its first
+// button (Overview) before or after the visibility notification.
+class FooterFocus {
+    bool initial, visible;
+public:
+    FooterFocus():initial(true),visible(false) {}
+    void visibility(bool shown) {
+        visible=shown;
+        if(!shown) initial=true;
+    }
+    bool selects(unsigned page,bool gained) {
+        if(!gained && !visible) return false;
+        bool defaultOnEntry=initial && page==0;
+        initial=false;
+        return gained && !defaultOnEntry;
+    }
+};
+
 struct Sprite { unsigned id,w,h,offset,length; };
 struct Placement { unsigned model,x,y; };
 #include "fullscreen_atlas.inc"

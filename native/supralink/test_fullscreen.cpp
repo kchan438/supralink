@@ -39,6 +39,24 @@ extern "C" void *test_dlsym(void*,const char *s) {
     return 0;
 }
 int main() {
+    // The incoming state can report its default Overview focus on either
+    // side of visibility. The first real move must select its tab.
+    expanded::FooterFocus focus;
+    focus.visibility(true);
+    assert(!focus.selects(0,true));
+    assert(focus.selects(2,true));
+    focus.visibility(false);
+    assert(!focus.selects(0,true));
+    focus.visibility(true);
+    assert(focus.selects(3,true));
+    focus.visibility(false);
+    focus.visibility(true);
+    assert(focus.selects(1,true)); // no initial Overview event
+    focus.visibility(false);
+    focus.visibility(true);
+    assert(!focus.selects(1,false)); // moving from a restored tab to Overview
+    assert(focus.selects(0,true));
+
     expanded::View v;
     assert(v.open() && v.open() && windows==1);
     v.image(77,5100); v.image(151,52000); v.image(70,55001);

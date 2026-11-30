@@ -47,6 +47,10 @@ b=s.index('"$cc" "${flags[@]}" "${gateway_flags[@]}" -std=gnu++98',a)
 (out/'dashboard.sh').write_text(s[:a]+s[b:])
 PY
 bash "$out/dashboard.sh" "$root" "$out"
+# Exercise the host renderer against the exact sprite atlas just compiled.
+c++ -std=c++17 -O2 -Wall -Wextra -Werror -I"$out" "$src/supralink/test_fullscreen.cpp" -lz -o "$out/test-fullscreen"
+"$out/test-fullscreen"
+echo "Fullscreen renderer and footer focus checks passed."
 flags=(--target=armv7-none-eabi -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=softfp -marm -O2 -fPIC -fno-stack-protector -fno-vectorize -fno-slp-vectorize -mno-unaligned-access -fno-builtin -ffunction-sections -fdata-sections)
 "$cc" "${flags[@]}" -c "$inputs/libc-imports.S" -o "$out/obj/imports.o"
 "$ld" -shared -m armelf --hash-style=sysv -soname libc.so.3 "$out/obj/imports.o" -o "$out/obj/libc-import.so"
