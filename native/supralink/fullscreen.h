@@ -1,0 +1,123 @@
+#ifndef SUPRALINK_FULLSCREEN_H
+#define SUPRALINK_FULLSCREEN_H
+
+// Optional Screen surface owned exclusively by the full-screen child state.
+// The native HMI keeps controller focus and owns Back navigation.
+extern "C" {
+void *dlopen(const char*,int), *dlsym(void*,const char*);
+int dlclose(void*);
+}
+namespace expanded {
+struct Sprite { unsigned id,w,h,offset,length; };
+struct Placement { unsigned model,x,y; };
+#include "fullscreen_atlas.inc"
+
+struct Layer {
+    unsigned id,width,height;
+    unsigned char *rgba;
+    Layer():id(0),width(0),height(0),rgba(0) {}
+    void clear() { delete[] rgba; rgba=0; width=height=id=0; }
+    void resize(unsigned w,unsigned h) {
+        if(width==w && height==h) return;
+        clear(); rgba=new unsigned char[w*h*4]; width=w; height=h;
+    }
+};
+
+class View {
+    enum { W=1172,H=446 };
+    void *lib,*context,*window;
+    bool dirty;
+    Layer layers[sizeof layout/sizeof *layout];
+    int (*makeContext)(void**,int),(*makeWindow)(void**,void*),
+        (*set)(void*,int,const int*),(*buffers)(void*,int),
+        (*getBuffers)(void*,int,void**),(*pointer)(void*,int,void**),
+        (*integer)(void*,int,int*),(*post)(void*,void*,int,const int*,int),
+        (*dropWindow)(void*),(*dropContext)(void*);
+    template<class F> bool bind(F &f,const char *name) {
+        f=reinterpret_cast<F>(dlsym(lib,name)); return f!=0;
+    }
+    Layer *model(unsigned id) {
+        for(unsigned i=0;i<sizeof layout/sizeof *layout;++i)
+            if(layout[i].model==id) return layers+i;
+        return 0;
+    }
+public:
+    View():lib(0),context(0),window(0),dirty(false) {}
+    bool active() const { return window!=0; }
+    void close() {
+        if(window) dropWindow(window);
+        if(context) dropContext(context);
+        if(lib) dlclose(lib);
+        window=context=lib=0;
+        for(unsigned i=0;i<sizeof layers/sizeof *layers;++i) layers[i].clear();
+    }
+    bool open() {
+        if(active()) return true;
+        lib=dlopen("libscreen.so.1",2);
+        const int usage=6,format=8,bufferSize[]={W,H},panel[]={1280,480};
+        const int visible=1,sensitivity=2,zorder=1000;
+        if(!lib || !bind(makeContext,"screen_create_context") || !bind(makeWindow,"screen_create_window")
+           || !bind(set,"screen_set_window_property_iv") || !bind(buffers,"screen_create_window_buffers")
+           || !bind(getBuffers,"screen_get_window_property_pv") || !bind(pointer,"screen_get_buffer_property_pv")
+           || !bind(integer,"screen_get_buffer_property_iv") || !bind(post,"screen_post_window")
+           || !bind(dropWindow,"screen_destroy_window") || !bind(dropContext,"screen_destroy_context")
+           || makeContext(&context,0) || makeWindow(&window,context) || set(window,48,&usage)
+           || set(window,14,&format) || set(window,5,bufferSize) || set(window,40,panel)
+           || set(window,57,&sensitivity) || set(window,54,&zorder) || buffers(window,2)
+           || set(window,51,&visible)) { close(); return false; }
+        dirty=true;
+        return true;
+    }
+    void image(unsigned m,unsigned id) {
+        Layer *l=model(m);
+        if(!active() || !l || l->id==id) return;
+        unsigned lo=0,hi=sizeof sprites/sizeof *sprites;
+        while(lo<hi) { unsigned mid=(lo+hi)/2; if(sprites[mid].id<id) lo=mid+1; else hi=mid; }
+        if(lo>=sizeof sprites/sizeof *sprites || sprites[lo].id!=id) return;
+        const Sprite &s=sprites[lo];
+        l->resize(s.w,s.h);
+        unsigned long size=s.w*s.h*4;
+        if(uncompress(l->rgba,&size,packed+s.offset,s.length) || size!=s.w*s.h*4) { close(); return; }
+        l->id=id; dirty=true;
+    }
+    void indexed(unsigned m,unsigned w,unsigned h,const unsigned char *rows,
+                 const unsigned char *palette,unsigned color) {
+        Layer *l=model(m);
+        if(!active() || !l) return;
+        l->resize(w,h);
+        for(unsigned y=0;y<h;++y) for(unsigned x=0;x<w;++x) {
+            unsigned k=rows[y*(w+1)+1+x];
+            unsigned char *p=l->rgba+4*(y*w+x);
+            p[0]=palette?palette[k*3]:color>>16;
+            p[1]=palette?palette[k*3+1]:color>>8;
+            p[2]=palette?palette[k*3+2]:color;
+            p[3]=palette?(k?255:0):k;
+        }
+        dirty=true;
+    }
+    void present() {
+        if(!active() || !dirty) return;
+        void *available[2]={0,0},*pixels=0; int stride=0;
+        if(getBuffers(window,37,available) || !available[0] || pointer(available[0],34,&pixels) || !pixels ||
+           integer(available[0],44,&stride) || stride<W*4) { close(); return; }
+        for(unsigned i=0;i<sizeof layers/sizeof *layers;++i) {
+            const Layer &l=layers[i]; const Placement &pos=layout[i];
+            if(!l.rgba || pos.x+l.width>W || pos.y+l.height>H) continue;
+            for(unsigned y=0;y<l.height;++y) {
+                const unsigned char *s=l.rgba+4*y*l.width;
+                unsigned char *d=(unsigned char*)pixels+(pos.y+y)*stride+4*pos.x;
+                if(pos.model==77 || pos.model==151) { memcpy(d,s,4*l.width); continue; }
+                for(unsigned x=0;x<l.width;++x,s+=4,d+=4) {
+                    unsigned a=s[3];
+                    if(a==255) memcpy(d,s,4);
+                    else if(a) for(unsigned c=0;c<3;++c) d[c]=(s[c]*a+d[c]*(255-a)+127)/255;
+                }
+            }
+        }
+        const int damage[]={0,0,W,H};
+        if(post(window,available[0],1,damage,0)) close();
+        dirty=false;
+    }
+};
+}
+#endif

@@ -116,7 +116,7 @@ def wait_for(events, predicate, timeout=15):
 
 
 def full_hsfz(frame):
-    return frame[1] == (1 << 34) - 1 and frame[3] == 5000
+    return frame[1] == (((1 << 19) - 1) & ~12) and frame[3] == 5000
 
 
 def dme_over_most(frame):

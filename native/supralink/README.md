@@ -6,34 +6,27 @@ The five-page emulator build follows the approved dashboard, oil pressure, engin
 
 The oil minimum and cooling workload are calculated references from supra-can. The ignition strips compare fresh cylinder angles against their median. Turn the iDrive knob in the footer or tap a tab to change pages. The blue bar displays the driver's accelerator percentage from `driving.acceleratorPedal` → `acceleratorPedal.position`. The red bar displays the numeric `driving.brakeContact` → `brakeContact` percentage. The red number sits above the bars and the blue number below. A valid zero displays 0%. An unavailable, invalid or out-of-scale value displays a slash and a dash label.
 
-Open **My Vehicle → SupraLink** and select **Drive overview**. The head unit subscribes locally and requests the current values when the dashboard becomes visible. It requests a 50 ms notification interval. A held pedal retains its last reported value until a change, error, or session end. The brake property's usable resolution on this Supra needs a parked check. [CDS catalog](https://bimmergestalt.github.io/BMWConnectedAnalysis/cds/)
+Open **My Vehicle → SupraLink** and select **Home**. The head unit subscribes locally and requests the current values when the dashboard becomes visible. It requests a 50 ms notification interval. A held pedal retains its last reported value until a change, error, or session end. The brake property's usable resolution on this Supra needs a parked check. [CDS catalog](https://bimmergestalt.github.io/BMWConnectedAnalysis/cds/)
 
-The separate diagnostic collector publishes after each diagnostic reply. The timings below describe that worker. On Drive overview it targets 50 ms for accelerator, boost and RPM, 100 ms for brake travel, and 250 ms for AFR. Oil pressure and RPM target 50 ms on Oil, manifold pressure targets 50 ms on Air, and each of the nine angles targets 100 ms on Ignition. The collector issues one request at a time, so actual intervals depend on reply times and competing reads. Due background channels gain priority as they age. The visible app checks its pipe every 50 ms. Oil, Air and Ignition can repaint every 100 ms. The DSC identity and four tire records take five staggered turns, targeting one read per wheel each second. The factory tire screen subscribes to updates. The wheel sensors' transmission intervals and the head unit's delivery latency still need measurement.
+The collector issues one read at a time for the selected page and publishes each reply. A pipe-readiness notification wakes the display, which applies each accepted snapshot on the HMI dispatcher. A periodic callback maintains stale values, shift lights and animations, and also drains the pipe if the watcher is unavailable. The live boost arc has 271 positions (~0.16 PSI per step). Page changes take effect after the current diagnostic exchange completes.
 
 Tap the boost dial to set the peak to the current valid reading. Each temperature tile has its own unit setting. Tapping the four-tire panel changes all four temperatures together. Tire pressure stays in PSI. The shift strip starts enabled. **Options → Toggle shift lights** hides or shows it. It starts lighting within 2,000 RPM of the 6,500 RPM target and flashes at 2 Hz at or above that target. Unit and shift-light preferences are saved in the writable BoostDeck plugin directory.
 
-| Reading | Target on its fast page | Target elsewhere while SupraLink is visible |
-|---|---|---|
-| Accelerator | 50 ms on Overview | 200 ms |
-| Boost | 50 ms on Overview | 100 ms |
-| Engine RPM | 50 ms on Overview and Oil | 100 ms |
-| Brake travel | 100 ms on Overview | 1 s |
-| Oil pressure | 50 ms on Oil | 500 ms |
-| Manifold pressure | 50 ms on Air | 500 ms |
-| Six cylinder angles and three ignition summary angles | 100 ms per angle on Ignition | 500 ms per angle |
-| AFR | 250 ms | 250 ms |
-| Intake, oil, coolant, transmission and radiator-outlet temperatures | 1 s | 1 s |
-| Pump target speed, actual speed and current, vehicle speed | 1 s | 1 s |
-| Outside temperature | 2 s | 2 s |
-| Tire pressure and temperature | About 1 s per wheel from the DSC cache | Same |
+| Page | Active inputs and target intervals |
+|---|---|
+| Overview | Boost and RPM 50 ms, AFR 250 ms, oil pressure 500 ms, intake/oil/coolant/transmission temperatures 1 s, outside temperature 2 s, each wheel about 1 s. Local CDS supplies both pedal bars. |
+| Oil | Oil pressure and RPM 50 ms, oil temperature 1 s |
+| Coolant | Coolant and radiator temperatures, pump target/actual/current and vehicle speed 1 s |
+| Air | Manifold pressure 50 ms, intake temperature 1 s, outside temperature 2 s |
+| Ignition | Six cylinder angles and three ignition summary angles, each targeting 100 ms |
 
-The cooling page can redraw every 220 ms. Values derived from several channels update with their inputs. SupraLink stops the diagnostic worker when the dashboard is hidden.
+Shared inputs are collected once. The factory tire worker and pedal subscriptions are active only on Overview. SupraLink stops the diagnostic worker when hidden.
 
 The collector prefers HSFZ. Five consecutive failed connects or broken exchanges trigger a MOST attempt, including after a previously working connection drops. A DME reply clears the failure count, including a negative UDS response. TCP connect alone does not clear it. If MOST cannot open, the worker continues trying HSFZ and allows 30 seconds before another tunnel attempt. A missing DSI library disables MOST for that worker. While the DME tunnel is active, the worker checks the configured HSFZ gateway every 30 seconds and returns to HSFZ after the DSC identity matches. If the tunnel disconnects, the visible plugin relaunches the worker and HSFZ gets the first attempt again.
 
-On MOST the collector sends only DME reads to ECU `0x12`, including transmission temperature (`22 46 50`). DSC brake travel uses HSFZ. For tires, the display starts an independent factory Vehicle reader when the diagnostic worker switches to MOST or its snapshots age past 1.8 seconds. This also covers startup without either diagnostic transport. The reader requests the measured pressure and temperature, TPM status, and vehicle units once per second from the registered Vehicle endpoint. It clears invalid wheel readings independently and expires status, units, and measurements after 3.5 seconds without a reply. A reply can contain cached wheel values. The tire profile applies to the resulting Celsius temperature with either source. Fresh HSFZ snapshots take priority and stop the factory reader. The local CDS pedal bars operate independently. The polling intervals above are HSFZ targets. Actual MOST coverage and refresh rates on T24081I still require a vehicle run.
+On MOST the collector sends only DME reads to ECU `0x12`, including transmission temperature (`22 46 50`). For tires, the display starts an independent factory Vehicle reader when the diagnostic worker switches to MOST or its snapshots age past 1.8 seconds. This also covers startup without either diagnostic transport. The reader requests the measured pressure and temperature, TPM status, and vehicle units once per second from the registered Vehicle endpoint. It clears invalid wheel readings independently and expires status, units, and measurements after 3.5 seconds without a reply. A reply can contain cached wheel values. The tire profile applies to the resulting Celsius temperature with either source. Fresh HSFZ snapshots take priority and stop the factory reader. The local CDS pedal bars operate independently. The polling intervals above are HSFZ targets. Actual MOST coverage and refresh rates on T24081I still require a vehicle run.
 
-An eight-second host replay on Overview measured the following intervals between completed diagnostic replies. The 95th percentile means 95% of observed intervals were at or below that value. The byte count includes both HSFZ messages and excludes Ethernet and TCP overhead.
+Before page-scoped polling, an eight-second host replay on Overview measured the following intervals between completed diagnostic replies. The 95th percentile means 95% of observed intervals were at or below that value. The byte count includes both HSFZ messages and excludes Ethernet and TCP overhead.
 
 | Simulated reply delay | Completed requests/s across all channels | HSFZ bytes/s | Accelerator p95 | Brake travel p95 | Each wheel's p95 |
 |---|---:|---:|---:|---:|---:|
@@ -50,7 +43,7 @@ Oil, coolant and transmission readings are blue below 80 °C and turn red above 
 
 ## Request sources
 
-Drive overview stacks AFR, oil pressure in PSI, intake air temperature and outside temperature in the center column. Overview uses the existing oil pressure sample and its 500 ms polling target. The Oil page keeps its 50 ms target.
+Home stacks AFR, oil pressure in PSI, intake air temperature and outside temperature in the center column. Overview uses the existing oil pressure sample and its 500 ms polling target. The Oil page keeps its 50 ms target.
 
 The signal reference is `kchan438/supra-can` at `351aeee`. The HSFZ tester address is `F4`. The table lists the physical ECU destination and complete diagnostic request. Temperatures are decoded to Celsius and converted at display time.
 

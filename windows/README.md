@@ -1,6 +1,8 @@
-# SupraLink for T24081I
+# SupraLink installer
 
-This local installer installs SupraLink on an NBTevo_T24081I head unit with a 1280 × 480 display. SupraLink uses the diagnostic gateway verified during installation for its read-only gauges.
+Installs the five-page SupraLink dashboard for NBTevo_T24081I and the 1280 × 480 panel. SupraLink uses its historical BoostDeck plugin directory.
+
+## Connecting to the Supra
 
 1. Extract the entire ZIP on the Surface. Run **Open SupraLink Installer.cmd**. It selects the executable for your processor and opens a local browser page.
    To check before going to the car, open **Connection settings → Check this PC for a saved key**. This reads the local agent’s key availability. The head unit determines whether a key is authorized when you connect.
@@ -9,7 +11,7 @@ This local installer installs SupraLink on an NBTevo_T24081I head unit with a 12
 4. Choose **Install SupraLink** and confirm. Keep iDrive awake through verification. Save the backup path shown on success.
 5. Restart iDrive while parked and open **My Vehicle → SupraLink**. Check the live readings. AFR uses BoostDeck’s measured-lambda signal. Each tire reports its own pressure and temperature. Compare each corner with the factory tire screen once it has readings.
 
-Turn the iDrive knob or tap a footer icon to change pages. Oil pressure appears below AFR on Drive overview. Tap a temperature tile to change its units. The blue bar displays the driver’s accelerator percentage. The red bar displays the numeric brake-contact percentage reported by CDS. Both update in the head unit. While parked, press and release each pedal separately and check its bar. A valid zero shows 0%. Missing or out-of-range readings show a dash.
+Turn the iDrive knob or tap a footer icon to change pages. Oil pressure appears below AFR on Home. Tap a temperature tile to change its units. The blue bar displays the driver’s accelerator percentage. The red bar displays the numeric brake-contact percentage reported by CDS. Both update in the head unit. While parked, press and release each pedal separately and check its bar. A valid zero shows 0%. Missing or out-of-range readings show a dash.
 
 
 Under Options, choose Tire profile to set the temperature bands for all four wheels. The head unit saves the selection.
@@ -17,3 +19,5 @@ Under Options, choose Tire profile to set the temperature bands for all four whe
 The dashboard prefers HSFZ. Repeated connection or read failures switch engine gauges to MOST. The collector periodically retries HSFZ and returns when it recovers. A separate factory Vehicle reader supplies available tire pressures and temperatures while HSFZ readings are stale. The pedal bars use local CDS.
 
 The simulated transport tests exercised fallback and recovery. Vehicle behavior on T24081I still needs a parked check.
+
+Check **Options → SupraLink on full screen**. Uncheck it or press iDrive **Back** to return to the standard dashboard. Both views share the selected page, preferences and diagnostic worker. Full-screen display and controller behavior on T24081I require a parked hardware check.

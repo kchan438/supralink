@@ -1,0 +1,28 @@
+# Build the native head-unit payload in WSL, then package it on Windows.
+$ErrorActionPreference = 'Stop'
+$repo = Split-Path -Parent $PSScriptRoot
+$runtimePython = Join-Path $env:USERPROFILE '.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe'
+$python = if (Test-Path -LiteralPath $runtimePython) { $runtimePython } else { (Get-Command python -ErrorAction Stop).Source }
+$saved = @{}
+Push-Location -LiteralPath $repo
+try {
+    & wsl.exe --exec bash -lc 'bash tools/build-native.sh'
+    if ($LASTEXITCODE -ne 0) { throw "The native WSL build failed (exit $LASTEXITCODE)." }
+    foreach ($name in 'GO', 'GOCACHE', 'GOMODCACHE') {
+        $saved[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+    }
+    $localGo = Join-Path $repo 'build\toolchain\go\bin\go.exe'
+    if (Test-Path -LiteralPath $localGo) { $env:GO = $localGo }
+    $env:GOCACHE = Join-Path $repo 'build\gocache'
+    $env:GOMODCACHE = Join-Path $repo 'build\modcache'
+    & $python tools/package-windows.py --payload build/native/BoostDeck
+    if ($LASTEXITCODE -ne 0) { throw "Installer packaging failed (exit $LASTEXITCODE)." }
+    $archive = Get-Item -LiteralPath 'build\SupraLink-Installer-T24081I-Fullscreen-Windows.zip'
+    Write-Output $archive.FullName
+    Get-FileHash -Algorithm SHA256 -LiteralPath $archive.FullName
+} finally {
+    foreach ($name in $saved.Keys) {
+        [Environment]::SetEnvironmentVariable($name, $saved[$name], 'Process')
+    }
+    Pop-Location
+}

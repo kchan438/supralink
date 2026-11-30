@@ -84,7 +84,7 @@ if __name__ == "__main__":
                               stdout=subprocess.PIPE, bufsize=0) as child:
             failures = []
             try:
-                for page, names, limit in ((0, ["boost", "rpm", "pedal"], 150),
+                for page, names, limit in ((0, ["boost", "rpm"], 150),
                                            (1, ["rpm", "oil"], 150),
                                            (3, ["manifold"], 150),
                                            (4, [f"ign{i}" for i in range(9)], 240)):

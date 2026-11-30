@@ -1,0 +1,30 @@
+name: Fullscreen Windows installer
+
+on:
+  push:
+    branches: [main, feature/fullscreen-installer-ci]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: [self-hosted, linux, x64, supralink-installer]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Build, test and verify both Windows architectures
+        run: bash tools/build-ci-installer.sh
+      - name: Upload installer and SHA-256
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: SupraLink-Windows-${{ github.sha }}
+          path: |
+            build/SupraLink-Installer-T24081I-Fullscreen-Windows.zip
+            build/SupraLink-Installer-T24081I-Fullscreen-Windows.zip.sha256
+          retention-days: 3
+          compression-level: 0
+          if-no-files-found: error

@@ -24,7 +24,7 @@ def receive(stream, predicate, stale_wheels=0):
         if not recent & stale_wheels and predicate(valid,values): return valid,values
     raise AssertionError("collector condition timed out")
 
-def compare_reference(tree, values, phase):
+def compare_reference(tree, values, phase, valid):
     sys.path.insert(0,str(tree.resolve()))
     from data_sources.obd_parser import parse_uds_response
     pids={p["id"]:p for p in json.loads((tree/"config/pids.json").read_text())["pids"]}
@@ -46,10 +46,11 @@ def compare_reference(tree, values, phase):
                       (31, 'IGN_OUTPUT_ANGLE'),
                       (32, 'IGN_ACTUAL_ANGLE'),
                       (33, 'IGN_TORQUE_TARGET_ANGLE')):
+        if not valid & (1 << slot): continue
         p=pids[name]
         response=payload(0x12,(p["mode"]+p["pid"]).lower(),phase)
         expected=parse_uds_response(response,p["mode"],p["pid"],p["formula"])
-        if p["unit"]=="°F": expected=(expected-32)/1.8
+        if p["unit"]=="Â°F": expected=(expected-32)/1.8
         assert math.isclose(values[slot],expected,abs_tol=1e-6),(name,values[slot],expected)
 
 def main(executable, reference=None):
@@ -62,21 +63,21 @@ def main(executable, reference=None):
         set_phase(0)
         server.trace=Path(tmp)/"trace"; server.seen=set()
         threading.Thread(target=server.serve_forever,daemon=True).start()
-        child=subprocess.Popen([executable],stdout=subprocess.PIPE,bufsize=0)
+        child=subprocess.Popen([executable],stdin=subprocess.PIPE,stdout=subprocess.PIPE,bufsize=0)
         receiver=child.stdout
         try:
-            expected=(1<<34)-1
+            expected=((1<<19)-1) & ~12
             _,v=receive(receiver,lambda bits,v: bits==expected)
-            if reference: compare_reference(reference,v,0)
+            if reference: compare_reference(reference,v,0,expected)
             wanted=[((0x31fb*20/256000)-1.013)*14.5038,5000,0,0,4096*16/65535*14.7,30,19,96,88.86,79.5]
             for actual,n in zip(v,wanted): assert math.isclose(actual,n,abs_tol=.001),(actual,n)
             for i,slot in enumerate([3,0,1,2]):
                 assert math.isclose(v[10+2*i],(2300+slot*50)*.0145037738)
                 assert v[11+2*i]==25+slot
             set_phase(1)
-            _,v=receive(receiver,lambda bits,v: bits==expected and v[1]==6600 and v[2]==100 and
-                        v[3]==40 and v[6]==26 and v[11]==43 and v[17]==42 and v[4]<12.1)
-            if reference: compare_reference(reference,v,1)
+            _,v=receive(receiver,lambda bits,v: bits==expected and v[1]==6600 and
+                        v[6]==26 and v[11]==43 and v[17]==42 and v[4]<12.1)
+            if reference: compare_reference(reference,v,1,expected)
             # Lose RL, then make its record collide with FR. FL and RR survive.
             for phase,missing in ((3,(14,15)),(4,(12,13,14,15))):
                 set_phase(phase)
@@ -84,19 +85,25 @@ def main(executable, reference=None):
                 receive(receiver,lambda bits,v: bits==wanted_bits)
             set_phase(5)
             receive(receiver,lambda bits,v: bits==expected and v[15]==26,stale_wheels=1<<2)
-            for mode,mm in (("parked",0),("parked-half",16),("parked-press",32)):
-                set_phase(mode)
-                receive(receiver,lambda bits,v: bits==expected and v[3]==mm and v[23]==0 and
-                        [v[i] for i in (11,13,15,17)]==[17,17,16,15],stale_wheels=15)
-            set_phase("parked-no-brake")
-            receive(receiver,lambda bits,v: bits==expected^(1<<3) and v[23]==0)
+            set_phase("parked")
+            receive(receiver,lambda bits,v: bits==expected and
+                    [v[i] for i in (11,13,15,17)]==[17,17,16,15],stale_wheels=15)
             set_phase(2)
             receive(receiver,lambda bits,v: bits==0)
-            allowed={("0x12",r) for r in DME}
-            allowed.update(("0x29",r) for r in ("22f150","22dbf5","22dc98","22dc99","22dc9a","22dc9b"))
+            set_phase(0)
+            # Every page must publish exactly its own dependencies. Return to
+            # Overview to exercise wheel identity and cache re-acquisition.
+            for page,indices in ((1,[1,7,18]),(2,[8,19,20,21,22,23]),
+                                 (3,[5,6,24]),(4,range(25,34)),(0,[])):
+                child.stdin.write(bytes([page]))
+                mask=sum(1<<i for i in indices) if page else expected
+                _,v=receive(receiver,lambda bits,v: bits==mask)
+                if reference: compare_reference(reference,v,0,mask)
+            allowed={("0x12",r) for r in DME if r!="225545"}
+            allowed.update(("0x29",r) for r in ("22f150","22dc98","22dc99","22dc9a","22dc9b"))
             actual={(addr,req) for _,addr,req,_ in map(json.loads,server.trace.read_text().splitlines())}
             assert actual==allowed,(actual,allowed)
-            print("PASS: addressed requests, pedal endpoints, AFR, wheel assignments, parked readings and signal loss")
+            print("PASS: page-specific requests, AFR, wheel assignments, parked readings and signal loss")
         finally:
             child.terminate(); child.wait(timeout=3); server.shutdown()
 if __name__=="__main__":

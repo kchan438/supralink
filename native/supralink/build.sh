@@ -18,12 +18,13 @@ fi
 cc=${IDRIVE_QNX_CLANG:-clang}
 ld=${IDRIVE_QNX_LD:-ld.lld}
 flags=(--target=armv7-none-eabi -mfloat-abi=softfp -mfpu=vfpv3-d16 -mno-unaligned-access -fno-vectorize -fno-slp-vectorize -O2 -fno-stack-protector -ffreestanding -fPIC)
-for symbol in _init_libc clock_gettime usleep snprintf setenv getppid open pipe read write close poll _exit fopen fclose rename fread fwrite spawn kill waitpid strcmp memset memcpy; do
+for symbol in _init_libc clock_gettime usleep snprintf setenv getppid open pipe read write close poll dlopen dlclose dlsym pthread_create pthread_join _exit fopen fclose rename fread fwrite spawn kill waitpid strcmp memset memcpy; do
     printf 'void %s(void){}\n' "$symbol"
 done > "$tmp/libc.c"
 "$cc" "${flags[@]}" -c "$tmp/libc.c" -o "$tmp/import.o"
 "$ld" -m armelf -shared -soname libc.so.3 "$tmp/import.o" -o "$tmp/libc.so.3"
 mkdir -p "$out/BoostDeck"
+python3 "$here/fullscreen_art.py" "$out/BoostDeck" "$out/fullscreen_atlas.inc"
 # The transport uses QNX pthreads, signals and the dynamically loaded DSI library.
 # Use the same hosted QNX runtime and compiler configuration as the stock worker.
 export QNX_HOST="${QNX_HOST:-/opt/qnx650/host/linux/x86}"
@@ -36,5 +37,6 @@ qcc -V4.4.2,gcc_ntoarmv7le -Wc,-std=c99 -O2 -Wall -Wextra -Werror -I"$src" \
     "$src"/most/*.c -lm -lsocket -o "$out/BoostDeck/boostdeck-collector-qnx"
 "$cc" "${flags[@]}" "${gateway_flags[@]}" -std=gnu++98 -fno-exceptions -nostdinc++ -I"$here/bench-include" -I"$here/../sdk" -I"$out" -c "$here/plugin.cpp" -o "$tmp/plugin.o"
 "$cc" "${flags[@]}" -c "$here/arm_memory.c" -o "$tmp/arm_memory.o"
-"$ld" -m armelf -shared --hash-style=sysv -z defs --allow-shlib-undefined -soname libBoostDeck.so -o "$out/BoostDeck/libBoostDeck.so" "$tmp/plugin.o" "$tmp/arm_memory.o" "$root/opt/hmi/ID5/lib/libAppFramework.A.so" "$root/opt/hmi/ID5/lib/libCoreFramework.A.so" "$root/lib/libstdc++.so.6" "$root/lib/libsocket.so.3" "$root/lib/libz.so.2" "$tmp/libc.so.3"
+"$cc" "${flags[@]}" -fno-builtin -c "$here/../../tools/clang/arm-builtins.c" -o "$tmp/arm-builtins.o"
+"$ld" -m armelf -shared --hash-style=sysv -z defs --allow-shlib-undefined -soname libBoostDeck.so -o "$out/BoostDeck/libBoostDeck.so" "$tmp/plugin.o" "$tmp/arm_memory.o" "$tmp/arm-builtins.o" "$root/opt/hmi/ID5/lib/libAppFramework.A.so" "$root/opt/hmi/ID5/lib/libCoreFramework.A.so" "$root/lib/libstdc++.so.6" "$root/lib/libsocket.so.3" "$root/lib/libz.so.2" "$tmp/libc.so.3"
 cp "$here/../plugin/BoostDeck.manifest" "$out/BoostDeck/"

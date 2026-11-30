@@ -33,8 +33,7 @@ static int query(struct diag_link *link, unsigned ecu, unsigned service, unsigne
  * request can always overtake a foreground turn, as in supra-can's ENET queue. */
 static unsigned page_interval(unsigned page, const struct scalar *r) {
     unsigned ch=r->channel;
-    if(page==0 && (ch==BOOST || ch==RPM || ch==PEDAL)) return 50;
-    if(page==0 && ch==BRAKE) return 100;
+    if(page==0 && (ch==BOOST || ch==RPM)) return 50;
     if(page==1 && (ch==PRESSURE || ch==RPM)) return 50;
     if(page==3 && ch==MANIFOLD) return 50;
     if(page==4 && ch>=CYL1 && ch<=IGN_TARGET) return 100;
@@ -88,16 +87,26 @@ static int collect(struct diag_link *link,int parent,unsigned *page) {
         struct pollfd control={0,POLLIN,0};
         if(poll(&control,1,0)>0 && (control.revents&POLLIN)) {
             unsigned char selected;
-            if(read(0,&selected,1)==1 && selected<=4) *page=selected;
+            if(read(0,&selected,1)==1 && selected<=4 && selected!=*page) {
+                *page=selected;
+                sample.valid=0;
+                started=now;
+                memset(last,0,sizeof last);
+                memset(records,0,sizeof records);
+                chassis_step=0;
+                chassis_due=now;
+            }
         }
         sample.page=*page;
         int selected=-1;
-        uint64_t earliest=on_most ? UINT64_MAX : chassis_due, best=0;
-        unsigned chassis=!on_most && now>=chassis_due;
+        const uint64_t wanted=page_channels(*page);
+        int read_wheels=!on_most && *page==0;
+        uint64_t earliest=read_wheels ? chassis_due : UINT64_MAX, best=0;
+        unsigned chassis=read_wheels && now>=chassis_due;
         if(chassis) best=1+now-chassis_due;
         for(unsigned i=0;i<COUNT(channels);++i) {
             const struct scalar *r=channels+i;
-            if((on_most && r->target!=0x12) || (r->channel==BRAKE && !matched)) continue;
+            if(!(wanted & BIT(r->channel)) || (on_most && r->target!=0x12)) continue;
             unsigned interval=page_interval(*page,r);
             uint64_t due=last[i]?last[i]+interval:started;
             if(due<earliest) earliest=due;
@@ -144,7 +153,6 @@ static int collect(struct diag_link *link,int parent,unsigned *page) {
             double v;
             if(scalar_value(r,data,n,&v)) {
                 put(&sample,r->channel,v);
-                if(r->channel==BRAKE) sample.brake_read=bd_mono_ms();
                 if(r->channel==SPEED) sample.speed_read=bd_mono_ms();
             }
             last[selected]=now;
@@ -176,6 +184,10 @@ static const char *installer_host(char host[16]) {
 #endif
 
 int main(int argc,char **argv) {
+    if(argc==2 && !strcmp(argv[1],"--build-info")) {
+        fputs("SupraLink page-scoped collector v1\n",stderr);
+        return 0;
+    }
 #ifdef SUPRALINK_EMULATOR
     setenv("SOCK","/idrive",1);
 #endif
