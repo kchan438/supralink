@@ -6,6 +6,8 @@ SupraLink is a native five-page telemetry dashboard for the Toyota GR Supra with
 
 The verified x64 and ARM64 installer archive and its SHA-256 are in [packages](packages/). Extract the ZIP and run **Open SupraLink Installer.cmd**. See the [installation guide](windows/README.md). The imported build passed host simulations and embedded-payload checks. Physical T24081I validation is pending.
 
+[Tire profiles](docs/TIRE_PROFILES.md) explains the pressure readout, temperature colors and how to contribute a preset.
+
 ## Development
 
 - [Native dashboard and telemetry](native/supralink/README.md) covers signal definitions, display behavior, fixtures, and artwork generation.

@@ -4,9 +4,9 @@
   "threshold_unit": "C",
   "default_display_unit": "F",
   "pressure_display_unit": "psi",
-  "threshold_source": "thread://01a12dd5-ba84-7352-90f8-f812c07f0b4f?hostId=local",
+  "threshold_source": "Owner-selected provisional TPMS estimates documented in docs/TIRE_PROFILES.md",
   "boundary_policy": "hotter_band_at_shared_boundary",
-  "note": "Owner-selected provisional factory-TPMS starter values from the linked research chat's latest reply. Low-confidence tuning estimates, not measured optimum-grip bands or manufacturer limits. Red is a conservative cooldown advisory, not confirmed structural overheating. Stored in Celsius for classification; default display is Fahrenheit. Below the working window means warming; missing/invalid/stale sensor data means unknown. Consumed by the Tires & Chassis dashboard.",
+  "note": "Owner-selected provisional factory-TPMS starter values. Low-confidence tuning estimates, not measured optimum-grip bands or manufacturer limits. Red is a conservative cooldown advisory, not confirmed structural overheating. Stored in Celsius for classification; default display is Fahrenheit. Below the working window means warming; missing/invalid/stale sensor data means unknown. Consumed by the Tires & Chassis dashboard.",
   "profiles": [
     {
       "id": "michelin-pilot-super-sport",
