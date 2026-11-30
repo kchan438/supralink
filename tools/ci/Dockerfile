@@ -7,7 +7,10 @@ COPY --from=go /usr/local/go /usr/local/go
 ENV PATH="/usr/local/go/bin:${PATH}" \
     STAGED_ROOT=/opt/supralink-inputs SUPRALINK_LOCAL_INPUTS=/opt/supralink-inputs/local-inputs \
     IDRIVE_QNX_CLANG=clang-18 IDRIVE_QNX_LD=ld.lld-18
-RUN install -d -o ubuntu -g ubuntu /home/ubuntu/runner
+RUN ln -s /usr/bin/clang-18 /usr/local/bin/cc \
+    && echo 'int main(void) { return 0; }' | cc -x c - -o /tmp/check-cc \
+    && /tmp/check-cc && rm /tmp/check-cc \
+    && install -d -o ubuntu -g ubuntu /home/ubuntu/runner
 USER ubuntu
 WORKDIR /home/ubuntu/runner
 RUN curl -fsSLo /tmp/runner.tar.gz https://github.com/actions/runner/releases/download/v2.338.2/actions-runner-linux-x64-2.338.2.tar.gz \
