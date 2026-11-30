@@ -8,6 +8,8 @@ The verified x64 and ARM64 installer archive and its SHA-256 are in [packages](p
 
 [Tire profiles](docs/TIRE_PROFILES.md) explains the pressure readout, temperature colors and how to contribute a preset.
 
+The [public release plan](docs/superpowers/plans/2026-11-29-public-release.md) records the agreed dashboard scope, licensing work, tag-based release notes and vehicle checks.
+
 ## Development
 
 - [Native dashboard and telemetry](native/supralink/README.md) covers signal definitions, display behavior, fixtures, and artwork generation.

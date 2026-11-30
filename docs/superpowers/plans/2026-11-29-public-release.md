@@ -2,6 +2,15 @@
 
 **Goal** — Publish a standalone SupraLink release with the five fixed dashboard pages and full-screen view for NBTevo_T24081I at 1280 × 480. Use a SupraLink Git tag and its GitHub Release as the version and change record. Keep upstream iDriveDeck releases available for individual feature review.
 
+## Approved release decisions
+
+- **Dashboard scope.** Ship the five fixed pages with a full-screen option. Keep owner settings such as tire profiles in the native Options menu. An in-car layout editor is outside the first release.
+- **Detail pages.** Review Oil, Coolant, Air and Ignition. Publish a guide explaining each reading, its units and source, how to interpret it, and what appears when data is unavailable. Use the review to choose which readings to keep, clarify or add. Gauge additions remain proposals until their value and availability on the target Supra have been reviewed. [Dashboard review and acceptance criteria](https://github.com/kchan438/supralink/issues/3)
+- **Tire profiles.** Keep the three starter presets clearly labeled as owner estimates. Expand the catalog over time and design a Manual option in the existing picker for independent temperature colors and optional front/rear pressure ranges. Keep saved model IDs stable. [Catalog guide](../../TIRE_PROFILES.md) · [Tire profile feature](https://github.com/kchan438/supralink/issues/2)
+- **Licensing.** Use MIT for SupraLink-owned work and retain applicable upstream notices. Full-screen is part of the release scope. Trace its source and bundled artifacts before choosing the distribution terms for the complete installer.
+- **Releases.** Give SupraLink its own version tags. Use the corresponding GitHub Release for owner-facing changes, exact vehicle and display compatibility, known limitations, verification results and the installer checksum. Verify installation, full-screen controls and rollback on the target car before claiming vehicle support.
+- **Upstream review.** Review new iDriveDeck releases and prereleases weekly. Bring individual candidates to the owner for selection. Record the upstream tag, licensing and Supra-specific validation for each adopted change. SupraLink ships independently.
+
 ### 1. Establish what can ship
 
 - [ ] Inventory the source tree, reachable Git history and actual installer ZIP separately. Cover the historical ZIP in `packages/`, native libraries and workers, artwork and fonts, Go dependencies, and anything originating in a firmware dump or SDK. Record source, revision, owner, terms, required notices and which artifact contains each item. Check history for credentials, vehicle identifiers and local research links before changing visibility.
