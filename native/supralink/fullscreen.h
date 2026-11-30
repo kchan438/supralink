@@ -43,7 +43,10 @@ struct Layer {
 
 class View {
     enum { W=1172,H=446 };
-    void *lib,*context,*window;
+    enum { Position=35, Type=47, TouchId=73, InputControl=17,
+           TouchDown=100, TouchMove=101, TouchUp=102 };
+    void *lib,*context,*window,*event;
+    int contacts,finger,startX,startY;
     bool dirty;
     Layer layers[sizeof layout/sizeof *layout];
     int (*makeContext)(void**,int),(*makeWindow)(void**,void*),
@@ -51,6 +54,8 @@ class View {
         (*getBuffers)(void*,int,void**),(*pointer)(void*,int,void**),
         (*integer)(void*,int,int*),(*post)(void*,void*,int,const int*,int),
         (*dropWindow)(void*),(*dropContext)(void*);
+    int (*makeEvent)(void**),(*dropEvent)(void*),
+        (*getEvent)(void*,void*,unsigned long long),(*eventProperty)(void*,int,int*);
     template<class F> bool bind(F &f,const char *name) {
         f=reinterpret_cast<F>(dlsym(lib,name)); return f!=0;
     }
@@ -59,10 +64,48 @@ class View {
             if(layout[i].model==id) return layers+i;
         return 0;
     }
+    bool configureTouch() {
+        // NO_FOCUS keeps the knob with RHMI. CONTINUE passes taps through.
+        const int passThrough=1|8|32, insensitive=2;
+        if(bind(makeEvent,"screen_create_event") && bind(dropEvent,"screen_destroy_event")
+           && bind(getEvent,"screen_get_event") && bind(eventProperty,"screen_get_event_property_iv")
+           && !makeEvent(&event) && !set(window,57,&passThrough)) return true;
+        if(event) { dropEvent(event); event=0; }
+        return set(window,57,&insensitive)==0;
+    }
 public:
-    View():lib(0),context(0),window(0),dirty(false) {}
+    View():lib(0),context(0),window(0),event(0),contacts(0),finger(-1),startX(0),startY(0),dirty(false) {}
     bool active() const { return window!=0; }
+    int swipePage(int page) {
+        // Only our visible window's queue. Leave time for telemetry on busy frames.
+        for(int i=0;event && i<32;++i) {
+            int type,id,point[2];
+            if(getEvent(context,event,0) || eventProperty(event,Type,&type)) { contacts=0; finger=-1; break; }
+            if(!type) break;
+            if(type==InputControl) { contacts=0; finger=-1; continue; }
+            if(type!=TouchDown && type!=TouchMove && type!=TouchUp) continue;
+            if(eventProperty(event,TouchId,&id) || eventProperty(event,Position,point)) {
+                contacts=0; finger=-1; continue;
+            }
+            if(type==TouchDown) {
+                if(++contacts>1) { finger=-1; continue; }
+                finger=id; startX=point[0]; startY=point[1];
+            } else if(type==TouchUp && contacts>0) {
+                if(--contacts || finger!=id) continue;
+                finger=-1;
+                int dx=point[0]-startX, dy=point[1]-startY;
+                int distance=dx<0?-dx:dx, vertical=dy<0?-dy:dy;
+                if(distance>=40 && distance>vertical*2) {
+                    if(dx<0 && page<4) ++page;
+                    if(dx>0 && page>0) --page;
+                }
+            }
+        }
+        return page;
+    }
     void close() {
+        if(event) dropEvent(event);
+        event=0; contacts=0; finger=-1;
         if(window) dropWindow(window);
         if(context) dropContext(context);
         if(lib) dlclose(lib);
@@ -73,7 +116,7 @@ public:
         if(active()) return true;
         lib=dlopen("libscreen.so.1",2);
         const int usage=6,format=8,bufferSize[]={W,H},panel[]={1280,480};
-        const int visible=1,sensitivity=2,zorder=1000;
+        const int visible=1,zorder=1000;
         if(!lib || !bind(makeContext,"screen_create_context") || !bind(makeWindow,"screen_create_window")
            || !bind(set,"screen_set_window_property_iv") || !bind(buffers,"screen_create_window_buffers")
            || !bind(getBuffers,"screen_get_window_property_pv") || !bind(pointer,"screen_get_buffer_property_pv")
@@ -81,7 +124,7 @@ public:
            || !bind(dropWindow,"screen_destroy_window") || !bind(dropContext,"screen_destroy_context")
            || makeContext(&context,0) || makeWindow(&window,context) || set(window,48,&usage)
            || set(window,14,&format) || set(window,5,bufferSize) || set(window,40,panel)
-           || set(window,57,&sensitivity) || set(window,54,&zorder) || buffers(window,2)
+           || !configureTouch() || set(window,54,&zorder) || buffers(window,2)
            || set(window,51,&visible)) { close(); return false; }
         dirty=true;
         return true;

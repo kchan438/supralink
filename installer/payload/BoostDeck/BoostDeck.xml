@@ -82,12 +82,19 @@
       <imageIdModel id="151" imageId="52000" />
       <raBoolModel id="153" />
     </models>
+    <events>
+      <focusEvent id="2400" target="2350" />
+      <focusEvent id="2401" target="2351" />
+      <focusEvent id="2402" target="2352" />
+      <focusEvent id="2403" target="2353" />
+      <focusEvent id="2404" target="2354" />
+    </events>
     <hmiStates>
-      <hmiState id="100" text="SupraLink">
+      <hmiState id="100" text="SupraLink" disableCursorLink="true">
         <optionComponents>
           <button id="301" action="60" text="Tire profile" />
           <button id="300" action="40" text="Toggle shift lights" />
-          <checkbox id="302" action="61" text="SupraLink on full screen" model="153" />
+          <checkbox id="302" action="61" model="153" text="SupraLink on full screen" />
         </optionComponents>
         <components>
           <image id="217" model="77">
@@ -433,7 +440,7 @@
           <button id="350" action="48" text=" ">
             <properties>
               <property id="20" value="391" />
-              <property id="21" value="420" />
+              <property id="21" value="422" />
               <property id="9" value="54" />
               <property id="10" value="32" />
               <property id="25" value="1" />
@@ -442,7 +449,7 @@
           <button id="351" action="49" text=" ">
             <properties>
               <property id="20" value="487" />
-              <property id="21" value="420" />
+              <property id="21" value="422" />
               <property id="9" value="54" />
               <property id="10" value="32" />
               <property id="25" value="1" />
@@ -451,7 +458,7 @@
           <button id="352" action="50" text=" ">
             <properties>
               <property id="20" value="583" />
-              <property id="21" value="420" />
+              <property id="21" value="422" />
               <property id="9" value="54" />
               <property id="10" value="32" />
               <property id="25" value="1" />
@@ -460,7 +467,7 @@
           <button id="353" action="51" text=" ">
             <properties>
               <property id="20" value="679" />
-              <property id="21" value="420" />
+              <property id="21" value="422" />
               <property id="9" value="54" />
               <property id="10" value="32" />
               <property id="25" value="1" />
@@ -469,7 +476,7 @@
           <button id="354" action="52" text=" ">
             <properties>
               <property id="20" value="775" />
-              <property id="21" value="420" />
+              <property id="21" value="422" />
               <property id="9" value="54" />
               <property id="10" value="32" />
               <property id="25" value="1" />
@@ -588,9 +595,9 @@
           <button id="702" action="1006" text="Bridgestone Potenza RE-71RZ" />
         </components>
       </hmiState>
-      <hmiState id="102" text="SupraLink" parentId="100">
+      <hmiState id="102" text="SupraLink" disableCursorLink="true" parentId="100">
         <optionComponents>
-          <checkbox id="2302" action="62" text="SupraLink on full screen" model="153" />
+          <checkbox id="2302" action="62" model="153" text="SupraLink on full screen" />
         </optionComponents>
         <components>
           <image id="2217" model="77">
@@ -936,7 +943,7 @@
           <button id="2350" action="48" text=" ">
             <properties>
               <property id="20" value="401" />
-              <property id="21" value="438" />
+              <property id="21" value="440" />
               <property id="9" value="59" />
               <property id="10" value="34" />
               <property id="25" value="1" />
@@ -945,7 +952,7 @@
           <button id="2351" action="49" text=" ">
             <properties>
               <property id="20" value="506" />
-              <property id="21" value="438" />
+              <property id="21" value="440" />
               <property id="9" value="59" />
               <property id="10" value="34" />
               <property id="25" value="1" />
@@ -954,7 +961,7 @@
           <button id="2352" action="50" text=" ">
             <properties>
               <property id="20" value="611" />
-              <property id="21" value="438" />
+              <property id="21" value="440" />
               <property id="9" value="59" />
               <property id="10" value="34" />
               <property id="25" value="1" />
@@ -963,7 +970,7 @@
           <button id="2353" action="51" text=" ">
             <properties>
               <property id="20" value="715" />
-              <property id="21" value="438" />
+              <property id="21" value="440" />
               <property id="9" value="59" />
               <property id="10" value="34" />
               <property id="25" value="1" />
@@ -972,7 +979,7 @@
           <button id="2354" action="52" text=" ">
             <properties>
               <property id="20" value="820" />
-              <property id="21" value="438" />
+              <property id="21" value="440" />
               <property id="9" value="59" />
               <property id="10" value="34" />
               <property id="25" value="1" />

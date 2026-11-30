@@ -50,7 +50,7 @@ def compare_reference(tree, values, phase, valid):
         p=pids[name]
         response=payload(0x12,(p["mode"]+p["pid"]).lower(),phase)
         expected=parse_uds_response(response,p["mode"],p["pid"],p["formula"])
-        if p["unit"]=="Â°F": expected=(expected-32)/1.8
+        if p["unit"]=="\u00b0F": expected=(expected-32)/1.8
         assert math.isclose(values[slot],expected,abs_tol=1e-6),(name,values[slot],expected)
 
 def main(executable, reference=None):

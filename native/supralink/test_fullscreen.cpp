@@ -11,13 +11,33 @@ namespace {
 unsigned char frame[446][1172*4+16];
 unsigned posts, windows, contexts;
 bool reject;
+struct Touch { int type,id,x,y; };
+Touch queue[32], current;
+int count, next, sensitivity, events;
+bool inputAvailable=true;
+void touch(int type,int id,int x,int y) { queue[count++]=Touch{type,id,x,y}; }
+int makeEvent(void **p) { *p=&current; ++events; return 0; }
+int dropEvent(void*) { --events; return 0; }
+int getEvent(void*,void*,unsigned long long timeout) {
+    assert(timeout==0);
+    current=next<count?queue[next++]:Touch{};
+    if(!current.type) next=count=0;
+    return 0;
+}
+int eventProperty(void*,int key,int *value) {
+    if(key==47) *value=current.type;
+    else if(key==73) *value=current.id;
+    else if(key==35) { value[0]=current.x; value[1]=current.y; }
+    else return -1;
+    return 0;
+}
 int context(void **p,int) { *p=&contexts; ++contexts; return 0; }
 int window(void **p,void*) { *p=&windows; ++windows; return 0; }
 int dropWindow(void*) { --windows; return 0; }
 int dropContext(void*) { --contexts; return 0; }
 int set(void*,int k,const int *v) {
     if(k==40) assert(v[0]==1280 && v[1]==480);
-    if(k==57) assert(*v==2);
+    if(k==57) sensitivity=*v;
     return 0;
 }
 int buffers(void*,int n) { assert(n==2); return 0; }
@@ -35,6 +55,10 @@ extern "C" void *test_dlsym(void*,const char *s) {
     SYMBOL("get_window_property_pv",buffer) SYMBOL("get_buffer_property_pv",pointer)
     SYMBOL("get_buffer_property_iv",stride) SYMBOL("post_window",post)
     SYMBOL("destroy_window",dropWindow) SYMBOL("destroy_context",dropContext)
+    if(inputAvailable) {
+        SYMBOL("create_event",makeEvent) SYMBOL("destroy_event",dropEvent)
+        SYMBOL("get_event",getEvent) SYMBOL("get_event_property_iv",eventProperty)
+    }
 #undef SYMBOL
     return 0;
 }
@@ -59,14 +83,30 @@ int main() {
 
     expanded::View v;
     assert(v.open() && v.open() && windows==1);
+    assert(sensitivity==41 && events==1);
+    touch(100,3,700,240); touch(101,3,580,243);
+    assert(v.swipePage(1)==1); // a drag commits on release
+    touch(102,3,510,245); assert(v.swipePage(1)==2);
+    touch(100,5,500,240); touch(102,5,630,245); assert(v.swipePage(2)==1);
+    touch(100,5,500,240); touch(102,5,630,245); assert(v.swipePage(0)==0);
+    touch(100,5,500,240); touch(102,5,370,245); assert(v.swipePage(4)==4);
+    touch(100,5,500,240); touch(102,5,505,242); assert(v.swipePage(2)==2);
+    touch(100,5,500,240); touch(102,5,550,330); assert(v.swipePage(2)==2);
+    touch(100,5,500,240); touch(100,6,550,240);
+    touch(102,6,560,240); touch(102,5,630,245); assert(v.swipePage(2)==2);
+    touch(100,5,500,240); assert(v.swipePage(2)==2);
     v.image(77,5100); v.image(151,52000); v.image(70,55001);
     const unsigned char mask[]={0,255};
     v.indexed(110,1,1,mask,0,0x123456);
     v.present();
     assert(posts==1 && !std::memcmp(&frame[140][64*4],"\x12\x34\x56\xff",4));
     v.present(); assert(posts==1);
-    v.close(); assert(!v.active() && !contexts && !windows);
+    v.close(); assert(!v.active() && !contexts && !windows && !events);
     assert(v.open());
+    touch(102,5,630,245); assert(v.swipePage(2)==2);
     reject=true; v.image(77,5100); v.present();
     assert(!v.active() && !contexts && !windows);
+    inputAvailable=false;
+    assert(v.open() && sensitivity==2 && !events && v.swipePage(2)==2);
+    v.close();
 }

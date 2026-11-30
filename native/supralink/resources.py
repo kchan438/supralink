@@ -44,7 +44,10 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
     for i in range(14):
         ET.SubElement(actions,"raAction",id=str(40+i))
     models = ET.SubElement(app,"models")
-    state = ET.SubElement(ET.SubElement(app,"hmiStates"),"hmiState",id="100",text="SupraLink")
+    # The J29 theme draws an extended link from the native cursor. Keep the
+    # tab focusable, and let the dashboard artwork indicate the active page.
+    state = ET.SubElement(ET.SubElement(app,"hmiStates"),"hmiState",id="100",text="SupraLink",
+                          disableCursorLink="true")
     # The same catalog drives both the native menu and the compiled heat bands.
     catalog = json.loads(profile_path.read_text(encoding="utf-8"))
     if catalog["schema_version"] != 1 or catalog["threshold_unit"] != "C":
@@ -208,9 +211,9 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
     ET.SubElement(models,"imageIdModel",id="151",imageId="52000")
     component("image",281,0,400,W,46,model="151")
     for i in range(5):
-        # Toyota's J29 cursor script selects its simple style below 20 px.
-        # Request an explicit narrow cursor while keeping the whole tab tappable.
-        props=component("button",350+i,button_left(i,5,W)+5,407,BUTTON_WIDTH-10,32,
+        # The unlinked J29 list cursor offsets its vertical position by 7 px.
+        # Leave space above it while keeping the native touch and focus target.
+        props=component("button",350+i,button_left(i,5,W)+5,409,BUTTON_WIDTH-10,32,
                         action=str(48+i),selectAction=str(48+i),text=" ")
         ET.SubElement(props,"property",id="25",value="1")
     # Buttons provide native controller/touch actions above the display layers.

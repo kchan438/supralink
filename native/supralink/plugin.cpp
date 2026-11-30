@@ -506,6 +506,13 @@ public:
             }
         }
         if(visible) {
+            if(!ready && fullscreen.active()) {
+                int page=fullscreen.swipePage(topics.page);
+                if(page!=topics.page) {
+                    select(page);
+                    triggerEvent(2400+page); // native footer follows the swipe for the next knob turn
+                }
+            }
             if(!ready) { serviceTires(now); refresh(now); }
             sendPage();
         }
