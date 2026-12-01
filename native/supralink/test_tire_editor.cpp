@@ -8,6 +8,13 @@ int main() {
     char path[256];
     snprintf(path, sizeof path, "%s/prefs", dir);
     Settings settings = defaults();
+    // ID6 reveals the parent after Back without a fresh parent-show event.
+    // It can then send a final press from the child it just dismissed.
+    assert(menuParent(3203)==3202 && menuParent(3204)==3202);
+    assert(menuParent(3401)==3400 && menuParent(3402)==0);
+    assert(gaugeState(4)==3203 && gaugeState(5)!=menuParent(3203));
+    assert(gaugeState(0)==menuParent(3201) && gaugeState(2)!=menuParent(3201));
+    assert(gaugeState(15)==3404 && menuParent(gaugeState(15))==3402);
     char summary[64];
     temperatureSummary(summary,sizeof summary,settings);
     assert(!strcmp(summary,"Cold <95  Warm 95+  Hot 140+ F"));
@@ -86,5 +93,14 @@ int main() {
     assert(editor.turn(settings, RearLow, 340));
     editor.cancel();
     assert(load(path).ranges[0][1].low == 300);
+    // An F32 press packet can carry a different native position from the
+    // last change. Save the number shown, then count the next actual turn.
+    settings = defaults();
+    RotaryInput nextKnob;
+    assert(nextKnob.observe(0,32768,steps) && editor.rotate(settings,WarmStart,steps));
+    assert(nextKnob.observe(0,32769,steps) && steps==1);
+    assert(editor.confirm(path,settings,WarmStart) && load(path).warmF==96);
+    assert(nextKnob.observe(0,32770,steps) && editor.rotate(settings,WarmStart,steps));
+    assert(editor.preview(settings).warmF==97);
     assert(unlink(path) == 0 && rmdir(dir) == 0);
 }

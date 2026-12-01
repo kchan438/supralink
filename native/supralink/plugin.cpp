@@ -434,8 +434,9 @@ public:
             tireState=State;
             resetTireMenu();
         } else if(tireState==State) {
-            tireState=0;
-            tireEditor.cancel();
+            tireState=tires::menuParent(State);
+            focusedTireField=tires::NoField;
+            resetTireMenu();
         }
         return true;
     }
@@ -455,16 +456,15 @@ public:
         if(!p.readInt32(value)) return false;
         int detents;
         if(!tireKnob.observe(Slot,value,detents)) return false;
-        const unsigned widget=Slot%8, page=widget/2+(widget>=4?1:0);
-        const unsigned sourceState=(Slot<8?3200:3400)+page;
         // Back can deliver a final raw press after the state has already
         // closed. Remember the native position without applying that press.
-        if(tireState!=sourceState || (Field>=tires::FrontLow && tireSettings.mode==tires::Off))
+        if(tireState!=tires::gaugeState(Slot) || (Field>=tires::FrontLow && tireSettings.mode==tires::Off))
             return true;
         const tires::Field field=tires::Field(Field);
         if(Confirm) {
-            // Rotation previews a value. A native press accepts the displayed
-            // cursor, including an unset pressure limit that was never turned.
+            // As on the stock volume gauge, change actions move the value.
+            // A press checkpoints its raw cursor for the next turn and saves
+            // the displayed value, even when the press packet itself differs.
             bool ok=tireEditor.confirm(profilePreference,tireSettings,field);
             resetTireMenu(!ok);
             return ok;

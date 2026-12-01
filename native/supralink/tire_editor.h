@@ -6,6 +6,22 @@
 namespace tires {
 enum Field { WarmStart, HotStart, FrontLow, FrontHigh, RearLow, RearHigh, NoField };
 
+// The native Back target is the menu's XML parent. ID6 can uncover a parent
+// without sending the plugin another visibility(true) for that state.
+inline unsigned menuParent(unsigned state) {
+    switch(state%100) {
+    case 1: return state-1; // Warm range -> Tire temperature
+    case 3: return state-1; // Front axle -> Tire pressure
+    case 4: return state-2; // Rear axle -> Tire pressure
+    default: return 0;     // A dashboard owns the top-level editor.
+    }
+}
+
+inline unsigned gaugeState(unsigned slot) {
+    const unsigned widget=slot%8;
+    return (slot<8?3200:3400)+widget/2+(widget>=4?1:0);
+}
+
 inline unsigned axleFor(Field field) { return (field - FrontLow) / 2; }
 inline bool isLow(Field field) { return field == FrontLow || field == RearLow; }
 
