@@ -42,6 +42,18 @@ class GroupedDME(Handler):
         return super().response(target, req, mode)
 
 
+class WheelReplay(Handler):
+    def response(self, target, req, mode):
+        if mode != "partial-wheels":
+            return super().response(target, req, mode)
+        response = bytearray(payload(target, req, 0))
+        if target == 0x29 and req == "22dc98":  # FR pressure only
+            response[3+7] = 0xff
+        elif target == 0x29 and req == "22dc99":  # RL temperature only
+            response[3+5:3+7] = b"\xff\xff"
+        return response
+
+
 def receive(stream, predicate, stale_wheels=0):
     deadline=time.monotonic()+10
     while time.monotonic()<deadline:
@@ -154,7 +166,7 @@ def compare_reference(tree, values, phase, valid):
         assert math.isclose(values[slot],expected,abs_tol=1e-6),(name,values[slot],expected)
 
 def main(executable, reference=None):
-    with tempfile.TemporaryDirectory() as tmp, Gateway(("127.0.0.1",46801),Handler) as server:
+    with tempfile.TemporaryDirectory() as tmp, Gateway(("127.0.0.1",46801),WheelReplay) as server:
         server.phase=Path(tmp)/"phase"
         def set_phase(value):
             pending=Path(tmp)/"phase.next"
@@ -185,6 +197,10 @@ def main(executable, reference=None):
                 receive(receiver,lambda bits,v: bits==wanted_bits)
             set_phase(5)
             receive(receiver,lambda bits,v: bits==expected and v[15]==26,stale_wheels=1<<2)
+            set_phase("partial-wheels")
+            partial=expected & ~((1<<13)|(1<<14))
+            receive(receiver,lambda bits,v: bits==partial and
+                    math.isclose(v[12],2300*.0145037738) and v[15]==26)
             set_phase("parked")
             receive(receiver,lambda bits,v: bits==expected and
                     [v[i] for i in (11,13,15,17)]==[17,17,16,15],stale_wheels=15)

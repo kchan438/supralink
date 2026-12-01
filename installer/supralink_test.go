@@ -22,6 +22,64 @@ func TestSupraLinkDashboardOnly(t *testing.T) {
 	}
 }
 
+func TestSupraLinkUpgradeRetainsTireSettings(t *testing.T) {
+	manual := [48]byte{'S', 'L', 'T', '1', 4: 95, 8: 140, 12: 1, 16: 0x40, 17: 1, 20: 0x54, 21: 1}
+	for name, prefs := range map[string][]byte{
+		"legacy": []byte("bridgestone-potenza-re-71rz"),
+		"manual": manual[:],
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := shellFixtureDir(t)
+			slot := filepath.Join(dir, "Plugins", "BoostDeck")
+			if err := os.MkdirAll(slot, 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(slot, "BoostDeck.manifest"), []byte("<plugin><name>BoostDeck</name></plugin>"), 0644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(slot, "tire-profile"), prefs, 0600); err != nil {
+				t.Fatal(err)
+			}
+			tx, err := install(shellFixture{dir: dir}, bundled, "169.254.76.53", panel{1280, 480}, false, apps[0])
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, base := range []string{slot, filepath.Join(dir, filepath.Base(tx), "old-BoostDeck")} {
+				got, err := os.ReadFile(filepath.Join(base, "tire-profile"))
+				if err != nil || !bytes.Equal(got, prefs) {
+					t.Fatalf("tire settings in %s: got %x, want %x, error %v", base, got, prefs, err)
+				}
+			}
+		})
+	}
+}
+
+func TestSupraLinkUpgradeRollsBackUnsafeTireSettings(t *testing.T) {
+	dir := shellFixtureDir(t)
+	slot := filepath.Join(dir, "Plugins", "BoostDeck")
+	if err := os.MkdirAll(slot, 0755); err != nil {
+		t.Fatal(err)
+	}
+	manifest := filepath.Join(slot, "BoostDeck.manifest")
+	const original = "<plugin><name>BoostDeck</name></plugin>"
+	if err := os.WriteFile(manifest, []byte(original), 0644); err != nil {
+		t.Fatal(err)
+	}
+	settings := filepath.Join(slot, "tire-profile")
+	if err := os.Symlink(manifest, settings); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := install(shellFixture{dir: dir}, bundled, "169.254.76.53", panel{1280, 480}, false, apps[0]); err == nil {
+		t.Fatal("upgrade followed or discarded a tire settings symlink")
+	}
+	if got, err := os.ReadFile(manifest); err != nil || string(got) != original {
+		t.Fatalf("previous plugin not restored: %q, %v", got, err)
+	}
+	if got, err := os.Readlink(settings); err != nil || got != manifest {
+		t.Fatalf("original link not restored: %q, %v", got, err)
+	}
+}
+
 func TestSupraLinkPackage(t *testing.T) {
 	dir := shellFixtureDir(t)
 	slot := filepath.Join(dir, "Plugins", "BoostDeck")

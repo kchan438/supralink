@@ -10,6 +10,7 @@ from PIL import Image, ImageDraw, ImageFont
 from topic_art import ART, export as export_topics
 from footer_layout import BUTTON_WIDTH, button_left
 from readout_art import AMBER, BLUE, CAPTION, GREEN, LAYOUT, RED, WHITE, export_atlas
+from tire_menu import add_tire_menus
 
 W, H = 1172, 400
 BG, PANEL, EDGE, TRACK = "#000000", "#010303", "#175363", "#0D252D"
@@ -48,7 +49,7 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
     # tab focusable, and let the dashboard artwork indicate the active page.
     state = ET.SubElement(ET.SubElement(app,"hmiStates"),"hmiState",id="100",text="SupraLink",
                           disableCursorLink="true")
-    # The same catalog drives both the native menu and the compiled heat bands.
+    # Keep the original IDs and cutoffs for migrating existing installations.
     catalog = json.loads(profile_path.read_text(encoding="utf-8"))
     if catalog["schema_version"] != 1 or catalog["threshold_unit"] != "C":
         raise ValueError("Unsupported tire profile catalog")
@@ -56,11 +57,6 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
     ids = [p["id"] for p in profiles]
     if len(set(ids)) != len(ids) or "michelin-pilot-sport-4-s" not in ids:
         raise ValueError("Invalid tire profile IDs")
-    ET.SubElement(actions,"hmiAction",id="60",target="101")
-    ET.SubElement(models,"raDataModel",id="152",modelType="Richtext")
-    picker = ET.SubElement(app.find("hmiStates"),"hmiState",id="101",parentId="100",text="Tire profile")
-    choices = ET.SubElement(picker,"components")
-    ET.SubElement(choices,"label",id="400",model="152")
     table = []
     for i, profile in enumerate(profiles):
         limits = [profile["limits_c"][key] for key in ("cold_below","hot_at","very_hot_at")]
@@ -68,18 +64,10 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
             raise ValueError(f"Invalid tire temperatures for {profile['id']}")
         if len(profile["id"].encode()) >= 96:
             raise ValueError("Tire profile ID exceeds preference capacity")
-        # Save the choice before the native HMI returns to the dashboard.
-        action = str(1000+3*i)
-        group = ET.SubElement(actions,"combinedAction",id=action,sync="true")
-        steps = ET.SubElement(group,"actions")
-        ET.SubElement(steps,"raAction",id=str(1001+3*i))
-        ET.SubElement(steps,"hmiAction",id=str(1002+3*i),target="100")
-        ET.SubElement(choices,"button",id=str(700+i),action=action,text=profile["name"])
         fields = [str(i),json.dumps(profile["id"]),json.dumps(profile["name"]),*map(str,limits)]
         table.append("TIRE_PROFILE(" + ", ".join(fields) + ")")
     (out.parent/"tire_profiles.inc").write_text("\n".join(table)+"\n",encoding="utf-8")
     opts = ET.SubElement(state,"optionComponents")
-    ET.SubElement(opts,"button",id="301",action="60",text="Tire profile")
     ET.SubElement(opts,"button",id="300",action="40",text="Toggle shift lights")
     components = ET.SubElement(state,"components")
     def component(kind, cid, x,y,w,h, **attrs):
@@ -228,7 +216,9 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
         ET.SubElement(props,"property",id="3",value="false")
     from fullscreen_art import add_view
     add_view(app)
-    ET.indent(tree); tree.write(out/"BoostDeck.xml",encoding="utf-8",xml_declaration=True)
+    add_tire_menus(app)
+    ET.indent(tree)
+    (out/"BoostDeck.xml").write_bytes(ET.tostring(tree.getroot(), encoding="utf-8", xml_declaration=True))
     export_topics(out.parent/"topic_atlas.inc",font)
     export_atlas(out.parent/"readout_atlas.inc",font,regular)
 

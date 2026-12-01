@@ -86,7 +86,7 @@ static int read_fast_group(struct diag_link *link,uint64_t mask,struct snapshot 
 struct wheel_record {
     unsigned corner_bit, counter;
     uint64_t changed, received;
-    double psi, celsius;
+    struct wheel_values values;
 };
 
 static void update_wheels(struct snapshot *sample,const struct wheel_record records[4],uint64_t now) {
@@ -103,7 +103,8 @@ static void update_wheels(struct snapshot *sample,const struct wheel_record reco
             sample->valid &= ~(BIT(channel)|BIT(channel+1));
             sample->recent_tires &= ~r->corner_bit;
         } else {
-            put(sample,channel,r->psi); put(sample,channel+1,r->celsius);
+            if(r->values.has_pressure) put(sample,channel,r->values.psi);
+            if(r->values.has_temperature) put(sample,channel+1,r->values.celsius);
             if(r->changed && now-r->changed<15000) sample->recent_tires |= r->corner_bit;
         }
         seen |= r->corner_bit;
@@ -200,7 +201,7 @@ static int collect(struct diag_link *link,int parent,unsigned *page,unsigned *di
                 }
             } else {
                 struct wheel_record *r=records+chassis_step-1;
-                int pos=wheel(data,n,&r->psi,&r->celsius);
+                int pos=wheel(data,n,&r->values);
                 unsigned bit=pos<0?0:1u<<pos;
                 if(!bit || bit!=r->corner_bit) r->changed=0;
                 if(bit) {

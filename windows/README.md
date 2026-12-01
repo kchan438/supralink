@@ -14,7 +14,11 @@ Installs the five-page SupraLink dashboard for NBTevo_T24081I and the 1280 × 48
 Turn the iDrive knob or tap a footer icon to change pages. Oil pressure appears below AFR on Home. Tap a temperature tile to change its units. The blue bar displays the driver’s accelerator percentage. The red bar displays the numeric brake-contact percentage reported by CDS. Both update in the head unit. While parked, press and release each pedal separately and check its bar. A valid zero shows 0%. Missing or out-of-range readings show a dash.
 
 
-Under Options, choose Tire profile to set the temperature bands for all four wheels. The head unit saves the selection.
+Under **Options → Tire temperature**, set where Warm and Hot begin for all four wheels. The upper range starts exactly at its cutoff. Upgrades use the warm and hot starts from your previous tire selection. A fresh installation starts at 95°F and 140°F. These are editable display preferences for the wheel sensors.
+
+Under **Options → Tire pressure**, select **Cold** or **Warmed up**, then set front and rear low/high limits in PSI. The head unit remembers each context separately. Pressure coloring starts **Off**. Either axle can stay unset. Both endpoints are in range. Blue means below range, green means in range, and red means above range.
+
+Rotate the controller to select a field and press to edit. Turn it to adjust by 1°F or 0.1 PSI per step, then press to save that field. Back discards the current adjustment.
 
 The dashboard prefers HSFZ. Repeated connection or read failures switch engine gauges to MOST. The collector periodically retries HSFZ and returns when it recovers. A separate factory Vehicle reader supplies available tire pressures and temperatures while HSFZ readings are stale. The pedal bars use local CDS.
 

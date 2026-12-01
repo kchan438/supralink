@@ -816,6 +816,15 @@ for entry in $apps; do
         echo "$app"
         continue
     fi
+    # Both legacy tire IDs and the manual settings record use this file.
+    if test "$app" = BoostDeck && { test -e "$old/tire-profile" || test -L "$old/tire-profile"; }; then
+        test -f "$old/tire-profile" && test ! -L "$old/tire-profile" ||
+            fail 'Cannot preserve tire settings from a non-regular file.'
+        test ! -e "$stage/tire-profile" && test ! -L "$stage/tire-profile" ||
+            fail 'Tire settings already exist in the staged app.'
+        cat "$old/tire-profile" > "$stage/tire-profile" && chmod 644 "$stage/tire-profile" ||
+            fail 'Could not preserve tire settings.'
+    fi
     "$ops" move "$stage" "$live" || fail "Could not publish $app."
     if test "$app" = ID6LibraryLab; then
         test -f "$live/supralink-runtime.txt" || fail "Published renderer is missing its identity file."

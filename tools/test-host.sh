@@ -6,6 +6,7 @@ mkdir -p "$out"
 src="$base/native"
 cd "$src"
 python3 -B supralink/test_footer_layout.py
+python3 -B supralink/test_tire_menu.py
 flags=(-O2 -std=c99 -Wall -Wextra -Werror)
 cc "${flags[@]}" -pthread -DMOST_HOST -Isrc -Itests supralink/collector.c supralink/factory_tire_worker.c src/gauge_core.c src/diag_link.c src/most/*.c tests/fake_most_env.c tests/fake_dsi.c tests/fake_dme.c -lm -o "$out/host-worker"
 cc "${flags[@]}" supralink/test_factory_tires.c -o "$out/test-factory-tires"
@@ -17,5 +18,11 @@ python3 -Bu supralink/test_latency.py "$out/host-worker" --single-only --reply-m
 python3 -Bu supralink/test_latency.py "$out/host-worker" --check-group-costs
 cc "${flags[@]}" -I"$base/assets/generated" supralink/test_dashboard.c -o "$out/test-dashboard"
 "$out/test-dashboard"
+c++ -std=gnu++98 -O2 -Wall -Wextra -Werror -I"$base/assets/generated" supralink/test_tire_settings.cpp -o "$out/test-tire-settings"
+"$out/test-tire-settings"
+c++ -std=gnu++98 -O2 -Wall -Wextra -Werror -I"$base/assets/generated" supralink/test_tire_editor.cpp -o "$out/test-tire-editor"
+"$out/test-tire-editor"
+c++ -std=gnu++98 -O2 -Wall -Wextra -Werror -I"$base/assets/generated" supralink/test_readout.cpp -lz -o "$out/test-readout"
+"$out/test-readout"
 c++ -std=c++17 -Wall -Wextra -Werror supralink/test_cds_pedals.cpp -o "$out/test-cds"
 "$out/test-cds"
