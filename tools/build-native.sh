@@ -5,7 +5,8 @@ out="$base/build/native"
 known="$base/tools/clang"
 src="$base/native"
 root="${STAGED_ROOT:-$HOME/.cache/bimmulator/supra-t24081i-stock/staged-root}"
-crt="$base/local-inputs/crt"
+inputs="${SUPRALINK_LOCAL_INPUTS:-$base/local-inputs}"
+crt="$inputs/crt"
 # NC-218's previous objects identify Clang 21.1.8. Ubuntu can install LLVM
 # with versioned commands only, or under a version-specific prefix.
 resolve_tool() {
@@ -51,7 +52,7 @@ c++ -std=c++17 -O2 -Wall -Wextra -Werror -I"$out" "$src/supralink/test_fullscree
 "$out/test-fullscreen"
 echo "Fullscreen renderer and footer focus checks passed."
 flags=(--target=armv7-none-eabi -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=softfp -marm -O2 -fPIC -fno-stack-protector -fno-vectorize -fno-slp-vectorize -mno-unaligned-access -fno-builtin -ffunction-sections -fdata-sections)
-"$cc" "${flags[@]}" -c "$base/local-inputs/libc-imports.S" -o "$out/obj/imports.o"
+"$cc" "${flags[@]}" -c "$inputs/libc-imports.S" -o "$out/obj/imports.o"
 "$ld" -shared -m armelf --hash-style=sysv -soname libc.so.3 "$out/obj/imports.o" -o "$out/obj/libc-import.so"
 objects=()
 for file in "$src/supralink/collector.c" "$src/supralink/factory_tire_worker.c" "$src/src/diag_link.c" "$src/src/gauge_core.c" "$src/src/most/"*.c "$src/supralink/arm_memory.c" "$known/arm-builtins.c"; do
