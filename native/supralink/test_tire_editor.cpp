@@ -21,6 +21,16 @@ int main() {
     assert(editor.confirm(path, settings, HotStart) && load(path).hotF == 138);
     assert(!editor.turn(settings, FrontLow, 300));
     settings.mode = Cold;
+    // Back alone must leave an unset axle untouched. An explicit press can
+    // accept the displayed cursor even when the owner wants exactly 30.0 PSI.
+    assert(gaugeValue(settings, RearLow) == 300);
+    editor.cancel();
+    assert(!load(path).ranges[0][1].low);
+    assert(editor.confirm(path, settings, RearLow));
+    assert(gaugeValue(settings, RearHigh) == 301);
+    assert(editor.confirm(path, settings, RearHigh));
+    const Settings saved = load(path);
+    assert(saved.ranges[0][1].low == 300 && saved.ranges[0][1].high == 301);
     assert(editor.turn(settings, FrontLow, 312));
     assert(editor.confirm(path, settings, FrontLow));
     assert(settings.ranges[0][0].low == 312 && settings.ranges[0][0].high == 0);
@@ -29,7 +39,6 @@ int main() {
     assert(settings.ranges[0][0].high == 313);
     assert(editor.turn(settings, RearLow, 340));
     editor.cancel();
-    assert(editor.confirm(path, settings, RearLow));
-    assert(!settings.ranges[0][1].low);
+    assert(load(path).ranges[0][1].low == 300);
     assert(unlink(path) == 0 && rmdir(dir) == 0);
 }

@@ -457,8 +457,8 @@ public:
             tirePage()!=FrontRange+(Field-2)/2 || tireSettings.mode==tires::Off)) return true;
         const tires::Field field=tires::Field(Field);
         if(Confirm) {
-            // ID6's gauge reports changes on rotation, then sends its press
-            // action. Only the tentative value from that field can be saved.
+            // Rotation previews a value. A native press accepts the displayed
+            // cursor, including an unset pressure limit that was never turned.
             bool ok=tireEditor.confirm(profilePreference,tireSettings,field);
             resetTireMenu(!ok);
             return ok;

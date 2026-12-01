@@ -1,6 +1,7 @@
 import unittest
 from pathlib import Path
 from xml.etree import ElementTree as ET
+from tire_menu import add_tire_menus
 
 
 class TireMenuTest(unittest.TestCase):
@@ -42,6 +43,25 @@ class TireMenuTest(unittest.TestCase):
                 self.assertIsNotNone(axle_state.find("components/button[@text='Clear range']"))
         labels = {node.get("text") for node in self.app.iter()}
         self.assertTrue({"Save", "Tire profile", "Warming"}.isdisjoint(labels))
+
+    def test_shipped_widgets_match_generator_and_use_only_native_gauge_actions(self):
+        skeleton = ET.fromstring("<pluginApp><actions/><models/><hmiStates>"
+                                 "<hmiState id='100'><optionComponents/></hmiState>"
+                                 "<hmiState id='102'><optionComponents/></hmiState>"
+                                 "</hmiStates></pluginApp>")
+        add_tire_menus(skeleton)
+        ids = [n.get("id") for n in self.app.iter() if n.tag != "property" and "id" in n.attrib]
+        self.assertEqual(len(ids), len(set(ids)))
+        for group in ("actions", "models", "hmiStates"):
+            for item in skeleton.findall(f"{group}/*"):
+                if item.get("id") in ("100", "102"):
+                    continue
+                shipped = self.app.find(f"{group}/{item.tag}[@id='{item.get('id')}']")
+                self.assertIsNotNone(shipped)
+                self.assertEqual([(n.tag, n.attrib) for n in shipped.iter()],
+                                 [(n.tag, n.attrib) for n in item.iter()])
+        for gauge in skeleton.iter("gauge"):
+            self.assertEqual(set(gauge.attrib), {"id", "text", "model", "changeAction", "action"})
 
 
 if __name__ == "__main__":
