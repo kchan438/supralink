@@ -62,6 +62,12 @@ class TireMenuTest(unittest.TestCase):
                                  [(n.tag, n.attrib) for n in item.iter()])
         for gauge in skeleton.iter("gauge"):
             self.assertEqual(set(gauge.attrib), {"id", "text", "model", "changeAction", "action"})
+        gauges = list(skeleton.iter("gauge"))
+        for key in ("model", "action", "changeAction"):
+            self.assertEqual(len({g.get(key) for g in gauges}), 16)
+        for model in skeleton.iter("raGaugeModel"):
+            self.assertEqual((model.get("min"), model.get("value"), model.get("max")),
+                             ("0", "32767", "65534"))
 
 
 if __name__ == "__main__":

@@ -24,18 +24,38 @@
       <raAction id="53" />
       <hmiAction id="61" target="102" />
       <hmiAction id="62" target="100" />
-      <raAction id="3120" />
-      <raAction id="3130" />
-      <raAction id="3121" />
-      <raAction id="3131" />
-      <raAction id="3122" />
-      <raAction id="3132" />
-      <raAction id="3123" />
-      <raAction id="3133" />
-      <raAction id="3124" />
-      <raAction id="3134" />
-      <raAction id="3125" />
-      <raAction id="3135" />
+      <raAction id="4020" />
+      <raAction id="4040" />
+      <raAction id="4021" />
+      <raAction id="4041" />
+      <raAction id="4022" />
+      <raAction id="4042" />
+      <raAction id="4023" />
+      <raAction id="4043" />
+      <raAction id="4024" />
+      <raAction id="4044" />
+      <raAction id="4025" />
+      <raAction id="4045" />
+      <raAction id="4026" />
+      <raAction id="4046" />
+      <raAction id="4027" />
+      <raAction id="4047" />
+      <raAction id="4028" />
+      <raAction id="4048" />
+      <raAction id="4029" />
+      <raAction id="4049" />
+      <raAction id="4030" />
+      <raAction id="4050" />
+      <raAction id="4031" />
+      <raAction id="4051" />
+      <raAction id="4032" />
+      <raAction id="4052" />
+      <raAction id="4033" />
+      <raAction id="4053" />
+      <raAction id="4034" />
+      <raAction id="4054" />
+      <raAction id="4035" />
+      <raAction id="4055" />
       <raAction id="3140" />
       <raAction id="3141" />
       <raAction id="3142" />
@@ -89,12 +109,22 @@
       <raImageModel id="150" />
       <imageIdModel id="151" imageId="52000" />
       <raBoolModel id="153" />
-      <raGaugeModel id="3100" increment="1" min="-76" max="391" value="95" />
-      <raGaugeModel id="3101" increment="1" min="-75" max="392" value="140" />
-      <raGaugeModel id="3102" increment="1" min="1" max="999" value="300" />
-      <raGaugeModel id="3103" increment="1" min="2" max="1000" value="300" />
-      <raGaugeModel id="3104" increment="1" min="1" max="999" value="300" />
-      <raGaugeModel id="3105" increment="1" min="2" max="1000" value="300" />
+      <raGaugeModel id="4000" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4001" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4002" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4003" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4004" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4005" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4006" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4007" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4008" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4009" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4010" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4011" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4012" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4013" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4014" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4015" increment="1" min="0" max="65534" value="32767" />
       <raBoolModel id="3110" />
       <raBoolModel id="3111" />
       <raBoolModel id="3112" />
@@ -1129,16 +1159,16 @@
       <hmiState id="3200" parentId="100" text="Tire temperature">
         <components>
           <label id="3230" model="3150" />
-          <gauge id="3240" text="Cold" model="3100" changeAction="3120" action="3130" />
+          <gauge id="3240" text="Cold" model="4000" changeAction="4020" action="4040" />
           <button id="3221" text="Warm" action="3211" />
-          <gauge id="3241" text="Hot" model="3101" changeAction="3121" action="3131" />
+          <gauge id="3241" text="Hot" model="4001" changeAction="4021" action="4041" />
         </components>
       </hmiState>
       <hmiState id="3201" parentId="3200" text="Warm range">
         <components>
           <label id="3231" model="3150" />
-          <gauge id="3242" text="Warm starts" model="3100" changeAction="3120" action="3130" />
-          <gauge id="3243" text="Hot starts" model="3101" changeAction="3121" action="3131" />
+          <gauge id="3242" text="Warm starts" model="4002" changeAction="4022" action="4042" />
+          <gauge id="3243" text="Hot starts" model="4003" changeAction="4023" action="4043" />
         </components>
       </hmiState>
       <hmiState id="3202" parentId="100" text="Tire pressure">
@@ -1154,32 +1184,32 @@
       <hmiState id="3203" parentId="3202" text="Front axle">
         <components>
           <label id="3233" model="3152" />
-          <gauge id="3244" text="Low" model="3102" changeAction="3122" action="3132" />
-          <gauge id="3245" text="High" model="3103" changeAction="3123" action="3133" />
+          <gauge id="3244" text="Low" model="4004" changeAction="4024" action="4044" />
+          <gauge id="3245" text="High" model="4005" changeAction="4025" action="4045" />
           <button id="3255" action="3143" text="Clear range" />
         </components>
       </hmiState>
       <hmiState id="3204" parentId="3202" text="Rear axle">
         <components>
           <label id="3234" model="3153" />
-          <gauge id="3246" text="Low" model="3104" changeAction="3124" action="3134" />
-          <gauge id="3247" text="High" model="3105" changeAction="3125" action="3135" />
+          <gauge id="3246" text="Low" model="4006" changeAction="4026" action="4046" />
+          <gauge id="3247" text="High" model="4007" changeAction="4027" action="4047" />
           <button id="3256" action="3144" text="Clear range" />
         </components>
       </hmiState>
       <hmiState id="3400" parentId="102" text="Tire temperature">
         <components>
           <label id="3430" model="3150" />
-          <gauge id="3440" text="Cold" model="3100" changeAction="3120" action="3130" />
+          <gauge id="3440" text="Cold" model="4008" changeAction="4028" action="4048" />
           <button id="3421" text="Warm" action="3411" />
-          <gauge id="3441" text="Hot" model="3101" changeAction="3121" action="3131" />
+          <gauge id="3441" text="Hot" model="4009" changeAction="4029" action="4049" />
         </components>
       </hmiState>
       <hmiState id="3401" parentId="3400" text="Warm range">
         <components>
           <label id="3431" model="3150" />
-          <gauge id="3442" text="Warm starts" model="3100" changeAction="3120" action="3130" />
-          <gauge id="3443" text="Hot starts" model="3101" changeAction="3121" action="3131" />
+          <gauge id="3442" text="Warm starts" model="4010" changeAction="4030" action="4050" />
+          <gauge id="3443" text="Hot starts" model="4011" changeAction="4031" action="4051" />
         </components>
       </hmiState>
       <hmiState id="3402" parentId="102" text="Tire pressure">
@@ -1195,16 +1225,16 @@
       <hmiState id="3403" parentId="3402" text="Front axle">
         <components>
           <label id="3433" model="3152" />
-          <gauge id="3444" text="Low" model="3102" changeAction="3122" action="3132" />
-          <gauge id="3445" text="High" model="3103" changeAction="3123" action="3133" />
+          <gauge id="3444" text="Low" model="4012" changeAction="4032" action="4052" />
+          <gauge id="3445" text="High" model="4013" changeAction="4033" action="4053" />
           <button id="3455" action="3143" text="Clear range" />
         </components>
       </hmiState>
       <hmiState id="3404" parentId="3402" text="Rear axle">
         <components>
           <label id="3434" model="3153" />
-          <gauge id="3446" text="Low" model="3104" changeAction="3124" action="3134" />
-          <gauge id="3447" text="High" model="3105" changeAction="3125" action="3135" />
+          <gauge id="3446" text="Low" model="4014" changeAction="4034" action="4054" />
+          <gauge id="3447" text="High" model="4015" changeAction="4035" action="4055" />
           <button id="3456" action="3144" text="Clear range" />
         </components>
       </hmiState>

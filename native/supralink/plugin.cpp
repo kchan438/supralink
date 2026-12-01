@@ -60,6 +60,7 @@ class SupraLink: public bmw::PluginApp {
     unsigned sentPage;
     tires::Settings tireSettings;
     tires::Editor tireEditor;
+    tires::RotaryInput tireKnob;
     tires::Field focusedTireField;
     unsigned tireState;
     unsigned used;
@@ -87,6 +88,13 @@ class SupraLink: public bmw::PluginApp {
         if(fullscreenChecked==fullscreen.active()) return;
         fullscreenChecked=fullscreen.active();
         updateModel(153u,fullscreenChecked);
+    }
+    void setTireOptions(bool expanded) {
+        // ID6 also lists the parent state's Options while its child is open.
+        const bmw::Parcel standard(!expanded), full(expanded);
+        setProperty(3220,3,standard); setProperty(3420,3,full);
+        setProperty(3222,3,standard); setProperty(3422,3,full);
+        setProperty(302,3,standard); setProperty(2302,3,full);
     }
     char previous_text[sizeof readout::rows / sizeof readout::rows[0]][32];
     unsigned previous_band[sizeof readout::rows / sizeof readout::rows[0]];
@@ -325,6 +333,7 @@ public:
         footerFocus[State==102].visibility(shown);
         unsigned bit=State==102?2:1;
         if(shown) visibleStates|=bit; else visibleStates&=~bit;
+        if(shown) setTireOptions(State==102);
         uint64_t now=milliseconds();
         if(State==102) {
             if(shown && fullscreen.open()) {
@@ -415,10 +424,6 @@ public:
             unsigned base=tireState-Pressure;
             for(unsigned axle=0;axle<2;++axle)
                 setProperty(base+23+axle,3,bmw::Parcel(tireSettings.mode!=tires::Off));
-        } else {
-            unsigned first=page<=WarmRange?0:2+(page-FrontRange)*2;
-            for(unsigned i=first;i<first+2;++i)
-                updateModel(3100+i,tires::gaugeValue(tireSettings,tires::Field(i)));
         }
         tireSummary(tireSettings,failed);
     }
@@ -445,11 +450,17 @@ public:
             tireSummary(tireEditor.preview(tireSettings));
         return true;
     }
-    template<unsigned Field,bool Confirm> bool tireGauge(const bmw::Parcel& p) {
+    template<unsigned Slot,unsigned Field,bool Confirm> bool tireGauge(const bmw::Parcel& p) {
         int value;
         if(!p.readInt32(value)) return false;
-        if(!tireState || (Field<2 ? tirePage()>WarmRange :
-            tirePage()!=FrontRange+(Field-2)/2 || tireSettings.mode==tires::Off)) return true;
+        int detents;
+        if(!tireKnob.observe(Slot,value,detents)) return false;
+        const unsigned widget=Slot%8, page=widget/2+(widget>=4?1:0);
+        const unsigned sourceState=(Slot<8?3200:3400)+page;
+        // Back can deliver a final raw press after the state has already
+        // closed. Remember the native position without applying that press.
+        if(tireState!=sourceState || (Field>=tires::FrontLow && tireSettings.mode==tires::Off))
+            return true;
         const tires::Field field=tires::Field(Field);
         if(Confirm) {
             // Rotation previews a value. A native press accepts the displayed
@@ -458,11 +469,8 @@ public:
             resetTireMenu(!ok);
             return ok;
         }
-        if(!tireEditor.turn(tireSettings,field,value)) return false;
-        tires::Settings preview=tireEditor.preview(tireSettings);
-        int bounded=tires::gaugeValue(preview,field);
-        if(bounded!=value) updateModel(3100+Field,bounded);
-        tireSummary(preview);
+        if(!tireEditor.rotate(tireSettings,field,detents)) return false;
+        tireSummary(tireEditor.preview(tireSettings));
         return true;
     }
     template<unsigned Choice> bool tireChoice(const bmw::Parcel&) {
@@ -505,9 +513,12 @@ public:
         TIRE_STATE(3200); TIRE_STATE(3201); TIRE_STATE(3202); TIRE_STATE(3203); TIRE_STATE(3204);
         TIRE_STATE(3400); TIRE_STATE(3401); TIRE_STATE(3402); TIRE_STATE(3403); TIRE_STATE(3404);
 #undef TIRE_STATE
-#define TIRE_GAUGE(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::tireGauge<i,false> >; addHandler(3120+i,h); \
-                      h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::tireGauge<i,true> >; addHandler(3130+i,h)
-        TIRE_GAUGE(0); TIRE_GAUGE(1); TIRE_GAUGE(2); TIRE_GAUGE(3); TIRE_GAUGE(4); TIRE_GAUGE(5);
+#define TIRE_GAUGE(slot,field) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::tireGauge<slot,field,false> >; addHandler(4020+slot,h); \
+                               h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::tireGauge<slot,field,true> >; addHandler(4040+slot,h)
+#define TIRE_VIEW(offset) TIRE_GAUGE(offset,0); TIRE_GAUGE(offset+1,1); TIRE_GAUGE(offset+2,0); TIRE_GAUGE(offset+3,1); \
+                          TIRE_GAUGE(offset+4,2); TIRE_GAUGE(offset+5,3); TIRE_GAUGE(offset+6,4); TIRE_GAUGE(offset+7,5)
+        TIRE_VIEW(0); TIRE_VIEW(8);
+#undef TIRE_VIEW
 #undef TIRE_GAUGE
 #define TIRE_FOCUS(slot,field) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::tireFocus<field> >; \
                                addHandler(3240+slot,1,h); addHandler(3440+slot,1,h)

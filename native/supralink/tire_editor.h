@@ -31,6 +31,20 @@ inline int gaugeValue(const Settings& s, Field field) {
     return r.high ? r.high : r.low ? r.low + 1 : 300;
 }
 
+class RotaryInput {
+    // The XML initializes all sixteen independent controls at their midpoint.
+    // Keep their last native position across edits, context changes and Back.
+    int last[16];
+public:
+    RotaryInput() { for(unsigned i=0;i<16;++i) last[i]=32767; }
+    bool observe(unsigned slot,int raw,int& detents) {
+        if(slot>=16 || raw<0 || raw>65534) return false;
+        detents=raw-last[slot];
+        last[slot]=raw;
+        return true;
+    }
+};
+
 inline void pressureSummary(char *out,unsigned size,const Settings& s,unsigned axle,Field focus=NoField) {
     if(s.mode==Off || axle>1) {
         snprintf(out,size,"Pressure coloring: Off");
@@ -44,12 +58,15 @@ inline void pressureSummary(char *out,unsigned size,const Settings& s,unsigned a
         return;
     }
     if(!r.low && !r.high) {
-        snprintf(out,size,"%s PSI: unset",modeName(s.mode));
+        // Initial automatic focus does not always carry a component event.
+        snprintf(out,size,"%s PSI: unset (dial 30.0)",modeName(s.mode));
         return;
     }
-    char low[16]="--", high[16]="--";
-    if(r.low) snprintf(low,sizeof low,"%d.%d",r.low/10,r.low%10);
-    if(r.high) snprintf(high,sizeof high,"%d.%d",r.high/10,r.high%10);
+    char low[24], high[24];
+    int lowDial=gaugeValue(s,axle==0?FrontLow:RearLow);
+    int highDial=gaugeValue(s,axle==0?FrontHigh:RearHigh);
+    snprintf(low,sizeof low,r.low?"%d.%d":"-- (%d.%d)",lowDial/10,lowDial%10);
+    snprintf(high,sizeof high,r.high?"%d.%d":"-- (%d.%d)",highDial/10,highDial%10);
     snprintf(out,size,"%s PSI: %s to %s",modeName(s.mode),low,high);
 }
 
@@ -79,6 +96,11 @@ public:
         }
         active = field;
         return true;
+    }
+    bool rotate(const Settings& settings,Field field,int detents) {
+        if(!detents) return true;
+        int from=active==field?tentative:gaugeValue(settings,field);
+        return turn(settings,field,from+detents);
     }
     Settings preview(const Settings& current) const {
         Settings result = current;

@@ -13,16 +13,48 @@ int main() {
     assert(!strcmp(summary,"Cold <95  Warm 95+  Hot 140+ F"));
     settings.mode=Warmed;
     pressureSummary(summary,sizeof summary,settings,0);
-    assert(!strcmp(summary,"Warmed up PSI: unset"));
+    assert(!strcmp(summary,"Warmed up PSI: unset (dial 30.0)"));
     pressureSummary(summary,sizeof summary,settings,0,FrontLow);
     assert(!strcmp(summary,"Warmed up: Low 30.0 PSI (unset)"));
     settings.ranges[1][0].high=1000;
     pressureSummary(summary,sizeof summary,settings,0);
-    assert(!strcmp(summary,"Warmed up PSI: -- to 100.0"));
+    assert(!strcmp(summary,"Warmed up PSI: -- (99.9) to 100.0"));
     pressureSummary(summary,sizeof summary,settings,0,FrontLow);
     assert(!strcmp(summary,"Warmed up: Low 99.9 PSI (unset)"));
     settings=defaults();
     Editor editor;
+    // On F32, Back closes the state and delivers a late press at its last
+    // native cursor. One detent on reopen must start at the saved threshold.
+    RotaryInput knob;
+    int steps;
+    assert(knob.observe(0,32768,steps) && editor.rotate(settings,WarmStart,steps));
+    assert(knob.observe(0,32769,steps) && editor.rotate(settings,WarmStart,steps));
+    assert(editor.preview(settings).warmF==97);
+    editor.cancel();
+    assert(knob.observe(0,32769,steps) && !steps);
+    assert(knob.observe(0,32770,steps) && editor.rotate(settings,WarmStart,steps));
+    assert(editor.preview(settings).warmF==96);
+    editor.cancel();
+    // The nested Warm screen, the fullscreen screen, and a restarted editor
+    // each use their own native cursor against the same migrated cutoff.
+    settings.warmF=86;
+    assert(knob.observe(2,32766,steps) && editor.rotate(settings,WarmStart,steps));
+    assert(editor.preview(settings).warmF==85);
+    editor.cancel();
+    assert(knob.observe(8,32768,steps) && editor.rotate(settings,WarmStart,steps));
+    assert(editor.preview(settings).warmF==87);
+    editor.cancel();
+    settings.mode=Cold;
+    settings.ranges[0][0].low=300;
+    assert(knob.observe(5,32768,steps) && editor.rotate(settings,FrontHigh,steps));
+    assert(editor.preview(settings).ranges[0][0].high==302);
+    editor.cancel();
+    settings.mode=Warmed;
+    settings.ranges[1][0].high=423;
+    assert(knob.observe(5,32769,steps) && editor.rotate(settings,FrontHigh,steps));
+    assert(editor.preview(settings).ranges[1][0].high==424);
+    editor.cancel();
+    settings=defaults();
     assert(editor.turn(settings, WarmStart, 96));
     assert(editor.preview(settings).warmF == 96 && settings.warmF == 95);
     editor.cancel();
