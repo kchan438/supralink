@@ -120,7 +120,7 @@ func perform(in request) outcome {
 		}
 		return outcome{State: "checked", Message: fmt.Sprintf("Compatible head unit: %s (%s). Gateway: %s. Selected connectors are available.", result.Version, result.Display, target.Gateway)}
 	}
-	backup, err := install(runner, target.Gateway, result.screen, false, selection...)
+	backup, err := install(runner, bundled, target.Gateway, result.screen, false, selection...)
 	if err != nil {
 		if backup != "" {
 			return fail(fmt.Errorf("%w. Head-unit transaction folder %s", err, backup))

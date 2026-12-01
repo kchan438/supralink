@@ -283,7 +283,7 @@ static const char *installer_host(char host[16]) {
 
 int main(int argc,char **argv) {
     if(argc==2 && !strcmp(argv[1],"--build-info")) {
-        fputs("SupraLink page-scoped collector v1\n",stderr);
+        fputs("SupraLink grouped polling collector v2\n",stderr);
         return 0;
     }
 #ifdef SUPRALINK_EMULATOR

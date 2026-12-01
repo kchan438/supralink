@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"testing/fstest"
 )
 
 var hostFileOps string
@@ -34,6 +35,41 @@ func TestMain(m *testing.M) {
 		}
 		return m.Run()
 	}())
+}
+
+// The transaction scripts and native fileops fixture require a POSIX shell and
+// filesystem. The Windows build still exercises the package and selection tests.
+func shellFixtureDir(t *testing.T) string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("transaction fixture requires POSIX sh and file permissions")
+	}
+	return t.TempDir()
+}
+
+// The imported multi-menu tests need a few files that the SupraLink-only build
+// does not distribute. Unique fixture contents make wrong layout choices visible.
+func stockMenuFixture() fstest.MapFS {
+	files := fstest.MapFS{}
+	add := func(path string) { files[path] = &fstest.MapFile{Data: []byte(path)} }
+	for _, app := range apps {
+		base := "payload/" + app.name + "/"
+		add(base + app.name + ".manifest")
+		add(base + "lib" + app.name + ".so")
+		for _, worker := range app.executables() {
+			add(base + worker)
+		}
+		layouts := []string{app.name + ".xml"}
+		if app.usesImages() {
+			layouts = append(layouts, app.name+"_ALL_Images.zip")
+		}
+		for _, name := range layouts {
+			add(base + name)
+			add("payload/layouts/800x480/" + name)
+			add("payload/layouts/960x480/" + name)
+		}
+	}
+	return files
 }
 
 type identifyOnly struct {
@@ -102,9 +138,10 @@ func (f shellFixture) run(command string, input []byte, _ int) ([]byte, error) {
 }
 
 func TestInstallStagesThreeAndRestoresAfterFailedRename(t *testing.T) {
+	assets := stockMenuFixture()
 	for _, failure := range []bool{false, true} {
 		t.Run(fmt.Sprint(failure), func(t *testing.T) {
-			dir := t.TempDir()
+			dir := shellFixtureDir(t)
 			old := filepath.Join(dir, "Plugins", "BoostDeck")
 			if err := os.MkdirAll(old, 0755); err != nil {
 				t.Fatal(err)
@@ -113,7 +150,7 @@ func TestInstallStagesThreeAndRestoresAfterFailedRename(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(old, "BoostDeck.manifest"), manifest, 0644); err != nil {
 				t.Fatal(err)
 			}
-			tx, err := install(shellFixture{dir: dir, failMapRename: failure}, "169.254.21.3", panel{1440, 540}, false, apps[:3]...)
+			tx, err := install(shellFixture{dir: dir, failMapRename: failure}, assets, "169.254.21.3", panel{1440, 540}, false, apps[:3]...)
 			if failure {
 				if err == nil || !strings.Contains(err.Error(), "Could not publish MhdMaps") {
 					t.Fatalf("expected rollback, got %v", err)
@@ -130,7 +167,7 @@ func TestInstallStagesThreeAndRestoresAfterFailedRename(t *testing.T) {
 				if _, e := os.Stat(filepath.Join(dir, "GaugeDeck-install-lock")); !os.IsNotExist(e) {
 					t.Fatalf("rollback left an install lock: %v", e)
 				}
-				if _, e := install(shellFixture{dir: dir}, "169.254.21.3", panel{1440, 540}, false, apps[:3]...); e != nil {
+				if _, e := install(shellFixture{dir: dir}, assets, "169.254.21.3", panel{1440, 540}, false, apps[:3]...); e != nil {
 					t.Fatalf("retry after rollback: %v", e)
 				}
 				return
@@ -153,7 +190,7 @@ func TestInstallStagesThreeAndRestoresAfterFailedRename(t *testing.T) {
 					t.Fatalf("wrong gateway for %s", app.name)
 				}
 				xml, e := os.ReadFile(filepath.Join(live, app.name+".xml"))
-				base, _ := bundled.ReadFile("payload/" + app.name + "/" + app.name + ".xml")
+				base, _ := assets.ReadFile("payload/" + app.name + "/" + app.name + ".xml")
 				if e != nil || len(base) == 0 || !bytes.Equal(xml, base) {
 					t.Fatal("expected firmware-scaled base layout", e)
 				}
@@ -167,7 +204,7 @@ func TestInstallStagesThreeAndRestoresAfterFailedRename(t *testing.T) {
 }
 
 func TestStagedReadbackMismatchLeavesLivePluginsAlone(t *testing.T) {
-	dir := t.TempDir()
+	dir := shellFixtureDir(t)
 	live := filepath.Join(dir, "Plugins", "BoostDeck")
 	if err := os.MkdirAll(live, 0755); err != nil {
 		t.Fatal(err)
@@ -177,7 +214,7 @@ func TestStagedReadbackMismatchLeavesLivePluginsAlone(t *testing.T) {
 	if err := os.WriteFile(path, manifest, 0644); err != nil {
 		t.Fatal(err)
 	}
-	_, err := install(shellFixture{dir: dir, corruptStagedRead: true}, "169.254.21.3", panel{1280, 480}, false)
+	_, err := install(shellFixture{dir: dir, corruptStagedRead: true}, bundled, "169.254.21.3", panel{1280, 480}, false)
 	if err == nil || !strings.Contains(err.Error(), "upload verification failed for BoostDeck.xml") {
 		t.Fatalf("expected upload verification failure, got %v", err)
 	}
@@ -191,7 +228,7 @@ func TestStagedReadbackMismatchLeavesLivePluginsAlone(t *testing.T) {
 }
 
 func TestPublicationLeavesAnExistingLockAlone(t *testing.T) {
-	dir := t.TempDir()
+	dir := shellFixtureDir(t)
 	lock := filepath.Join(dir, "GaugeDeck-install-lock")
 	if err := os.Mkdir(lock, 0755); err != nil {
 		t.Fatal(err)
@@ -206,7 +243,7 @@ func TestPublicationLeavesAnExistingLockAlone(t *testing.T) {
 }
 
 func TestBlockedInstallReportsPreviousTransactionWithoutChanges(t *testing.T) {
-	dir := t.TempDir()
+	dir := shellFixtureDir(t)
 	lock := filepath.Join(dir, "GaugeDeck-install-lock")
 	tx := filepath.Join(dir, "GaugeDeck-ae68da9e4a9d7ec9")
 	for _, path := range []string{lock, filepath.Join(tx, "old-BoostDeck"), filepath.Join(tx, "new-ShiftDeck"), filepath.Join(dir, "Plugins", "BoostDeck")} {
@@ -218,7 +255,7 @@ func TestBlockedInstallReportsPreviousTransactionWithoutChanges(t *testing.T) {
 	if err := os.WriteFile(marker, nil, 0644); err != nil {
 		t.Fatal(err)
 	}
-	newTx, err := install(shellFixture{dir: dir}, "169.254.21.3", panel{1280, 480}, true)
+	newTx, err := install(shellFixture{dir: dir}, bundled, "169.254.21.3", panel{1280, 480}, true)
 	if newTx != "" || err == nil {
 		t.Fatalf("expected a read-only lock report, got %q, %v", newTx, err)
 	}
@@ -239,7 +276,8 @@ func TestBlockedInstallReportsPreviousTransactionWithoutChanges(t *testing.T) {
 }
 
 func TestStagedOnlyLockRecoveryInstallsAllApps(t *testing.T) {
-	dir := t.TempDir()
+	assets := stockMenuFixture()
+	dir := shellFixtureDir(t)
 	lock := filepath.Join(dir, "GaugeDeck-install-lock")
 	previous := filepath.Join(dir, "GaugeDeck-0123456789abcdef")
 	for _, path := range []string{lock, filepath.Join(dir, "Plugins")} {
@@ -257,7 +295,7 @@ func TestStagedOnlyLockRecoveryInstallsAllApps(t *testing.T) {
 		t.Fatal(err)
 	}
 	fixture := shellFixture{dir: dir}
-	_, err := install(fixture, "169.254.21.3", panel{1280, 480}, false)
+	_, err := install(fixture, assets, "169.254.21.3", panel{1280, 480}, false)
 	blocked, ok := err.(*blockedInstall)
 	if !ok || !blocked.canRecover {
 		t.Fatalf("expected a recoverable staged transaction: %v", err)
@@ -267,14 +305,14 @@ func TestStagedOnlyLockRecoveryInstallsAllApps(t *testing.T) {
 	if err := os.WriteFile(guard, []byte("active"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	_, err = install(fixture, "169.254.21.3", panel{1280, 480}, true)
+	_, err = install(fixture, assets, "169.254.21.3", panel{1280, 480}, true)
 	if blocked, ok := err.(*blockedInstall); !ok || blocked.canRecover {
 		t.Fatalf("expected a nonempty lock to block recovery: %v", err)
 	}
 	if err := os.Remove(guard); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := install(fixture, "169.254.21.3", panel{1280, 480}, true); err != nil {
+	if _, err := install(fixture, assets, "169.254.21.3", panel{1280, 480}, true); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(lock); !os.IsNotExist(err) {
@@ -409,7 +447,7 @@ func TestUninstallBacksUpSelectionAndRollsBackAfterFailure(t *testing.T) {
 	}
 	for _, fail := range []bool{false, true} {
 		t.Run(fmt.Sprint(fail), func(t *testing.T) {
-			dir := t.TempDir()
+			dir := shellFixtureDir(t)
 			for _, app := range []plugin{apps[0], apps[1], {name: "OtherApp", connector: "99"}} {
 				folder := filepath.Join(dir, "Plugins", app.name)
 				if err := os.MkdirAll(folder, 0755); err != nil {
@@ -447,12 +485,13 @@ func TestUninstallBacksUpSelectionAndRollsBackAfterFailure(t *testing.T) {
 }
 
 func TestInstallLaunchDeckAndHUD(t *testing.T) {
+	assets := stockMenuFixture()
 	selection, err := choose([]string{"LaunchDeck", "HudTest"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := t.TempDir()
-	_, err = install(shellFixture{dir: dir}, "169.254.21.3", panel{1440, 540}, false, selection...)
+	dir := shellFixtureDir(t)
+	_, err = install(shellFixture{dir: dir}, assets, "169.254.21.3", panel{1440, 540}, false, selection...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -464,7 +503,7 @@ func TestInstallLaunchDeckAndHUD(t *testing.T) {
 		}
 	}
 	launch := filepath.Join(dir, "Plugins", "LaunchDeck")
-	want, err := bundled.ReadFile("payload/LaunchDeck/LaunchDeck.xml")
+	want, err := assets.ReadFile("payload/LaunchDeck/LaunchDeck.xml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -475,14 +514,15 @@ func TestInstallLaunchDeckAndHUD(t *testing.T) {
 }
 
 func TestCompactInstallStagesHUDMenuAndDashboardArtwork(t *testing.T) {
+	assets := stockMenuFixture()
 	for _, size := range []panel{{800, 480}, {960, 480}} {
 		t.Run(size.String(), func(t *testing.T) {
 			selection, err := choose([]string{"BoostDeck", "HudTest", "WarmDeck", "HybridDeck", "MgFlasher"})
 			if err != nil {
 				t.Fatal(err)
 			}
-			dir := t.TempDir()
-			_, err = install(shellFixture{dir: dir}, "169.254.21.3", size, false, selection...)
+			dir := shellFixtureDir(t)
+			_, err = install(shellFixture{dir: dir}, assets, "169.254.21.3", size, false, selection...)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -493,7 +533,7 @@ func TestCompactInstallStagesHUDMenuAndDashboardArtwork(t *testing.T) {
 				"HybridDeck/HybridDeck.xml", "HybridDeck/HybridDeck_ALL_Images.zip",
 				"MgFlasher/MgFlasher.xml", "MgFlasher/MgFlasher_ALL_Images.zip",
 			} {
-				want, err := bundled.ReadFile("payload/layouts/" + sizeDir + "/" + filepath.Base(name))
+				want, err := assets.ReadFile("payload/layouts/" + sizeDir + "/" + filepath.Base(name))
 				if err != nil {
 					t.Fatal(err)
 				}

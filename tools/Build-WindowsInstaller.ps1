@@ -6,7 +6,7 @@ $python = if (Test-Path -LiteralPath $runtimePython) { $runtimePython } else { (
 $saved = @{}
 Push-Location -LiteralPath $repo
 try {
-    & wsl.exe -d Ubuntu --exec bash tools/build-native.sh
+    & wsl.exe -d Ubuntu --cd $repo --exec bash tools/build-native.sh
     if ($LASTEXITCODE -ne 0) { throw "The native WSL build failed (exit $LASTEXITCODE)." }
     foreach ($name in 'GO', 'GOCACHE', 'GOMODCACHE') {
         $saved[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')

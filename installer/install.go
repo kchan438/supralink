@@ -341,7 +341,7 @@ var apps = []plugin{
 func checkAppLayouts(screen panel, selection []plugin) error {
 	for _, app := range selection {
 		if (app.name == "RoadJet" || app.name == "BEAMer") && screen != (panel{1280, 480}) {
-			return fmt.Errorf("%s currently requires a 1280 Ãƒâ€” 480 iDrive display", app.name)
+			return fmt.Errorf("%s currently requires a 1280 × 480 iDrive display", app.name)
 		}
 	}
 	return nil
@@ -400,8 +400,8 @@ func checkConnectors(r remoteRunner, selection ...plugin) error {
 	return nil
 }
 
-func (app plugin) payloadFiles(screen panel, gateway string) (map[string][]byte, error) {
-	files, err := fs.ReadDir(bundled, "payload/"+app.name)
+func (app plugin) payloadFiles(source fs.FS, screen panel, gateway string) (map[string][]byte, error) {
+	files, err := fs.ReadDir(source, "payload/"+app.name)
 	if err != nil {
 		return nil, err
 	}
@@ -422,12 +422,12 @@ func (app plugin) payloadFiles(screen panel, gateway string) (map[string][]byte,
 		if !slices.Contains(expected, name) {
 			return nil, errors.New("unexpected file in embedded payload")
 		}
-		data, err := bundled.ReadFile("payload/" + app.name + "/" + name)
+		data, err := fs.ReadFile(source, "payload/"+app.name+"/"+name)
 		if err != nil {
 			return nil, err
 		}
 		if screen.compact() && !strings.HasPrefix(app.name, "ID6Full") && app.name != "XDriveControl" && (name == app.name+".xml" || name == app.name+"_ALL_Images.zip") {
-			data, err = bundled.ReadFile(fmt.Sprintf("payload/layouts/%dx%d/%s", screen.width, screen.height, name))
+			data, err = fs.ReadFile(source, fmt.Sprintf("payload/layouts/%dx%d/%s", screen.width, screen.height, name))
 			if err != nil {
 				return nil, fmt.Errorf("missing bundled layout for %s: %w", app.name, err)
 			}
@@ -451,7 +451,7 @@ func (e *blockedInstall) Error() string {
 	return "The install lock already exists.\n\n" + e.report
 }
 
-func install(r remoteRunner, gateway string, screen panel, recoverLock bool, selection ...plugin) (string, error) {
+func install(r remoteRunner, source fs.FS, gateway string, screen panel, recoverLock bool, selection ...plugin) (string, error) {
 	if len(selection) == 0 {
 		selection = apps
 	}
@@ -516,7 +516,7 @@ func install(r remoteRunner, gateway string, screen panel, recoverLock bool, sel
 		if _, err := r.run(check+" && umask 022 && mkdir "+stage, nil, 512); err != nil {
 			return tx, fmt.Errorf("could not prepare %s staging directory: %w", app.name, err)
 		}
-		filesData, err := app.payloadFiles(screen, gateway)
+		filesData, err := app.payloadFiles(source, screen, gateway)
 		if err != nil {
 			return tx, err
 		}

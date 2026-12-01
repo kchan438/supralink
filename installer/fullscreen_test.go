@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,7 +13,18 @@ import (
 	"testing"
 )
 
+// When the packager stages a dashboard-only payload, these tests still verify
+// the manifests and worker files of the archived multi-menu release in source.
+func archivedInstallerSource() fs.FS {
+	dir := os.Getenv("SUPRALINK_TEST_SOURCE_DIR")
+	if dir == "" {
+		dir = "."
+	}
+	return os.DirFS(dir)
+}
+
 func TestReleaseSelections(t *testing.T) {
+	assets := archivedInstallerSource()
 	for _, r := range []request{
 		{Apps: []string{"ID6LibraryLab"}}, {Apps: []string{"MhdMaps"}},
 		{Fullscreen: true, Apps: []string{"MhdMaps", "Bootmod3Suite"}},
@@ -37,7 +49,7 @@ func TestReleaseSelections(t *testing.T) {
 			}
 			connectors := map[string]bool{}
 			for _, app := range selected {
-				files, err := app.payloadFiles(screen, "169.254.21.3")
+				files, err := app.payloadFiles(assets, screen, "169.254.21.3")
 				if err != nil {
 					t.Fatal(screen, app, err)
 				}
@@ -74,7 +86,7 @@ func TestReleaseSelections(t *testing.T) {
 		t.Fatal("unexpected Supra target selection", custom, err)
 	}
 	for _, app := range custom {
-		if _, err := app.payloadFiles(panel{1280, 480}, "169.254.21.3"); err != nil {
+		if _, err := app.payloadFiles(assets, panel{1280, 480}, "169.254.21.3"); err != nil {
 			t.Fatal(app, err)
 		}
 	}
@@ -102,7 +114,7 @@ func TestReleaseEntryNav(t *testing.T) {
 }
 
 func TestSupraLinkFullTransaction(t *testing.T) {
-	dir := t.TempDir()
+	dir := shellFixtureDir(t)
 	fixture := shellFixture{dir: dir}
 	for _, plan := range []request{
 		{Fullscreen: true, Apps: []string{"BoostDeck", "HudTest", "MhdMaps"}},
@@ -112,7 +124,7 @@ func TestSupraLinkFullTransaction(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		tx, err := install(fixture, "169.254.21.3", panel{1280, 480}, false, selected...)
+		tx, err := install(fixture, archivedInstallerSource(), "169.254.21.3", panel{1280, 480}, false, selected...)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -23,7 +23,7 @@ func TestSupraLinkDashboardOnly(t *testing.T) {
 }
 
 func TestSupraLinkPackage(t *testing.T) {
-	dir := t.TempDir()
+	dir := shellFixtureDir(t)
 	slot := filepath.Join(dir, "Plugins", "BoostDeck")
 	if err := os.MkdirAll(slot, 0755); err != nil {
 		t.Fatal(err)
@@ -32,7 +32,7 @@ func TestSupraLinkPackage(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(slot, "BoostDeck.manifest"), original, 0644); err != nil {
 		t.Fatal(err)
 	}
-	tx, err := install(shellFixture{dir: dir}, "169.254.76.53", panel{1280, 480}, false, apps[0])
+	tx, err := install(shellFixture{dir: dir}, bundled, "169.254.76.53", panel{1280, 480}, false, apps[0])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func TestSupraLinkPackage(t *testing.T) {
 }
 
 func TestSupraLinkRemoveShiftDeck(t *testing.T) {
-	dir := t.TempDir()
+	dir := shellFixtureDir(t)
 	fixture := shellFixture{dir: dir}
 	for _, name := range []string{"BoostDeck", "ShiftDeck"} {
 		slot := filepath.Join(dir, "Plugins", name)

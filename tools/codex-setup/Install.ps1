@@ -40,9 +40,16 @@ try {
                 if ($VerifyOnly) { throw "Missing $name" }
                 [IO.Directory]::CreateDirectory($root) | Out-Null
                 # Move a complete directory into place; fail if it already exists.
-                $stage = Join-Path $root ('.pending-' + [guid]::NewGuid())
-                Copy-Item -LiteralPath $src -Destination $stage -Recurse
-                [IO.Directory]::Move($stage,$dest)
+                $stage = [IO.Path]::GetFullPath((Join-Path $root ('.pending-' + [guid]::NewGuid())))
+                try {
+                    Copy-Item -LiteralPath $src -Destination $stage -Recurse
+                    [IO.Directory]::Move($stage,$dest)
+                } finally {
+                    if ([IO.Path]::GetDirectoryName($stage) -eq [IO.Path]::GetFullPath($root) -and
+                        (Test-Path -LiteralPath $stage)) {
+                        Remove-Item -LiteralPath $stage -Recurse -Force
+                    }
+                }
                 Write-Output "Installed $name"
             }
             if (Compare-Object @(Inventory $src) @(Inventory $dest)) { throw "Local changes in $dest; preserved." }

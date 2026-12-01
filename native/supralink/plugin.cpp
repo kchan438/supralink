@@ -487,6 +487,7 @@ public:
         }
         if(__atomic_exchange_n(&cdsFault,0,__ATOMIC_ACQ_REL)) pedals.disconnect(*this);
         if(visible) { if(!topics.page) pedals.connect(*this,now); start(now); }
+        bool received=false;
         for(unsigned i=0;visible && input>=0 && i<16;++i) {
             pollfd f={input,1,0};
             if(poll(&f,1,0)<=0) break;
@@ -498,10 +499,10 @@ public:
                 if(factory_fresh(pending.time,now,DIAGNOSTIC_TTL_MS) && pending.time>=primary.time) {
                     if(!primary.time) trace_event("SupraLink display received telemetry\n");
                     primary=pending;
+                    received=true;
                     if((primary.valid&BIT(BOOST)) && (!have_peak || primary.value[BOOST]>peak)) {
                         have_peak=true; peak=primary.value[BOOST];
                     }
-                    if(primary.page==(unsigned)topics.page) refresh(now);
                 }
             }
         }
@@ -513,7 +514,9 @@ public:
                     triggerEvent(2400+page); // native footer follows the swipe for the next knob turn
                 }
             }
-            if(!ready) { serviceTires(now); refresh(now); }
+            if(!ready) serviceTires(now);
+            // Track peaks from every sample, then paint the newest reading once.
+            if(!ready || (received && primary.page==(unsigned)topics.page)) refresh(now);
             sendPage();
         }
         if(ready) {
