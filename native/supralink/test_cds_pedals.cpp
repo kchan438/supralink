@@ -55,7 +55,8 @@ struct PluginApp {
 #include "cds_pedals.h"
 
 int main() {
-    CdsPedals bars;
+    unsigned draws=0;
+    CdsPedals bars([](void *count){ ++*static_cast<unsigned*>(count); },&draws);
     bmw::PluginApp app;
     app.brake_available=false;
     bars.connect(app,1000);
@@ -66,6 +67,7 @@ int main() {
     app.send("driving.acceleratorPedal",uR"({"position":94,"acceleratorPedal":{"ecoPosition":99,"position":32.5}})");
     app.send("driving.brakeContact",uR"({"brakeContact":6.25,"other":"温度"})");
     bars.connect(app,60000);
+    assert(draws==4);
     assert(app.requests==2 && bars.percent(0)==32.5 && bars.percent(1)==6.25);
     const char16_t* invalid[]={u"{}",uR"({"brakeContact":true})",uR"({"brakeContact":-1})",
         uR"({"brakeContact":101})",uR"({"brakeContact":23,"error":401})",

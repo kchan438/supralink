@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -13,6 +14,11 @@ import (
 var hostFileOps string
 
 func TestMain(m *testing.M) {
+	// The shell fixture uses POSIX commands and the host build of fileops.c.
+	// Windows package checks exercise selection, staging data and the local API.
+	if runtime.GOOS == "windows" {
+		os.Exit(m.Run())
+	}
 	os.Exit(func() int {
 		dir, err := os.MkdirTemp("", "gauge-fileops-test-")
 		if err != nil {

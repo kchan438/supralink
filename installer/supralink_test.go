@@ -9,6 +9,19 @@ import (
 	"testing"
 )
 
+func TestSupraLinkDashboardOnly(t *testing.T) {
+	entries, err := bundled.ReadDir("payload")
+	if err != nil || len(entries) != 2 || entries[0].Name() != "BoostDeck" || entries[1].Name() != "tools" {
+		t.Fatalf("unexpected dashboard package contents: %v, %v", entries, err)
+	}
+	for _, in := range []request{{Apps: []string{"ID6FullBoostDeck"}}, {Apps: []string{"HudTest"}},
+		{Apps: []string{"BoostDeck"}, EntryNav: true}, {Apps: []string{"BoostDeck"}, Fullscreen: true}} {
+		if !strings.Contains(perform(in).Message, "only the SupraLink dashboard") {
+			t.Fatalf("did not reject unrelated installer request: %+v", in)
+		}
+	}
+}
+
 func TestSupraLinkPackage(t *testing.T) {
 	dir := t.TempDir()
 	slot := filepath.Join(dir, "Plugins", "BoostDeck")
@@ -47,8 +60,8 @@ func TestSupraLinkPackage(t *testing.T) {
 		t.Fatal("unexpected change to another menu", err)
 	}
 	for _, other := range []request{{Apps: []string{"ShiftDeck"}}, {CarPlay: true}, {Apps: []string{"BoostDeck"}, Uninstall: true}, {Apps: []string{"ShiftDeck", "BoostDeck"}, Uninstall: true}, {Apps: []string{"ShiftDeck"}, Uninstall: true, CheckOnly: true}} {
-		if got := perform(other); got.Message != "Choose Install SupraLink or Remove ShiftDeck." {
-			t.Fatalf("unexpected result for out-of-scope operation: %+v", got)
+		if _, err := installMenus(other); err == nil {
+			t.Fatalf("unexpectedly accepted out-of-scope operation: %+v", other)
 		}
 	}
 }

@@ -101,29 +101,38 @@ def parked_payload(target,req,mode):
     return payload(target,req,0)
 
 class Handler(socketserver.StreamRequestHandler):
+    def response(self, target, req, mode):
+        if mode=="tire-profiles" and target==0x29 and req in ("22dc98","22dc99","22dc9a","22dc9b"):
+            sample=bytearray(color_payload(target,req))
+            # FL, FR, RL, RR all cross a threshold on the 4 S -> RE-71RZ change.
+            sample[10]=50+(32,50,59,65)[sample[7]&15]
+            return bytes(sample)
+        if mode in ("tire-profiles","colors","limits"):
+            return color_payload(target,req,limits=mode=="limits")
+        if mode in ("parked","parked-half","parked-press","parked-no-brake"):
+            return parked_payload(target,req,mode)
+        if mode=="drive":
+            return drive_payload(target,req,time.monotonic())
+        return payload(target,req,int(mode))
+
     def handle(self):
+        try:
+            self.serve_connection()
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # Stopping the worker can close its socket during a reply.
+
+    def serve_connection(self):
         while True:
             hdr=self.rfile.read(6)
             if len(hdr)!=6: return
             n,kind=struct.unpack(">IH",hdr)
-            if kind!=1 or n not in (4,5): return
+            if kind!=1 or n not in (4,5,7,9): return
             b=self.rfile.read(n)
             if len(b)!=n or b[0]!=0xf4: return
             mode=self.server.phase.read_text().strip()
             req=b[2:].hex()
-            if mode=="tire-profiles" and b[1]==0x29 and req in ("22dc98","22dc99","22dc9a","22dc9b"):
-                sample=bytearray(color_payload(b[1],req))
-                # FL, FR, RL, RR all cross a threshold on the 4 S -> RE-71RZ change.
-                sample[10]=50+(32,50,59,65)[sample[7]&15]
-                answer=bytes(sample)
-            elif mode=="tire-profiles" or mode in ("colors","limits"):
-                answer=color_payload(b[1],req,limits=mode=="limits")
-            elif mode in ("parked","parked-half","parked-press","parked-no-brake"):
-                answer=parked_payload(b[1],req,mode)
-            elif mode=="drive":
-                answer=drive_payload(b[1],req,time.monotonic())
-            else:
-                answer=payload(b[1],req,int(mode))
+            answer=self.response(b[1],req,mode)
+            if answer is None: return
             body=bytes((b[1],b[0]))+answer
             self.wfile.write(struct.pack(">IH",len(body),1)+body)
             phase=int(mode) if mode.isdigit() else mode

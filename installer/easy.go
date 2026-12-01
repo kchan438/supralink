@@ -10,6 +10,8 @@ type request struct {
 	Apps                                []string
 	Head, Gateway, Local, Fingerprint   string
 	ServicePassword                     string
+	EntryPassword                       string
+	Fullscreen, EntryNav                bool
 	Version, DisplayResolution          string
 	WiFi, CheckOnly, Uninstall, CarPlay bool
 }
@@ -54,14 +56,10 @@ func selectMenus(names []string, removal bool) ([]plugin, error) {
 
 func perform(in request) outcome {
 	fail := func(err error) outcome { return outcome{Message: err.Error()} }
-	targetApp := "BoostDeck"
-	if in.Uninstall {
-		targetApp = "ShiftDeck"
+	if in.EntryNav || in.Fullscreen || in.Uninstall || len(in.Apps) != 1 || in.Apps[0] != "BoostDeck" {
+		return fail(errors.New("This installer supports only the SupraLink dashboard."))
 	}
-	if in.CarPlay || (in.CheckOnly && in.Uninstall) || len(in.Apps) != 1 || in.Apps[0] != targetApp {
-		return fail(errors.New("Choose Install SupraLink or Remove ShiftDeck."))
-	}
-	selection, err := choose(in.Apps)
+	selection, err := installMenus(in)
 	if err != nil {
 		return fail(err)
 	}
@@ -110,8 +108,8 @@ func perform(in request) outcome {
 	if !result.Ready {
 		return fail(errors.New(result.Result))
 	}
-	if result.Version != "NBTevo_T24081I" || result.screen != (panel{1280, 480}) {
-		return fail(errors.New("This SupraLink build targets NBTevo_T24081I with a 1280 Ã— 480 display."))
+	if err := customTarget(result.Version, result.screen, selection); err != nil {
+		return fail(err)
 	}
 	if err := checkAppLayouts(result.screen, selection); err != nil {
 		return fail(err)
@@ -130,7 +128,7 @@ func perform(in request) outcome {
 		return fail(err)
 	}
 	return outcome{State: "installed", Message: fmt.Sprintf(
-		"SupraLink installed and verified on %s (%s). Save the backup path and restart iDrive while parked. Backup: %s",
+		"Selected menus installed and verified on %s (%s). Save the backup path and restart iDrive while parked. Backup: %s",
 		result.Version, result.Display, backup)}
 }
 

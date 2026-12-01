@@ -6,11 +6,32 @@ known="$base/tools/clang"
 src="$base/native"
 root="${STAGED_ROOT:-$HOME/.cache/bimmulator/supra-t24081i-stock/staged-root}"
 crt="$base/local-inputs/crt"
-cc=("${IDRIVE_QNX_CLANG:-clang}")
-ld=("${IDRIVE_QNX_LD:-ld.lld}")
+# NC-218's previous objects identify Clang 21.1.8. Ubuntu can install LLVM
+# with versioned commands only, or under a version-specific prefix.
+resolve_tool() {
+  local override=$1 name=$2 candidate
+  if [[ -n $override ]]; then
+    command -v "$override" || { echo "Configured $name executable is unavailable: $override" >&2; return 1; }
+    return
+  fi
+  shift 2
+  for candidate in "$@" "$name" "$name-21" /usr/lib/llvm-21/bin/"$name" \
+      /usr/bin/"$name"-[0-9]* /usr/lib/llvm-*/bin/"$name" \
+      "$HOME"/.local/bin/"$name" "$HOME"/.local/opt/*/bin/"$name" /opt/*/bin/"$name"; do
+    if command -v "$candidate" >/dev/null 2>&1; then command -v "$candidate"; return; fi
+  done
+  echo "Missing $name. Install the WSL build dependencies on Ubuntu with: sudo apt-get update && sudo apt-get install clang lld binutils python3-pil" >&2
+  return 1
+}
+cc=$(resolve_tool "${IDRIVE_QNX_CLANG:-}" clang)
+ld=$(resolve_tool "${IDRIVE_QNX_LD:-}" ld.lld "$(dirname "$cc")/ld.lld")
 export IDRIVE_QNX_CLANG="$cc" IDRIVE_QNX_LD="$ld" SUPRALINK_VEHICLE_GATEWAY=installer
 "$cc" --version | head -1
 "$ld" --version
+if [[ ! -r "$root/opt/hmi/ID5/lib/libAppFramework.A.so" ]]; then
+  echo "Missing T24081I framework under $root. Set STAGED_ROOT in WSL to the staged firmware directory." >&2
+  exit 1
+fi
 mkdir -p "$out"/{BoostDeck,obj}
 cp "$base/assets/generated"/*.inc "$out/"
 cp "$base/installer/payload/BoostDeck"/{BoostDeck.xml,BoostDeck_ALL_Images.zip} "$out/BoostDeck/"
@@ -25,6 +46,10 @@ b=s.index('"$cc" "${flags[@]}" "${gateway_flags[@]}" -std=gnu++98',a)
 (out/'dashboard.sh').write_text(s[:a]+s[b:])
 PY
 bash "$out/dashboard.sh" "$root" "$out"
+# Exercise the host renderer against the exact sprite atlas just compiled.
+c++ -std=c++17 -O2 -Wall -Wextra -Werror -I"$out" "$src/supralink/test_fullscreen.cpp" -lz -o "$out/test-fullscreen"
+"$out/test-fullscreen"
+echo "Fullscreen renderer and footer focus checks passed."
 flags=(--target=armv7-none-eabi -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=softfp -marm -O2 -fPIC -fno-stack-protector -fno-vectorize -fno-slp-vectorize -mno-unaligned-access -fno-builtin -ffunction-sections -fdata-sections)
 "$cc" "${flags[@]}" -c "$base/local-inputs/libc-imports.S" -o "$out/obj/imports.o"
 "$ld" -shared -m armelf --hash-style=sysv -soname libc.so.3 "$out/obj/imports.o" -o "$out/obj/libc-import.so"

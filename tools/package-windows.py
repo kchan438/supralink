@@ -43,29 +43,36 @@ dashboard = payload['BoostDeck/libBoostDeck.so']
 check_collector(worker)
 assert all(s in worker for s in [b'supralink-tires\0', b'--factory-tires\0'])
 assert all(s in dashboard for s in [b'--factory-tires\0',b'driving.acceleratorPedal\0',b'driving.brakeContact\0'])
+if (b'screen_post_window' not in dashboard or b'SupraLink on full screen' not in payload['BoostDeck/BoostDeck.xml']
+        or b'SupraLink page-scoped collector v1' not in worker):
+    raise ValueError('Rebuild the SupraLink native dashboard, page-scoped collector and layout before packaging')
 payload['tools/gaugedeck-fileops'] = (root/'installer/payload/tools/gaugedeck-fileops').read_bytes()
-files = {p.relative_to(root/'windows').as_posix():p.read_bytes() for p in (root/'windows').rglob('*') if p.is_file()}
+files = {p.relative_to(root/'windows').as_posix():p.read_bytes() for p in (root/'windows').rglob('*')
+         if p.is_file() and p.name != 'LICENSE-EntryNav-Apps'}
 go = os.environ.get('GO', 'go')
 env = dict(os.environ, CGO_ENABLED='0', GOPROXY='off', GOTOOLCHAIN='local', GOSUMDB='off', GOFLAGS='-mod=readonly')
 architectures = [('x64','amd64',0x8664), ('arm64','arm64',0xaa64)]
 with tempfile.TemporaryDirectory() as tmp:
     installer = Path(tmp)/'installer'
-    shutil.copytree(root/'installer', installer)
+    shutil.copytree(root/'installer', installer, ignore=shutil.ignore_patterns('payload'))
     for name, data in payload.items():
+        (installer/'payload'/name).parent.mkdir(parents=True,exist_ok=True)
         (installer/'payload'/name).write_bytes(data)
     subprocess.run([go,'version'],check=True,env=env)
-    subprocess.run([go,'test','-v','-count=1','-run','^(TestSupraLink|TestT24081I|TestSupraFirmwareProfile)','./...'],cwd=installer,env=env,check=True)
-    sums = []
+    tests = '^(TestSupraLink(Package|DashboardOnly|AgentLogin|OfflineKeyCheck)|TestT24081I|TestSupraFirmwareProfile)'
+    if os.name == 'nt':
+        tests = '^(TestT24081I|TestSupraFirmwareProfile|TestSupraLink(DashboardOnly|AgentLogin|OfflineKeyCheck|WindowsAgentPipe))'
+    subprocess.run([go,'test','-v','-count=1','-run',tests,'./...'],cwd=installer,env=env,check=True)
     for folder, arch, machine in architectures:
         exe = Path(tmp)/(folder+'.exe')
         subprocess.run([go,'build','-trimpath','-o',exe,'.'],cwd=installer,env=dict(env,GOOS='windows',GOARCH=arch),check=True)
         name = f'{folder}/SupraLinkInstaller.exe'
         files[name] = exe.read_bytes()
-        sums.append(f'{sha256(files[name]).hexdigest()}  {name}\n')
-files['SHA256SUMS.txt'] = ''.join(sums).encode()
-archive = out/'SupraLink-Installer-T24081I-Factory-Tires-Windows.zip'
+files['SHA256SUMS.txt'] = ''.join(f'{sha256(data).hexdigest()}  {name}\n'
+                                 for name, data in sorted(files.items())).encode()
+archive = out/'SupraLink-Installer-T24081I-Fullscreen-Windows.zip'
 staging = archive.with_suffix('.partial')
-prefix = 'SupraLink-T24081I/'
+prefix = 'SupraLink/'
 with ZipFile(staging,'w',ZIP_DEFLATED) as z:
     for name,data in sorted(files.items()):
         z.writestr(prefix+name,data)
@@ -77,7 +84,7 @@ with ZipFile(staging) as z:
     for folder,_,machine in architectures:
         exe = z.read(prefix+folder+'/SupraLinkInstaller.exe')
         check_exe(exe,machine,payload)
-        print(folder, 'PE and byte-for-byte verification of all six embedded files passed.')
+        print(folder, 'PE and byte-for-byte verification of', len(payload), 'embedded files passed.')
 staging.replace(archive)
 for name in ['BoostDeck/boostdeck-collector-qnx','BoostDeck/libBoostDeck.so']:
     print(sha256(payload[name]).hexdigest(),name)

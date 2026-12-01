@@ -21,7 +21,7 @@ import (
 	"golang.org/x/crypto/ssh/agent"
 )
 
-//go:embed payload
+//go:embed payload/BoostDeck payload/tools/gaugedeck-fileops
 var bundled embed.FS
 
 const (
@@ -341,17 +341,23 @@ var apps = []plugin{
 func checkAppLayouts(screen panel, selection []plugin) error {
 	for _, app := range selection {
 		if (app.name == "RoadJet" || app.name == "BEAMer") && screen != (panel{1280, 480}) {
-			return fmt.Errorf("%s currently requires a 1280 × 480 iDrive display", app.name)
+			return fmt.Errorf("%s currently requires a 1280 Ãƒâ€” 480 iDrive display", app.name)
 		}
 	}
 	return nil
 }
 
 func (p plugin) usesImages() bool {
-	return p.name != "XDriveControl" && p.name != "HudTest"
+	return p.name != "XDriveControl" && p.name != "HudTest" && p.name != fullRuntime && !strings.HasPrefix(p.name, "ID6Full")
 }
 
 func (p plugin) executables() []string {
+	if p.name == fullRuntime {
+		return runtimeWorkers
+	}
+	if p.worker == "" {
+		return nil
+	}
 	if p.name == "MhdMaps" {
 		return []string{p.worker, "exhaust-flap-worker-qnx"}
 	}
@@ -386,12 +392,54 @@ func checkConnectors(r remoteRunner, selection ...plugin) error {
 			return fmt.Errorf("could not validate existing manifest %s", path)
 		}
 		for _, app := range selection {
-			if strings.TrimSpace(m.Connector) == app.connector && (m.Name != app.name || path != root+"/Plugins/"+app.name+"/"+app.name+".manifest") {
+			if app.connector != "" && strings.TrimSpace(m.Connector) == app.connector && (m.Name != app.name || path != root+"/Plugins/"+app.name+"/"+app.name+".manifest") {
 				return fmt.Errorf("connector %s is already used by %s", app.connector, path)
 			}
 		}
 	}
 	return nil
+}
+
+func (app plugin) payloadFiles(screen panel, gateway string) (map[string][]byte, error) {
+	files, err := fs.ReadDir(bundled, "payload/"+app.name)
+	if err != nil {
+		return nil, err
+	}
+	filesData := map[string][]byte{"gateway-ip.txt": []byte(gateway + "\n")}
+	executables := app.executables()
+	expected := append([]string{app.name + ".manifest", app.name + ".xml", "lib" + app.name + ".so"}, executables...)
+	if app.name == fullRuntime {
+		expected = executables
+		filesData["screen-size.txt"] = []byte(fmt.Sprintf("%d %d\n", screen.width, screen.height))
+		filesData["panel.txt"] = []byte(fmt.Sprintf("%dx%d\n", screen.width, screen.height))
+		filesData["supralink-runtime.txt"] = []byte("iDriveDeck 0.7.18\n")
+	}
+	if app.usesImages() {
+		expected = append(expected, app.name+"_ALL_Images.zip")
+	}
+	for _, file := range files {
+		name := file.Name()
+		if !slices.Contains(expected, name) {
+			return nil, errors.New("unexpected file in embedded payload")
+		}
+		data, err := bundled.ReadFile("payload/" + app.name + "/" + name)
+		if err != nil {
+			return nil, err
+		}
+		if screen.compact() && !strings.HasPrefix(app.name, "ID6Full") && app.name != "XDriveControl" && (name == app.name+".xml" || name == app.name+"_ALL_Images.zip") {
+			data, err = bundled.ReadFile(fmt.Sprintf("payload/layouts/%dx%d/%s", screen.width, screen.height, name))
+			if err != nil {
+				return nil, fmt.Errorf("missing bundled layout for %s: %w", app.name, err)
+			}
+		}
+		filesData[name] = data
+	}
+	for _, required := range expected {
+		if len(filesData[required]) == 0 {
+			return nil, errors.New("embedded payload is incomplete")
+		}
+	}
+	return filesData, nil
 }
 
 type blockedInstall struct {
@@ -460,41 +508,17 @@ func install(r remoteRunner, gateway string, screen panel, recoverLock bool, sel
 	for _, app := range selection {
 		stage := tx + "/new-" + app.name
 		live := root + "/Plugins/" + app.name
-		check := "test ! -L " + live + " && { test ! -e " + live + " || { test -d " + live + " && test -f " + live + "/" + app.name + ".manifest; }; }"
+		identity := "test -f " + live + "/" + app.name + ".manifest"
+		if app.name == fullRuntime {
+			identity = "{ " + identity + " || test -f " + live + "/supralink-runtime.txt; }"
+		}
+		check := "test ! -L " + live + " && { test ! -e " + live + " || { test -d " + live + " && " + identity + "; }; }"
 		if _, err := r.run(check+" && umask 022 && mkdir "+stage, nil, 512); err != nil {
 			return tx, fmt.Errorf("could not prepare %s staging directory: %w", app.name, err)
 		}
-		files, err := fs.ReadDir(bundled, "payload/"+app.name)
+		filesData, err := app.payloadFiles(screen, gateway)
 		if err != nil {
 			return tx, err
-		}
-		filesData := map[string][]byte{"gateway-ip.txt": []byte(gateway + "\n")}
-		executables := app.executables()
-		expected := append([]string{app.name + ".manifest", app.name + ".xml", "lib" + app.name + ".so"}, executables...)
-		if app.usesImages() {
-			expected = append(expected, app.name+"_ALL_Images.zip")
-		}
-		for _, file := range files {
-			name := file.Name()
-			if !slices.Contains(expected, name) {
-				return tx, errors.New("unexpected file in embedded payload")
-			}
-			data, err := bundled.ReadFile("payload/" + app.name + "/" + name)
-			if err != nil {
-				return tx, err
-			}
-			if screen.compact() && app.name != "XDriveControl" && (name == app.name+".xml" || name == app.name+"_ALL_Images.zip") {
-				data, err = bundled.ReadFile(fmt.Sprintf("payload/layouts/%dx%d/%s", screen.width, screen.height, name))
-				if err != nil {
-					return tx, fmt.Errorf("missing bundled layout for %s: %w", app.name, err)
-				}
-			}
-			filesData[name] = data
-		}
-		for _, required := range expected {
-			if len(filesData[required]) == 0 {
-				return tx, errors.New("embedded payload is incomplete")
-			}
 		}
 		for name, data := range filesData {
 			path := stage + "/" + name
@@ -507,7 +531,7 @@ func install(r remoteRunner, gateway string, screen panel, recoverLock bool, sel
 			}
 			verifyFiles[live+"/"+name] = data
 		}
-		for _, name := range executables {
+		for _, name := range app.executables() {
 			if _, err := r.run("chmod 755 "+stage+"/"+name, nil, 512); err != nil {
 				return tx, fmt.Errorf("could not set execute permission on %s: %w", name, err)
 			}
@@ -696,10 +720,23 @@ func publicationScript(tx string, selection ...plugin) []byte {
 		selection = apps
 	}
 	names := make([]string, 0, len(selection))
+	selected := map[string]bool{}
 	for _, app := range selection {
-		names = append(names, app.name+":"+app.worker)
+		selected[app.name] = true
+		required := app.worker
+		if required == "" {
+			required = "lib" + app.name + ".so"
+		}
+		names = append(names, app.name+":"+required)
 		if app.name == "MhdMaps" {
 			names = append(names, "ExhaustFlap:")
+		}
+	}
+	if selected[fullRuntime] {
+		for _, app := range fullMenus {
+			if !selected[app.name] {
+				names = append(names, app.name+":")
+			}
 		}
 	}
 	return menuTransactionScript(tx, names)
@@ -768,7 +805,7 @@ for entry in $apps; do
     fi
     test ! -L "$live" || fail "$app plugin path is a symbolic link."
     if test -e "$live"; then
-        test -d "$live" && test -f "$live/$app.manifest" || fail "$app plugin path cannot be replaced."
+        test -d "$live" && { test -f "$live/$app.manifest" || { test "$app" = ID6LibraryLab && test -f "$live/supralink-runtime.txt"; }; } || fail "$app plugin path cannot be replaced."
         "$ops" move "$live" "$old" || fail "Could not back up $app."
     else
         : > "$fresh" || fail "Could not record the new $app install."
@@ -780,7 +817,15 @@ for entry in $apps; do
         continue
     fi
     "$ops" move "$stage" "$live" || fail "Could not publish $app."
-    test -f "$live/$app.manifest" && test -x "$live/$worker" || fail "Published $app is missing its manifest or executable worker."
+    if test "$app" = ID6LibraryLab; then
+        test -f "$live/supralink-runtime.txt" || fail "Published renderer is missing its identity file."
+    else
+        test -f "$live/$app.manifest" || fail "Published $app is missing its manifest."
+    fi
+    case "$worker" in
+        *.so) test -f "$live/$worker" || fail "Published $app is missing its plugin." ;;
+        *) test -x "$live/$worker" || fail "Published $app is missing its executable worker." ;;
+    esac
 done
 done_ok=1
 `)

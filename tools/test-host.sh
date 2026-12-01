@@ -5,12 +5,16 @@ out="$base/build/tests"
 mkdir -p "$out"
 src="$base/native"
 cd "$src"
+python3 -B supralink/test_footer_layout.py
 flags=(-O2 -std=c99 -Wall -Wextra -Werror)
 cc "${flags[@]}" -pthread -DMOST_HOST -Isrc -Itests supralink/collector.c supralink/factory_tire_worker.c src/gauge_core.c src/diag_link.c src/most/*.c tests/fake_most_env.c tests/fake_dsi.c tests/fake_dme.c -lm -o "$out/host-worker"
 cc "${flags[@]}" supralink/test_factory_tires.c -o "$out/test-factory-tires"
 "$out/test-factory-tires"
 python3 -Bu supralink/test_most_fallback.py "$out/host-worker"
 python3 -Bu supralink/test_replay.py "$out/host-worker"
+python3 -Bu supralink/test_latency.py "$out/host-worker"
+python3 -Bu supralink/test_latency.py "$out/host-worker" --single-only --reply-ms 20
+python3 -Bu supralink/test_latency.py "$out/host-worker" --check-group-costs
 cc "${flags[@]}" -I"$base/assets/generated" supralink/test_dashboard.c -o "$out/test-dashboard"
 "$out/test-dashboard"
 c++ -std=c++17 -Wall -Wextra -Werror supralink/test_cds_pedals.cpp -o "$out/test-cds"

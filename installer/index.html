@@ -6,6 +6,7 @@
 <style>
 :root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;color:#f1f4f8;background:#101318}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 body{margin:0;padding:clamp(1rem,5vw,3.5rem) 1rem}
 main{max-width:39rem;margin:auto}
 header{margin-bottom:1.75rem}
@@ -35,9 +36,10 @@ code{display:block;overflow-wrap:anywhere;margin-bottom:1rem}
 <main>
 <header>
 <h1>SupraLink Installer</h1>
-<p>Park the Supra, wake iDrive, and connect your Surface over wired ENET using your existing authorized service connection.</p></header>
+<p>Park the car, wake iDrive, and connect over wired ENET.</p></header>
 <form id="installer">
-<p>Install SupraLink on NBTevo_T24081I with a 1280 × 480 display. The installer backs up your current dashboard first.</p><details>
+<p>SupraLink dashboard for NBTevo_T24081I, 1280 × 480.</p>
+<details id="nbt-connection">
 <summary>Connection settings</summary>
 <div class="fields">
 <label>Adapter<select id="adapter"><option value="enet">Wired ENET</option></select></label>
@@ -49,7 +51,7 @@ code{display:block;overflow-wrap:anywhere;margin-bottom:1rem}
 <span id="key-result" role="status"></span>
 </div>
 </details>
-<div class="row"><button id="check" type="submit">Check compatibility</button><button id="install" class="primary">Install SupraLink</button><button id="remove" type="submit">Remove ShiftDeck</button><button id="quit" type="button">Quit</button></div>
+<div class="row"><button id="check" type="submit">Check compatibility</button><button id="install" class="primary">Install SupraLink</button><button id="quit" type="button">Quit</button></div>
 </form>
 <p class="hint">Display layout measurements by <a href="https://github.com/AndreasBoehm/idrive6-layout-preview" target="_blank" rel="noopener noreferrer">Andreas Boehm</a>.</p>
 <p id="status" role="status" aria-live="polite"></p>
@@ -65,7 +67,7 @@ code{display:block;overflow-wrap:anywhere;margin-bottom:1rem}
 <script>
 const byID = id => document.getElementById(id);
 const form = byID('installer'), status = byID('status'), dialog = byID('trust');
-const check = byID('check'), install = byID('install'), remove = byID('remove'), quit = byID('quit');
+const check = byID('check'), install = byID('install'), quit = byID('quit');
 let pending;
 function report(message, error = false) {
   status.textContent = message;
@@ -77,12 +79,12 @@ async function post(action, payload) {
   return response.json();
 }
 async function run(request) {
+  form.inert = true;
   check.disabled = true;
   install.disabled = true;
-  remove.disabled = true;
   quit.disabled = true;
   const progress = request.Uninstall ? 'Backing up and removing ShiftDeck…' :
-    request.CheckOnly ? 'Checking compatibility…' : 'Backing up the current dashboard and installing SupraLink…';
+    request.CheckOnly ? 'Checking compatibility…' : 'Backing up and installing the selected menus…';
   report(request.Head ? progress : 'Finding iDrive on the adapter…');
   try {
     const result = await post('install', request);
@@ -105,10 +107,9 @@ async function run(request) {
   } catch (error) {
     report(error.message, true);
   } finally {
-
+    form.inert = false;
     check.disabled = false;
     install.disabled = false;
-    remove.disabled = false;
     quit.disabled = false;
   }
 }
@@ -127,11 +128,8 @@ byID('local-keys').addEventListener('click', async event => {
 form.addEventListener('submit', event => {
   event.preventDefault();
   const checkOnly = event.submitter === check;
-  const removing = event.submitter === remove;
-  const confirmation = removing ? 'Back up and remove the standalone ShiftDeck menu from this parked car?' :
-    'Install SupraLink on this parked car?';
-  if (!checkOnly && !window.confirm(confirmation)) return;
-  run({Apps: [removing ? 'ShiftDeck' : 'BoostDeck'], Uninstall: removing, Head: byID('head').value, Gateway: byID('gateway').value,
+  if (!checkOnly && !window.confirm('Back up the existing dashboard and install SupraLink?')) return;
+  run({Apps: ['BoostDeck'], Head: byID('head').value, Gateway: byID('gateway').value,
        Version: byID('version').value, DisplayResolution: byID('resolution').value, CheckOnly: checkOnly});
 });
 dialog.addEventListener('close', () => {

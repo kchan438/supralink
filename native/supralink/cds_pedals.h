@@ -7,6 +7,8 @@ class CdsPedals {
     unsigned subscribed;
     uint64_t retry;
     double percentages[2];
+    void (*notify)(void*);
+    void *context;
 
     template<unsigned I> bool changed(const bmw::BasicString<unsigned short>& json) {
         if(!(subscribed & (1u<<I))) return true;
@@ -14,6 +16,7 @@ class CdsPedals {
         packet.writeWString(json);
         double value;
         percentages[I]=cds_percent::decode(packet.getRawData(),packet.size(),I==1,value) ? value : -1;
+        if(notify) notify(context);
         return true;
     }
     template<unsigned I> void subscribe(bmw::PluginApp& app,bmw::BasicString<char>& name) {
@@ -26,8 +29,8 @@ class CdsPedals {
         app.cdsGetPropertyAsync(name,handler);
     }
 public:
-    CdsPedals(): accelerator("driving.acceleratorPedal"),brake("driving.brakeContact"),
-                 subscribed(0),retry(0) { percentages[0]=percentages[1]=-1; }
+    CdsPedals(void (*callback)(void*)=0,void *owner=0): accelerator("driving.acceleratorPedal"),brake("driving.brakeContact"),
+                 subscribed(0),retry(0),notify(callback),context(owner) { percentages[0]=percentages[1]=-1; }
     void connect(bmw::PluginApp& app,uint64_t now) {
         if(subscribed==3 || now<retry) return;
         subscribe<0>(app,accelerator);

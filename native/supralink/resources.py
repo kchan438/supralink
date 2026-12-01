@@ -14,6 +14,24 @@ from readout_art import AMBER, BLUE, CAPTION, GREEN, LAYOUT, RED, WHITE, export_
 W, H = 1172, 400
 BG, PANEL, EDGE, TRACK = "#000000", "#010303", "#175363", "#0D252D"
 
+def write_fine_boost_frames(archive):
+    # Reuse the packaged dial face so intermediate positions match its typography.
+    face = Image.open(BytesIO(archive.read("51000.png"))).convert("RGBA")
+    for degree in range(271):
+        if degree % 3 == 0:
+            continue
+        im = face.copy()
+        draw = ImageDraw.Draw(im)
+        end = 90 + degree
+        draw.arc((15, 4, 343, 332), min(180, end), max(180, end), fill=BLUE, width=22)
+        for angle in (180, end):
+            x = 179 + 153 * math.cos(math.radians(angle))
+            y = 168 + 153 * math.sin(math.radians(angle))
+            draw.ellipse((x-10, y-10, x+10, y+10), fill=BLUE)
+        frame = BytesIO()
+        im.save(frame, format="PNG")
+        archive.writestr(f"{55000+degree}.png", frame.getvalue())
+
 def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temperature_profiles.json")):
     out.mkdir(parents=True, exist_ok=True)
     fonts = {s: ImageFont.truetype(font, s) for s in (13,16,18,20,24,30)}
@@ -26,7 +44,10 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
     for i in range(14):
         ET.SubElement(actions,"raAction",id=str(40+i))
     models = ET.SubElement(app,"models")
-    state = ET.SubElement(ET.SubElement(app,"hmiStates"),"hmiState",id="100",text="SupraLink")
+    # The J29 theme draws an extended link from the native cursor. Keep the
+    # tab focusable, and let the dashboard artwork indicate the active page.
+    state = ET.SubElement(ET.SubElement(app,"hmiStates"),"hmiState",id="100",text="SupraLink",
+                          disableCursorLink="true")
     # The same catalog drives both the native menu and the compiled heat bands.
     catalog = json.loads(profile_path.read_text(encoding="utf-8"))
     if catalog["schema_version"] != 1 or catalog["threshold_unit"] != "C":
@@ -149,6 +170,7 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
                 x,y=polar(153,90+3*(j-1))
                 ImageDraw.Draw(marker).ellipse((x-10,y-10,x+10,y+10),fill=AMBER)
             store(z,51800+j,marker)
+        write_fine_boost_frames(z)
         pic(0,51000,18,32,358,337)
         pic(8,51800,18,32,358,337)
         for idx,(color,x) in enumerate(((BLUE,449),(RED,426))):
@@ -189,9 +211,9 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
     ET.SubElement(models,"imageIdModel",id="151",imageId="52000")
     component("image",281,0,400,W,46,model="151")
     for i in range(5):
-        # Toyota's J29 cursor script selects its simple style below 20 px.
-        # Request an explicit narrow cursor while keeping the whole tab tappable.
-        props=component("button",350+i,button_left(i,5,W)+5,407,BUTTON_WIDTH-10,32,
+        # The unlinked J29 list cursor offsets its vertical position by 7 px.
+        # Leave space above it while keeping the native touch and focus target.
+        props=component("button",350+i,button_left(i,5,W)+5,409,BUTTON_WIDTH-10,32,
                         action=str(48+i),selectAction=str(48+i),text=" ")
         ET.SubElement(props,"property",id="25",value="1")
     # Buttons provide native controller/touch actions above the display layers.
@@ -204,6 +226,8 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
         props=component("button",360+j,*box,action="53",text=" ")
         ET.SubElement(props,"property",id="2",value="false")
         ET.SubElement(props,"property",id="3",value="false")
+    from fullscreen_art import add_view
+    add_view(app)
     ET.indent(tree); tree.write(out/"BoostDeck.xml",encoding="utf-8",xml_declaration=True)
     export_topics(out.parent/"topic_atlas.inc",font)
     export_atlas(out.parent/"readout_atlas.inc",font,regular)

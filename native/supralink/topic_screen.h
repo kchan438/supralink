@@ -15,10 +15,11 @@ namespace topics {
 struct Screen {
     unsigned char back[PIXELS], next[PIXELS], prior[PIXELS], raw[PIXELS+HEIGHT], png[PIXELS+4096];
     int page, direction;
-    uint64_t began,lastPaint;
+    uint64_t began;
+    snapshot painted;
     unsigned long lastHash;
     bool hasFrame, force;
-    Screen():page(0),direction(0),began(0),lastPaint(0),lastHash(0),hasFrame(false),force(true) {
+    Screen():page(0),direction(0),began(0),painted(),lastHash(0),hasFrame(false),force(true) {
         memset(next,0,PIXELS); memset(back,0,PIXELS);
     }
     void select(int target,uint64_t now) {
@@ -124,16 +125,19 @@ struct Screen {
         label(s.x+used+8,s.y+s.size*43/100,small,0,unit,s.width-used-8);
     }
     unsigned draw(const snapshot& data,bool fahrenheit,uint64_t now) {
-        const unsigned paintInterval=page==1 || page==3 || page==4 ? 100 : 220;
-        if(!force && !direction && (!page || now-lastPaint<paintInterval)) return 0;
-        if(force || (page && now-lastPaint>=paintInterval)) {
+        uint64_t relevant=data.valid & page_channels(page);
+        bool changed=page && relevant!=(painted.valid & page_channels(page));
+        for(unsigned ch=0;page && !changed && ch<CHANNELS;++ch)
+            if((relevant & BIT(ch)) && data.value[ch]!=painted.value[ch]) changed=true;
+        if(!force && !direction && !changed) return 0;
+        if(force || changed) {
             memcpy(next,back,PIXELS);
             if(page) {
                 Values values(data);
                 for(unsigned i=0;i<sizeof slots/sizeof slots[0];++i)
                     if(slots[i].page==page) paint(slots[i],values,fahrenheit);
             }
-            lastPaint=now;
+            painted=data;
         }
         force=false;
         int dx=0;
