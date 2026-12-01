@@ -1,0 +1,12 @@
+{
+  "provenance": "Synthetic expectations for native/supralink/fixture.py. Each row is [fixture phase, ECU address, read request, expected response].",
+  "cases": [
+    [0, "12", "225545", "6255450000"],
+    [1, "12", "225545", "6255450fa0"],
+    [2, "12", "225545", "7f2231"],
+    [2, "29", "22dbf5", "7f2231"],
+    [0, "29", "22dbf5", "62dbf50000000000000000"],
+    [1, "29", "22dbf5", "62dbf50fa0000000000000"],
+    [0, "29", "225545", "7f2231"]
+  ]
+}

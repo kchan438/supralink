@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
+	"io"
 	"net"
 	"os"
 	"strings"
@@ -66,28 +67,21 @@ func TestSupraLinkAgentLogin(t *testing.T) {
 				},
 			}
 			cfg.AddHostKey(host)
-			listener, err := net.Listen("tcp4", "127.0.0.1:0")
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer listener.Close()
+			// SSH peers may both write their identification before reading.
+			// Give each direction an independent buffer without opening a TCP port.
+			conn, left := net.Pipe()
+			right, peer := net.Pipe()
+			go func() { defer right.Close(); _, _ = io.Copy(right, left) }()
+			go func() { defer left.Close(); _, _ = io.Copy(left, right) }()
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
-				conn, err := listener.Accept()
-				if err != nil {
-					return
-				}
-				defer conn.Close()
-				server, _, _, err := ssh.NewServerConn(conn, cfg)
+				defer peer.Close()
+				server, _, _, err := ssh.NewServerConn(peer, cfg)
 				if err == nil {
 					server.Close()
 				}
 			}()
-			conn, err := net.Dial("tcp4", listener.Addr().String())
-			if err != nil {
-				t.Fatal(err)
-			}
 			attempted := false
 			open := func() (agentConnection, error) {
 				attempted = true

@@ -9,8 +9,21 @@ import (
 	"testing"
 )
 
+func TestSupraLinkDashboardOnly(t *testing.T) {
+	entries, err := bundled.ReadDir("payload")
+	if err != nil || len(entries) != 2 || entries[0].Name() != "BoostDeck" || entries[1].Name() != "tools" {
+		t.Fatalf("unexpected dashboard package contents: %v, %v", entries, err)
+	}
+	for _, in := range []request{{Apps: []string{"ID6FullBoostDeck"}}, {Apps: []string{"HudTest"}},
+		{Apps: []string{"BoostDeck"}, EntryNav: true}, {Apps: []string{"BoostDeck"}, Fullscreen: true}} {
+		if !strings.Contains(perform(in).Message, "only the SupraLink dashboard") {
+			t.Fatalf("did not reject unrelated installer request: %+v", in)
+		}
+	}
+}
+
 func TestSupraLinkPackage(t *testing.T) {
-	dir := t.TempDir()
+	dir := shellFixtureDir(t)
 	slot := filepath.Join(dir, "Plugins", "BoostDeck")
 	if err := os.MkdirAll(slot, 0755); err != nil {
 		t.Fatal(err)
@@ -19,7 +32,7 @@ func TestSupraLinkPackage(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(slot, "BoostDeck.manifest"), original, 0644); err != nil {
 		t.Fatal(err)
 	}
-	tx, err := install(shellFixture{dir: dir}, "169.254.76.53", panel{1280, 480}, false, apps[0])
+	tx, err := install(shellFixture{dir: dir}, bundled, "169.254.76.53", panel{1280, 480}, false, apps[0])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,14 +60,14 @@ func TestSupraLinkPackage(t *testing.T) {
 		t.Fatal("unexpected change to another menu", err)
 	}
 	for _, other := range []request{{Apps: []string{"ShiftDeck"}}, {CarPlay: true}, {Apps: []string{"BoostDeck"}, Uninstall: true}, {Apps: []string{"ShiftDeck", "BoostDeck"}, Uninstall: true}, {Apps: []string{"ShiftDeck"}, Uninstall: true, CheckOnly: true}} {
-		if got := perform(other); got.Message != "Choose Install SupraLink or Remove ShiftDeck." {
-			t.Fatalf("unexpected result for out-of-scope operation: %+v", got)
+		if _, err := installMenus(other); err == nil {
+			t.Fatalf("unexpectedly accepted out-of-scope operation: %+v", other)
 		}
 	}
 }
 
 func TestSupraLinkRemoveShiftDeck(t *testing.T) {
-	dir := t.TempDir()
+	dir := shellFixtureDir(t)
 	fixture := shellFixture{dir: dir}
 	for _, name := range []string{"BoostDeck", "ShiftDeck"} {
 		slot := filepath.Join(dir, "Plugins", name)

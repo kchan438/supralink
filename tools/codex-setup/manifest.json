@@ -1,0 +1,53 @@
+[
+  {
+    "repo": "obra/superpowers",
+    "paths": [
+      "skills/systematic-debugging",
+      "skills/verification-before-completion",
+      "skills/test-driven-development",
+      "skills/dispatching-parallel-agents",
+      "skills/subagent-driven-development",
+      "skills/using-git-worktrees",
+      "skills/writing-plans",
+      "skills/executing-plans",
+      "skills/requesting-code-review",
+      "skills/receiving-code-review",
+      "skills/finishing-a-development-branch",
+      "skills/writing-skills"
+    ],
+    "ref": "22f0b463e7a5e579904dd6211a520321035526f7"
+  },
+  {
+    "repo": "trailofbits/skills",
+    "paths": [
+      "plugins/static-analysis/skills/sarif-parsing",
+      "plugins/property-based-testing/skills/property-based-testing",
+      "plugins/sharp-edges/skills/sharp-edges"
+    ],
+    "ref": "149d7b21f4067765b82e67029730b42d228ef4b4"
+  },
+  {
+    "repo": "Jeffallan/claude-skills",
+    "paths": [
+      "plugin/skills/python-pro",
+      "plugin/skills/debugging-wizard"
+    ],
+    "ref": "d98d06edb54c25cfb94017c0ef830342a34a43ba"
+  },
+  {
+    "repo": "openai/plugins",
+    "paths": [
+      "plugins/data-analytics/skills/jupyter-notebooks"
+    ],
+    "ref": "981b02c0c44058b595f3b4180002c3ae3c806d40"
+  },
+  {
+    "repo": "openai/skills",
+    "paths": [
+      "skills/.curated/gh-fix-ci",
+      "skills/.curated/gh-address-comments",
+      "skills/.curated/playwright"
+    ],
+    "ref": "49f948faa9258a0c61caceaf225e179651397431"
+  }
+]

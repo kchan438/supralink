@@ -1,0 +1,13 @@
+{
+  "reviewed": "2026-11-25",
+  "baseline": "cdbeac2",
+  "source": "../docs/SUPRALINK_FACTORY_TELEMETRY_AND_UI.md",
+  "platform": "J29 Supra",
+  "signals": [
+    {"signal": "bus accelerator", "ecu": "DME 0x12", "request": "22 55 45", "definition": "DME8FF_R 79.005", "encoding": "u16 big-endian * 0.025 percent", "evidence": "diagnostic definition", "vehicle_verified": false},
+    {"signal": "brake travel", "ecu": "DSC 0x29", "request": "22 DB F5", "definition": "DSC_G20 10.003", "encoding": "four signed big-endian words * 0.01 mm; first is current travel", "evidence": "diagnostic definition", "vehicle_verified": false},
+    {"signal": "factory accelerator", "property": "driving.acceleratorPedal.position", "firmware": "T24081I", "evidence": "firmware callback analysis", "vehicle_verified": false},
+    {"signal": "wheel pressure and temperature", "service": "IDevCarTpmMeasurements", "firmware": "T24081I", "evidence": "separate callbacks in factory HMI; delivery to SupraLink unconfirmed", "vehicle_verified": false},
+    {"signal": "diagnostic wheel pressure and temperature", "ecu": "DSC 0x29", "evidence": "project report cites October 11 capture with four decoded corners", "vehicle_verified": true, "limitation": "historical DSC route only"}
+  ]
+}

@@ -4,16 +4,20 @@ SupraLink is a native five-page telemetry dashboard for the Toyota GR Supra with
 
 ## Windows installer
 
-The verified x64 and ARM64 installer archive and its SHA-256 are in [packages](packages/). Extract the ZIP and run **Open SupraLink Installer.cmd**. See the [installation guide](windows/README.md). The imported build passed host simulations and embedded-payload checks. Physical T24081I validation is pending.
+On NC-218, run `./tools/Build-WindowsInstaller.ps1` from PowerShell to build the Fullscreen installer locally. The script prints the path and SHA-256 of `build/SupraLink-Installer-T24081I-Fullscreen-Windows.zip`. Extract the ZIP and run **Open SupraLink Installer.cmd**. See the [installation guide](windows/README.md). Physical T24081I validation is pending.
+
+The [archived v0.7.18 installer](packages/SupraLink-Installer-v0.7.18-Windows.zip) predates the page-specific polling changes.
 
 ## Development
 
 - [Native dashboard and telemetry](native/supralink/README.md) covers signal definitions, display behavior, fixtures, and artwork generation.
 - Run `bash tools/test-host.sh` on Linux with GCC, G++, Python 3 and loopback access. This builds the host worker and exercises failover, recovery, tires, replay, dashboard and local CDS pedals.
-- Run `python3 tools/package-windows.py` on Linux with Go 1.27.3, a C compiler, and the modules from `installer/go.sum` available locally. The script builds both Windows architectures from the checked-in payload, runs installer tests and verifies each embedded file. Output goes under `build/`. Set `GO` to the compiler path if needed.
+- The local native build uses Ubuntu with Clang/LLD, Python with Pillow, a host C++ compiler and zlib development files. It runs the fullscreen renderer and footer focus tests against the freshly generated atlas. Windows packaging uses Go 1.27.3 or later in the 1.27 series with the modules from `installer/go.sum` cached locally. It verifies both Windows architectures and their embedded payloads before publishing the local ZIP.
 - To compile fresh vehicle binaries using the NC-218 Clang/LLD recipe, set `STAGED_ROOT` to the staged T24081I runtime, and set `IDRIVE_QNX_CLANG` and `IDRIVE_QNX_LD` to the ARM-capable Clang and LLD executables. The local recipe reads `local-inputs/libc-imports.S` and the five QNX startup objects in `local-inputs/crt/`. Run `bash tools/build-native.sh`, then `python3 tools/package-windows.py --payload build/native/BoostDeck`. Framework libraries and QNX runtime inputs are local prerequisites.
 - The QNX SDP 6.5 build is also available in `native/supralink/build.sh`. Copy the three includes from `assets/generated/` to the native output directory, stage `BoostDeck.xml` and `BoostDeck_ALL_Images.zip` under its `BoostDeck/` directory and set `SUPRALINK_VEHICLE_GATEWAY=installer` for a vehicle worker.
 
 ## Provenance
+
+Full-screen native files and the EntryNav2 engine come from the [v0.7.18 Windows release](https://github.com/inotbarnacle/iDriveDeck/releases/tag/installer-v0.7.18). The optional HUD comes from [hud-gauges.zip at the release commit](https://github.com/inotbarnacle/iDriveDeck/blob/8567abaadd1305965b3ad39e3222575cd49c507d/packages/hud-gauges.zip). Its archive SHA-256 is `6f6fe3c67ac1d6994d978579d31e1c9eb326f4a62212f78d0dd3d4b6a0aed938`. The USB updater trusts the upstream key. SupraLink uses the desktop installation path for fork updates.
 
 The native baseline comes from the local ID6 Apps worktree at `16119aa65fe3c8b0a0a7e71d80e000aac53efae1`, including its pending SupraLink changes. The Windows installer source comes from the local v0.7.6-based SupraLink kit. The original installer ZIP is preserved byte-for-byte. Upstream notices are in [LICENSE](LICENSE), [licenses](licenses/) and [windows/Licenses](windows/Licenses/).

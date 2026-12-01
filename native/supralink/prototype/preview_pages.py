@@ -29,7 +29,7 @@ sys.path.insert(0, str(native))
 from footer_layout import BUTTON_WIDTH, ICON_SIZE, button_left
 
 pages = [
-    ("home", "Drive overview", "home"), ("oil-safety", "Oil pressure", "oil"),
+    ("home", "Home", "home"), ("oil-safety", "Oil pressure", "oil"),
     ("cooling-workload", "Engine coolant", "cooling"),
     ("live-data", "Intake / outside air", "air"),
     ("ignition", "Cylinder ignition angles", "ignition"),

@@ -10,7 +10,7 @@ import threading
 import time
 
 from fixture import payload
-from test_replay import FRAME
+from test_replay import FRAME, OIL_GROUP, OVERVIEW_GROUP
 
 
 # Change these signals on every read so repeated snapshots cannot hide old data.
@@ -24,34 +24,53 @@ SIGNALS = {
 
 
 class PacedECU(socketserver.StreamRequestHandler):
+    def reply_delay(self, pid, did_count):
+        return self.server.delay * (did_count if getattr(self.server, "per_did", False) else 1)
+
     def handle(self):
         counters = {}
         changing = {req for _, req in SIGNALS.values()}
+
+        def reading(addr, single):
+            reply = bytearray(payload(addr, single, 0))
+            if single in changing:
+                counters[single] = (counters.get(single, 0) + 1) % 120
+                reply[-1] = counters[single]
+            return reply
+
         while header := self.rfile.read(6):
             size, _ = struct.unpack(">IH", header)
             req = self.rfile.read(size)
             addr, pid = req[1], req[2:].hex()
-            reply = bytearray(payload(addr, pid, 0))
-            if pid in changing:
-                counters[pid] = (counters.get(pid, 0) + 1) % 120
-                reply[-1] = counters[pid]
-            time.sleep(self.server.delay)
+            did_count = 1
+            if addr == 0x12 and pid in (OVERVIEW_GROUP, OIL_GROUP):
+                did_count = (len(pid) - 2) // 4
+                if self.server.single_only:
+                    reply = bytes.fromhex("7f2231")
+                else:
+                    reply = b"\x62" + b"".join(reading(addr, "22" + pid[i:i+4])[1:]
+                                                for i in range(2, len(pid), 4))
+            else:
+                reply = reading(addr, pid)
+            time.sleep(self.reply_delay(pid, did_count))
             body = bytes((addr, req[0])) + reply
             self.wfile.write(struct.pack(">IH", len(body), 1) + body)
 
 
-def measure(child, page, names):
+def measure(child, page, names, seconds=4):
     child.stdin.write(bytes([page]))
     start = time.monotonic()
     last_value, last_change = {}, {}
     gaps = {name: [] for name in names}
     acknowledged = False
-    while time.monotonic() - start < 4:
+    while time.monotonic() - start < seconds:
         if not select.select([child.stdout], [], [], 2)[0]:
             raise AssertionError("collector stopped publishing")
         packet = child.stdout.read(FRAME.size)
         _, valid, *values = FRAME.unpack(packet)
-        acknowledged |= struct.unpack_from("<I", packet, 20)[0] == page
+        if struct.unpack_from("<I", packet, 20)[0] != page:
+            continue
+        acknowledged = True
         now = time.monotonic()
         for name in names:
             index, _ = SIGNALS[name]
@@ -65,10 +84,65 @@ def measure(child, page, names):
     return {name: round(sorted(g)[math.ceil(.95 * len(g)) - 1]) for name, g in gaps.items()}, acknowledged
 
 
+class GroupCostECU(PacedECU):
+    def reply_delay(self, pid, did_count):
+        self.server.requests.append(pid)
+        if pid in self.server.slow_once:
+            self.server.slow_once.remove(pid)
+            return 0.100
+        return super().reply_delay(pid, did_count)
+
+
+def check_group_costs(collector, server):
+    pages = ((0, OVERVIEW_GROUP, ("boost", "rpm", "oil")), (1, OIL_GROUP, ("rpm", "oil")))
+    for mode, delay in (("per DID", .022), ("single outlier", .005), ("flat 45 ms", .045)):
+        server.per_did = mode == "per DID"
+        server.delay = delay
+        server.slow_once = {group for _, group, _ in pages} if mode == "single outlier" else set()
+        server.requests = []
+        with subprocess.Popen([collector], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as child:
+            try:
+                for page, group, names in pages:
+                    start = len(server.requests)
+                    _, acknowledged = measure(child, page, names, seconds=2.5)
+                    requests = server.requests[start:]
+                    assert acknowledged and group in requests, f"page {page} never tried its group"
+                    if server.per_did:
+                        last_group = len(requests) - 1 - requests[::-1].index(group)
+                        singles = requests[last_group + 1:]
+                        for name in names:
+                            assert SIGNALS[name][1] in singles, (
+                                f"page {page} kept the costly group instead of reading {name} individually")
+                        # The fast values must keep changing on the pipe after the handover.
+                        start = len(server.requests)
+                        measure(child, page, names, seconds=2)
+                        individual = server.requests[start:]
+                        assert group not in individual, f"page {page} retried the costly group"
+                        if page == 0:
+                            for name in ("boost", "rpm"):
+                                indices = [i for i, pid in enumerate(individual) if pid == SIGNALS[name][1]]
+                                gaps = [b - a for a, b in zip(indices, indices[1:])]
+                                assert gaps and max(gaps) <= 3, f"{name} delayed for {max(gaps, default=0)} reads"
+                    else:
+                        fast = {SIGNALS[name][1] for name in names} | {group}
+                        last_fast = next(req for req in reversed(requests) if req in fast)
+                        assert group not in server.slow_once and requests.count(group) >= 4 and last_fast == group, (
+                            f"page {page} stopped grouping on {mode} replies")
+            finally:
+                child.terminate()
+    print("PASS: both pages switch to fresh singles for per-DID costs and keep groups on flat or one-off slow replies")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("collector", type=Path)
     parser.add_argument("--report-only", action="store_true")
+    parser.add_argument("--single-only", action="store_true",
+                        help="simulate a DME that rejects grouped reads")
+    parser.add_argument("--per-did", action="store_true",
+                        help="apply the simulated delay to each DID in a grouped read")
+    parser.add_argument("--check-group-costs", action="store_true",
+                        help="check the response to sustained and one-off expensive grouped reads")
     parser.add_argument("--reply-ms", type=float, default=10,
                         help="simulated ECU reply delay in milliseconds (default 10)")
     args = parser.parse_args()
@@ -77,22 +151,37 @@ if __name__ == "__main__":
     class Server(socketserver.ThreadingTCPServer):
         allow_reuse_address = True
         daemon_threads = True
-    with Server(("127.0.0.1", 46801), PacedECU) as server:
+    with Server(("127.0.0.1", 46801), GroupCostECU if args.check_group_costs else PacedECU) as server:
         server.delay = args.reply_ms / 1000
+        server.single_only = args.single_only
+        server.per_did = args.per_did
         threading.Thread(target=server.serve_forever, daemon=True).start()
+        if args.check_group_costs:
+            check_group_costs(args.collector.resolve(), server)
+            raise SystemExit
         with subprocess.Popen([args.collector.resolve()], stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE, bufsize=0) as child:
             failures = []
             try:
-                for page, names, limit in ((0, ["boost", "rpm", "pedal"], 150),
-                                           (1, ["rpm", "oil"], 150),
-                                           (3, ["manifold"], 150),
-                                           (4, [f"ign{i}" for i in range(9)], 240)):
-                    results, acknowledged = measure(child, page, names)
+                # At 20 ms, three separate reads alone exceed a 50 ms budget.
+                # Protect boost and shift-light RPM when the single-read link fills.
+                separate_reads = args.single_only or args.per_did
+                if separate_reads and args.reply_ms > 10:
+                    overview = {"boost": 85, "rpm": 85, "oil": 350}
+                else:
+                    limit = 60 if separate_reads or args.reply_ms > 10 else 40
+                    overview = dict.fromkeys(("boost", "rpm", "oil"), limit)
+                oil_rpm_limit = 55 if separate_reads and args.reply_ms > 10 else 40
+                for page, limits in ((0, overview),
+                                     (1, {"rpm": oil_rpm_limit, "oil": 90}),
+                                     (3, {"manifold": 45}),
+                                     (4, {f"ign{i}": 240 for i in range(9)})):
+                    results, acknowledged = measure(child, page, limits)
                     print(f"page {page} p95 change intervals (ms): {results}", flush=True)
                     if not acknowledged:
                         failures.append(f"missing page {page} acknowledgement")
-                    failures.extend(name for name, ms in results.items() if ms > limit)
+                    failures.extend((page, name, ms) for name, ms in results.items()
+                                    if ms > limits[name])
             finally:
                 child.terminate()
             assert args.report_only or not failures, f"slow signals: {failures}"

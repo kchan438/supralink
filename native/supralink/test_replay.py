@@ -1,5 +1,6 @@
 """Exercise the compiled collector over loopback HSFZ and its native output pipe."""
 import argparse
+from collections import Counter
 import json
 import math
 from pathlib import Path
@@ -14,6 +15,33 @@ from fixture import Gateway, Handler, payload, DME
 
 FRAME=struct.Struct("<QQ8x34d16x")
 
+OVERVIEW_GROUP = "22420548074436"
+OIL_GROUP = "2248074436"
+FAST = (1 << 0) | (1 << 1) | (1 << 18)
+
+
+class GroupedDME(Handler):
+    def response(self, target, req, mode):
+        if target == 0x12 and req in (OVERVIEW_GROUP, OIL_GROUP):
+            self.server.groups[req] += 1
+            if req == OIL_GROUP:
+                return bytes.fromhex("62 4807 2ee0 4436 1000")
+            if self.server.release_probe is not None:
+                self.server.release_probe.wait(timeout=2)
+            if self.server.after_disconnect is not None:
+                self.server.overview_reply = self.server.after_disconnect
+                self.server.after_disconnect = None
+                return None  # Close once. The next connection can serve the new values.
+            return self.server.overview_reply
+        if target == 0x12 and self.server.groups[OVERVIEW_GROUP]:
+            # Distinguish fresh individual responses after a probe from the
+            # initial fast readings already in the collector's snapshots.
+            recovered = {"224205": "5000", "224807": "1800", "224436": "1801"}
+            if req in recovered:
+                return bytes.fromhex("62" + req[2:] + recovered[req])
+        return super().response(target, req, mode)
+
+
 def receive(stream, predicate, stale_wheels=0):
     deadline=time.monotonic()+10
     while time.monotonic()<deadline:
@@ -24,7 +52,79 @@ def receive(stream, predicate, stale_wheels=0):
         if not recent & stale_wheels and predicate(valid,values): return valid,values
     raise AssertionError("collector condition timed out")
 
-def compare_reference(tree, values, phase):
+
+def grouped_replay(executable):
+    valid_reply = bytes.fromhex("62 4205 6400 4807 3390 4436 0b00")
+    grouped_boost = (0x6400 * 20 / 256000 - 1.013) * 14.5038
+
+    def grouped_oil(bits, values):
+        return (not bits & 1 and bits & (1 << 1) and values[1] == 6000
+                and bits & (1 << 18) and math.isclose(values[18], 4096 * .0145038))
+
+    def single_overview(bits, values):
+        # The first two records carry distinguishable values even in a bad reply.
+        # No part of a malformed group may appear in any published snapshot.
+        assert not (bits & 1 and math.isclose(values[0], grouped_boost))
+        assert not (bits & 2 and values[1] == 6600)
+        return (bits & FAST == FAST and values[1] == 3072 and
+                math.isclose(values[0], (1.6 - 1.013) * 14.5038) and
+                math.isclose(values[18], 0x1801 * .0145038))
+
+    cases = {
+        "connection closed": None,
+        "supported": valid_reply,
+        "negative": bytes.fromhex("7f 22 31"),
+        "truncated": valid_reply[:-1],
+        "wrong final DID": valid_reply[:-4] + bytes.fromhex("4402 0b00"),
+    }
+    with tempfile.TemporaryDirectory() as tmp, Gateway(("127.0.0.1", 46801), GroupedDME) as server:
+        server.phase = Path(tmp) / "phase"
+        server.phase.write_text("0")
+        server.trace = Path(tmp) / "trace"
+        server.seen = set()
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        for case, reply in cases.items():
+            server.overview_reply = reply
+            server.after_disconnect = None
+            server.release_probe = threading.Event() if case == "connection closed" else None
+            server.groups = Counter()
+            with subprocess.Popen([executable], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as child:
+                try:
+                    if case == "supported":
+                        receive(child.stdout, lambda bits, v: bits & FAST == FAST and
+                                math.isclose(v[0], grouped_boost) and v[1] == 6600 and
+                                math.isclose(v[18], 0x0b00 * .0145038))
+                        # A supported group can have one unavailable sensor.
+                        server.overview_reply = bytes.fromhex("62 4205 3200 4807 ffff 4436 0c00")
+                        receive(child.stdout, lambda bits, v: (bits & FAST) == (FAST ^ 2) and
+                                math.isclose(v[0], (1 - 1.013) * 14.5038) and
+                                math.isclose(v[18], 0x0c00 * .0145038))
+                        # A proven group survives an ordinary transport interruption.
+                        server.after_disconnect = bytes.fromhex("62 4205 6400 4807 2580 4436 1234")
+                        receive(child.stdout, lambda bits, v: bits & FAST == FAST and
+                                v[1] == 4800 and math.isclose(v[18], 0x1234 * .0145038))
+                    else:
+                        if server.release_probe is not None:
+                            # Keep the optional request silent until the UI has
+                            # received all three fast individual starter readings.
+                            receive(child.stdout, lambda bits, v: bits & FAST == FAST and
+                                    v[1] == 5000 and math.isclose(v[18], 0x12da * .0145038))
+                            server.release_probe.set()
+                        receive(child.stdout, single_overview)
+                    child.stdin.write(bytes([1]))
+                    receive(child.stdout, grouped_oil)
+                    if case != "supported":
+                        child.stdin.write(bytes([0]))
+                        receive(child.stdout, single_overview)
+                        assert server.groups[OVERVIEW_GROUP] == 1, (case, server.groups)
+                finally:
+                    if server.release_probe is not None:
+                        server.release_probe.set()
+                    child.terminate()
+        server.shutdown()
+    print("PASS: grouped DME values, per-field validity, malformed replies and per-page fallback after reconnect")
+
+def compare_reference(tree, values, phase, valid):
     sys.path.insert(0,str(tree.resolve()))
     from data_sources.obd_parser import parse_uds_response
     pids={p["id"]:p for p in json.loads((tree/"config/pids.json").read_text())["pids"]}
@@ -46,10 +146,11 @@ def compare_reference(tree, values, phase):
                       (31, 'IGN_OUTPUT_ANGLE'),
                       (32, 'IGN_ACTUAL_ANGLE'),
                       (33, 'IGN_TORQUE_TARGET_ANGLE')):
+        if not valid & (1 << slot): continue
         p=pids[name]
         response=payload(0x12,(p["mode"]+p["pid"]).lower(),phase)
         expected=parse_uds_response(response,p["mode"],p["pid"],p["formula"])
-        if p["unit"]=="°F": expected=(expected-32)/1.8
+        if p["unit"]=="\u00b0F": expected=(expected-32)/1.8
         assert math.isclose(values[slot],expected,abs_tol=1e-6),(name,values[slot],expected)
 
 def main(executable, reference=None):
@@ -62,21 +163,21 @@ def main(executable, reference=None):
         set_phase(0)
         server.trace=Path(tmp)/"trace"; server.seen=set()
         threading.Thread(target=server.serve_forever,daemon=True).start()
-        child=subprocess.Popen([executable],stdout=subprocess.PIPE,bufsize=0)
+        child=subprocess.Popen([executable],stdin=subprocess.PIPE,stdout=subprocess.PIPE,bufsize=0)
         receiver=child.stdout
         try:
-            expected=(1<<34)-1
+            expected=((1<<19)-1) & ~12
             _,v=receive(receiver,lambda bits,v: bits==expected)
-            if reference: compare_reference(reference,v,0)
+            if reference: compare_reference(reference,v,0,expected)
             wanted=[((0x31fb*20/256000)-1.013)*14.5038,5000,0,0,4096*16/65535*14.7,30,19,96,88.86,79.5]
             for actual,n in zip(v,wanted): assert math.isclose(actual,n,abs_tol=.001),(actual,n)
             for i,slot in enumerate([3,0,1,2]):
                 assert math.isclose(v[10+2*i],(2300+slot*50)*.0145037738)
                 assert v[11+2*i]==25+slot
             set_phase(1)
-            _,v=receive(receiver,lambda bits,v: bits==expected and v[1]==6600 and v[2]==100 and
-                        v[3]==40 and v[6]==26 and v[11]==43 and v[17]==42 and v[4]<12.1)
-            if reference: compare_reference(reference,v,1)
+            _,v=receive(receiver,lambda bits,v: bits==expected and v[1]==6600 and
+                        v[6]==26 and v[11]==43 and v[17]==42 and v[4]<12.1)
+            if reference: compare_reference(reference,v,1,expected)
             # Lose RL, then make its record collide with FR. FL and RR survive.
             for phase,missing in ((3,(14,15)),(4,(12,13,14,15))):
                 set_phase(phase)
@@ -84,22 +185,31 @@ def main(executable, reference=None):
                 receive(receiver,lambda bits,v: bits==wanted_bits)
             set_phase(5)
             receive(receiver,lambda bits,v: bits==expected and v[15]==26,stale_wheels=1<<2)
-            for mode,mm in (("parked",0),("parked-half",16),("parked-press",32)):
-                set_phase(mode)
-                receive(receiver,lambda bits,v: bits==expected and v[3]==mm and v[23]==0 and
-                        [v[i] for i in (11,13,15,17)]==[17,17,16,15],stale_wheels=15)
-            set_phase("parked-no-brake")
-            receive(receiver,lambda bits,v: bits==expected^(1<<3) and v[23]==0)
+            set_phase("parked")
+            receive(receiver,lambda bits,v: bits==expected and
+                    [v[i] for i in (11,13,15,17)]==[17,17,16,15],stale_wheels=15)
             set_phase(2)
             receive(receiver,lambda bits,v: bits==0)
-            allowed={("0x12",r) for r in DME}
-            allowed.update(("0x29",r) for r in ("22f150","22dbf5","22dc98","22dc99","22dc9a","22dc9b"))
+            set_phase(0)
+            # Every page must publish exactly its own dependencies. Return to
+            # Overview to exercise wheel identity and cache re-acquisition.
+            for page,indices in ((1,[1,7,18]),(2,[8,19,20,21,22,23]),
+                                 (3,[5,6,24]),(4,range(25,34)),(0,[])):
+                child.stdin.write(bytes([page]))
+                mask=sum(1<<i for i in indices) if page else expected
+                _,v=receive(receiver,lambda bits,v: bits==mask)
+                if reference: compare_reference(reference,v,0,mask)
+            allowed={("0x12",r) for r in DME if r!="225545"}
+            allowed.update(("0x29",r) for r in ("22f150","22dc98","22dc99","22dc9a","22dc9b"))
             actual={(addr,req) for _,addr,req,_ in map(json.loads,server.trace.read_text().splitlines())}
-            assert actual==allowed,(actual,allowed)
-            print("PASS: addressed requests, pedal endpoints, AFR, wheel assignments, parked readings and signal loss")
+            # A short visit can end just after the first single readings,
+            # before the optional grouped request. grouped_replay covers both.
+            optional={("0x12",OVERVIEW_GROUP),("0x12",OIL_GROUP)}
+            assert actual-optional==allowed,(actual,allowed)
+            print("PASS: page-specific requests, AFR, wheel assignments, parked readings and signal loss")
         finally:
             child.terminate(); child.wait(timeout=3); server.shutdown()
 if __name__=="__main__":
     p=argparse.ArgumentParser(); p.add_argument("worker")
     p.add_argument("--supra-tree",type=Path)
-    args=p.parse_args(); main(args.worker,args.supra_tree)
+    args=p.parse_args(); grouped_replay(args.worker); main(args.worker,args.supra_tree)

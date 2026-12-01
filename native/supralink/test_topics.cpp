@@ -57,8 +57,8 @@ int main() {
         if(page==1 || page==3 || page==4) {
             int channel=page==1?PRESSURE:page==3?MANIFOLD:CYL1;
             put(&s,channel,s.value[channel]+3);
-            assert(!screen.draw(s,true,now+400));
-            assert(screen.draw(s,true,now+450));
+            assert(screen.draw(s,true,now+351));
+            assert(!screen.draw(s,true,now+352));
         }
     }
     snapshot missing={};
