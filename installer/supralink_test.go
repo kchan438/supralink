@@ -22,7 +22,7 @@ func TestSupraLinkDashboardOnly(t *testing.T) {
 	}
 }
 
-func TestSupraLinkUpgradeRetainsTireSettings(t *testing.T) {
+func TestSupraLinkUpgradeRetainsDashboardAndTireSettings(t *testing.T) {
 	manual := [48]byte{'S', 'L', 'T', '1', 4: 95, 8: 140, 12: 1, 16: 0x40, 17: 1, 20: 0x54, 21: 1}
 	for name, prefs := range map[string][]byte{
 		"legacy": []byte("bridgestone-potenza-re-71rz"),
@@ -37,17 +37,33 @@ func TestSupraLinkUpgradeRetainsTireSettings(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(slot, "BoostDeck.manifest"), []byte("<plugin><name>BoostDeck</name></plugin>"), 0644); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(filepath.Join(slot, "tire-profile"), prefs, 0600); err != nil {
-				t.Fatal(err)
+			settings := map[string][]byte{"tire-profile": prefs, "supralink.prefs": {0x06, 1, 0, 0}}
+			for file, contents := range settings {
+				if err := os.WriteFile(filepath.Join(slot, file), contents, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			stale := []string{"supralink.prefs.tmp", "tire-profile.aBc123"}
+			for _, file := range stale {
+				if err := os.WriteFile(filepath.Join(slot, file), []byte("interrupted write"), 0600); err != nil {
+					t.Fatal(err)
+				}
 			}
 			tx, err := install(shellFixture{dir: dir}, bundled, "169.254.76.53", panel{1280, 480}, false, apps[0])
 			if err != nil {
 				t.Fatal(err)
 			}
 			for _, base := range []string{slot, filepath.Join(dir, filepath.Base(tx), "old-BoostDeck")} {
-				got, err := os.ReadFile(filepath.Join(base, "tire-profile"))
-				if err != nil || !bytes.Equal(got, prefs) {
-					t.Fatalf("tire settings in %s: got %x, want %x, error %v", base, got, prefs, err)
+				for file, want := range settings {
+					got, err := os.ReadFile(filepath.Join(base, file))
+					if err != nil || !bytes.Equal(got, want) {
+						t.Fatalf("%s in %s: got %x, want %x, error %v", file, base, got, want, err)
+					}
+				}
+			}
+			for _, file := range stale {
+				if _, err := os.Lstat(filepath.Join(slot, file)); !os.IsNotExist(err) {
+					t.Fatalf("temporary file %s in the new slot: %v", file, err)
 				}
 			}
 		})
