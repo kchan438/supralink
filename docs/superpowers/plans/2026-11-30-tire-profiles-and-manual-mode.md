@@ -1,32 +1,31 @@
-# Manual tire temperature settings for iDrive
+# Manual tire temperature and pressure settings for iDrive
 
-**Goal** Add Manual to **Options → Tire profile** alongside Michelin Pilot Super Sport, Michelin Pilot Sport 4 S, and Bridgestone Potenza RE-71RZ. One Manual setup applies to all four wheels. The three temperature ranges share two adjustable cutoffs. This milestone covers the temperature editor from [issue #2](https://github.com/kchan438/supralink/issues/2).
+**Goal** Replace tire-model selection with two direct entries in Options. Tire temperature sets one pair of cutoffs for all four wheels. Tire pressure sets optional front and rear PSI ranges. These ranges are owner preferences for interpreting factory TPMS readings. [Issue #2](https://github.com/kchan438/supralink/issues/2)
 
-## 1. Manual ranges and controller behavior
+The [Options menu](previews/options.png), [temperature editor](previews/manual-temperatures.png), [cutoff adjustment](previews/adjust-temperature.png), and [pressure editor](previews/pressure-ranges.png) illustrate the proposed 1280 × 480 UI. The browser preview uses the T24081I font and a controller graphic from a Toyota J29 emulator capture. The following milestones cover the work needed in the native dashboard.
 
-The [profile picker](previews/tire-profile.png) and [Manual editor](previews/manual-temperatures.png) illustrate the 1280 × 480 menu. The browser prototype uses the T24081I firmware font and the controller graphic from a Toyota J29 emulator menu capture. Native implementation, emulator verification of the controls, and a parked-car check are pending.
+Browser checks exercised knob rotation, per-field confirmation, Back, reload, independent axle and pressure-context settings, clearing an axle, and moving between the two editors. The pressure screenshot shows example values entered during testing. New installations start with empty pressure ranges.
 
-The [cutoff adjustment](previews/adjust-temperature.png) shows the value before confirmation. Browser checks covered turning the onscreen knob, pressing to persist one field, Back, linked ranges, and reloading the saved profile.
+## 1. Shared settings and upgrade behavior
 
-| Manual menu row | Display example | Pressing the knob opens |
-| --- | --- | --- |
-| Cold threshold | Below 100°F | The shared cutoff where Cold ends and Warm starts |
-| Warm threshold | 100°F up to 145°F, upper limit excluded | A submenu with **Warm starts** and **Hot starts** |
-| Hot threshold | 145°F and above | The shared cutoff where Warm ends and Hot starts |
+- [ ] Read existing single-ID preferences from the current plugin preference path. For each known model, map its `cold_below` and `hot_at` values to the two manual cutoffs. The former orange and red bands become one Hot range beginning at the old `hot_at`. For a fresh install or unreadable legacy ID, start at **95°F** and **140°F**, the previous default's two corresponding boundaries. Keep these editable.
+- [ ] Store the two cutoffs, selected pressure context, and independently optional front/rear pressure pairs per context in one versioned record. Start pressure coloring at Off, with both contexts unconfigured. Reuse the plugin's temporary-file/rename persistence and activate each confirmed change only after the write succeeds.
+- [ ] Cover migration for all three old IDs, fresh install, malformed records, canceled edits, failed writes, and a restart after a successful edit in host-side preference tests.
 
-- [ ] Use blue for Cold, green for Warm, and red for Hot. A reading exactly at a cutoff enters the warmer band, on heating or cooling. The sample cutoffs of 100°F and 145°F illustrate personal TPMS display preferences.
-- [ ] Rotate the iDrive knob to highlight a row, then press it to edit. Each clockwise detent raises the selected cutoff by 1°F. Each counterclockwise detent lowers it by 1°F. Ignore directional tilt while adjusting. Pressing the knob confirms and saves the field in one action. Back during adjustment cancels only the unconfirmed change.
-- [ ] Reflect each confirmed cutoff immediately in both adjoining rows. For example, confirming **Warm starts** at 105°F also makes the Cold row read **Below 105°F**. Show only the three threshold rows on the main Manual screen.
+## 2. Direct iDrive controls
 
-## 2. Implement the editor and local preferences
+- [ ] In `native/supralink/resources.py` replace the generated model list with **Tire temperature** and **Tire pressure** under Options. Generate states, actions and models for both editors and rebuild the tracked HMI XML. Wire the controls in `native/supralink/plugin.cpp` using one tentative field while editing.
+- [ ] Turning the knob moves the highlight or adjusts the active value. In editing mode each detent changes temperature by 1°F or pressure by 0.1 PSI. Pressing confirms and persists the field. Back cancels only the unconfirmed adjustment. Directional tilt must never change values.
+- [ ] In Tire temperature, offer **Cold**, **Warm**, and **Hot**. Cold edits the Cold/Warm cutoff, Hot edits the Warm/Hot cutoff, and Warm opens either cutoff. Enforce at least 1°F between the cutoffs. Confirming a cutoff updates both adjoining ranges.
+- [ ] In Tire pressure, offer **Off**, **Cold**, and **Warmed up**. Remember a separate pair of front and rear ranges for each active context. Either axle may be unset or explicitly cleared. Require finite positive PSI and low < high. For a new range, keep neutral PSI until both endpoints are confirmed. The UI should identify the active pressure context wherever the owner interprets the pressure colors.
 
-- [ ] In `native/supralink/resources.py`, append Manual to the three existing catalog choices and generate the Manual menu, Warm submenu and field actions. Regenerate the tracked HMI XML.
-- [ ] In `native/supralink/plugin.cpp`, keep one tentative value while adjusting. Prevent the two cutoffs from crossing, keeping at least 1°F between them. On a confirming knob press, atomically persist the active selection and both cutoffs using the existing temporary-file/rename pattern. Update the active dashboard settings after the write succeeds. A failed write keeps the editor open for retry and preserves the last confirmed settings.
-- [ ] Read all three legacy single-ID preferences as their original built-in presets. The new versioned preference record retains confirmed Manual cutoffs across preset changes and restarts. Restoring a preset selects its existing catalog bands and colors (blue warming, green normal estimate, orange hot, red cooldown).
+## 3. Apply temperature and pressure colors independently
 
-## 3. Classify readings and verify behavior
+- [ ] In `native/supralink/dashboard.h` and `native/supralink/plugin.cpp`, classify raw valid temperature before rounding. Below Warm is blue, Warm up to Hot is green, and Hot or above is red. Both the icon and temperature text use that wheel's temperature. Equality enters the warmer band in either direction.
+- [ ] Classify pressure against the wheel's axle and the active pressure context. Both PSI endpoints count as in range. A valid reading stays numeric and neutral while coloring is off or that axle is unset. Missing or stale data gives an unknown indication for that measurement alone.
+- [ ] Exercise mixed-validity HSFZ wheel records in `native/supralink/test_replay.py`. The current wheel decoder accepts pressure and temperature as a pair. Retain valid sibling measurements, mapping and expiry behavior in the collector and factory fallback path. Exercise both paths in `test_dashboard.c` and `test_factory_tires.c`.
 
-- [ ] In `native/supralink/dashboard.h` and `native/supralink/plugin.cpp`, resolve Manual cutoffs when active settings change and classify the raw TPMS temperature before display rounding. Standard and fullscreen views use the same cutoffs. Invalid or expired samples use the existing unknown presentation.
-- [ ] Extend `native/supralink/test_dashboard.c` with readings just below, exactly at, and just above both cutoffs during rising and falling temperatures. Cover all four wheels, display-unit changes, stale samples, and all three existing presets. Opening or using the editor should issue zero extra diagnostic requests.
-- [ ] Test editing each shared cutoff from either adjoining row, cancellation after an earlier confirmed edit, rejected writes, legacy model IDs, preset switching and reload after restart. Run `bash tools/test-host.sh`.
-- [ ] On the emulator, verify knob rotation, center press, Back, focus and legibility at 1280 × 480. On a parked T24081I, separately check physical rotation versus tilt and confirm persistence after an iDrive restart.
+## 4. Verify on the host and head unit
+
+- [ ] Test just below, exactly at and just above each cutoff, both axles, switching contexts and clearing ranges. Verify all four corners in standard and fullscreen views. Run `bash tools/test-host.sh`, including existing polling regressions. Using either editor should add zero diagnostic requests.
+- [ ] On the emulator, exercise rotary navigation, per-field saving, Back, and restart. Capture the active pressure context, different axle ranges, and an unconfigured axle at 1280 × 480. On a parked T24081I, verify physical rotation versus tilt, persistence after restart, and display of available readings. Record those results separately.
