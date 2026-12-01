@@ -816,6 +816,17 @@ for entry in $apps; do
         echo "$app"
         continue
     fi
+    if test "$app" = BoostDeck; then
+        for pref in tire-profile supralink.prefs; do
+            if test ! -e "$old/$pref" && test ! -L "$old/$pref"; then continue; fi
+            test -f "$old/$pref" && test ! -L "$old/$pref" ||
+                fail "Cannot preserve $pref from a non-regular file."
+            test ! -e "$stage/$pref" && test ! -L "$stage/$pref" ||
+                fail "$pref already exists in the staged app."
+            cat "$old/$pref" > "$stage/$pref" && chmod 644 "$stage/$pref" ||
+                fail "Could not preserve $pref."
+        done
+    fi
     "$ops" move "$stage" "$live" || fail "Could not publish $app."
     if test "$app" = ID6LibraryLab; then
         test -f "$live/supralink-runtime.txt" || fail "Published renderer is missing its identity file."

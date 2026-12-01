@@ -4,18 +4,20 @@
 
 int main() {
     readout::Renderer r;
+    // The PSI context has its own caption, including an empty Off state.
+    assert(sizeof readout::rows / sizeof readout::rows[0] == 20);
+    const char* contexts[]={"","COLD PSI","WARMED UP PSI"};
+    for (unsigned i=0;i<sizeof contexts/sizeof contexts[0];++i)
+        assert(r.draw(19,contexts[i],5));
     const char* samples[]={"14.2","14.2","--","148^F","72^F","221^F","208^F","189^F",
         "35.0 PSI","113^F","35.3 PSI","140^F","35.6 PSI","122^F","35.9 PSI","158^F","99.9%","950.5","100%"};
     for(unsigned i=0;i<sizeof samples/sizeof samples[0];++i) {
         const readout::Row& row=readout::rows[i];
         for(unsigned band=0;band<6;++band) {
             assert(r.draw(i,samples[i],band)>0);
-            if(band==3) {
-                // The first palette entry follows the PNG signature, IHDR and PLTE header.
-                assert(r.png[41]==255);
-                const bool tire=i>=8 && i<=15;
-                assert(r.png[42]==(tire?128:197) && r.png[43]==(tire?30:27));
-            }
+            // The first PLTE entry must match the color used by the fullscreen renderer.
+            unsigned rgb=(unsigned(r.png[41])<<16)|(unsigned(r.png[42])<<8)|r.png[43];
+            assert(rgb==readout::colors[band]);
             unsigned left=row.width,right=0;
             for(unsigned y=0;y<row.height;++y) {
                 for(unsigned x=0;x<row.width;++x) {

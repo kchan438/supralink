@@ -6,6 +6,7 @@
 #include "readout.h"
 #include "topic_screen.h"
 #include "fullscreen.h"
+#include "tire_editor.h"
 
 namespace bmw {
 // F32 libCoreFramework.A stores the image path followed by its 24-byte buffer.
@@ -33,30 +34,6 @@ int fclose(void*),rename(const char*,const char*);
 }
 namespace {
 const char profilePreference[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/tire-profile";
-const tire_profile profiles[]={
-#define TIRE_PROFILE(i,id,name,normal,hot,cooldown) {id,name,normal,hot,cooldown},
-#include "tire_profiles.inc"
-#undef TIRE_PROFILE
-};
-unsigned profileIndex(const char *id) {
-    for(unsigned i=0;i<sizeof profiles/sizeof profiles[0];++i)
-        if(strcmp(profiles[i].id,id)==0) return i;
-    return sizeof profiles/sizeof profiles[0];
-}
-unsigned idLength(const char *id) { unsigned n=0; while(id[n]) ++n; return n; }
-unsigned loadTireProfile() {
-    char id[96]={0};
-    void *file=fopen(profilePreference,"rb");
-    if(file) {
-        unsigned count=fread(id,1,sizeof id,file);
-        fclose(file);
-        if(count && count<sizeof id) {
-            unsigned found=profileIndex(id);
-            if(found<sizeof profiles/sizeof profiles[0] && idLength(profiles[found].id)==count) return found;
-        }
-    }
-    return profileIndex("michelin-pilot-sport-4-s");
-}
 const unsigned poll_key=0x53554c4b;
 const unsigned sample_key=0x53554c53;
 const int qnx_wait_nohang=0x0040;
@@ -81,7 +58,11 @@ class SupraLink: public bmw::PluginApp {
     bool watching;
     int control[2];
     unsigned sentPage;
-    unsigned selectedTire;
+    tires::Settings tireSettings;
+    tires::Editor tireEditor;
+    tires::RotaryInput tireKnob;
+    tires::Field focusedTireField;
+    unsigned tireState;
     unsigned used;
     snapshot pending;
     snapshot primary;
@@ -108,8 +89,15 @@ class SupraLink: public bmw::PluginApp {
         fullscreenChecked=fullscreen.active();
         updateModel(153u,fullscreenChecked);
     }
-    char previous_text[19][32];
-    unsigned previous_band[19];
+    void setTireOptions(bool expanded) {
+        // ID6 also lists the parent state's Options while its child is open.
+        const bmw::Parcel standard(!expanded), full(expanded);
+        setProperty(3220,3,standard); setProperty(3420,3,full);
+        setProperty(3222,3,standard); setProperty(3422,3,full);
+        setProperty(302,3,standard); setProperty(2302,3,full);
+    }
+    char previous_text[sizeof readout::rows / sizeof readout::rows[0]][32];
+    unsigned previous_band[sizeof readout::rows / sizeof readout::rows[0]];
     struct Preferences { unsigned bits; int legacyTravel[2]; } disk;
     bool save() {
         const char tmp[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/supralink.prefs.tmp";
@@ -238,8 +226,7 @@ class SupraLink: public bmw::PluginApp {
         if(!size) return;
         if(fullscreen.active()) {
             const readout::Row &r=readout::rows[i];
-            unsigned color=(band==3 && i>=8 && i<=15)?0xff801e:readout::colors[band];
-            fullscreen.indexed(110+i,r.width,r.height,renderer.pixels,0,color);
+            fullscreen.indexed(110+i,r.width,r.height,renderer.pixels,0,readout::colors[band]);
         }
         const bmw::Image image(renderer.png,size);
         updateModel(110+i,image);
@@ -285,13 +272,15 @@ class SupraLink: public bmw::PluginApp {
         text(17,s);
         temp(3,INTAKE,1);
         temp(4,OUTSIDE,2);
+        text(19,tireSettings.mode==tires::Cold ? "COLD PSI" :
+                tireSettings.mode==tires::Warmed ? "WARMED UP PSI" : "");
         for(unsigned i=0;i<4;++i) {
             unsigned ch=FL_P+2*i;
             if(valid(ch)) snprintf(s,sizeof s,"%.1f PSI",data.value[ch]); else snprintf(s,sizeof s,"-- PSI");
-            const tire_style style=tire_style_for(&data,i,&profiles[selectedTire]);
-            text(8+2*i,s,style.band);
-            temp(9+2*i,ch+1,6,style.band);
-            image(9+i,style.image);
+            const unsigned heat=tires::temperatureBand(tireSettings,valid(ch+1),data.value[ch+1]);
+            text(8+2*i,s,tires::pressureBand(tireSettings,i,valid(ch),data.value[ch]));
+            temp(9+2*i,ch+1,6,heat);
+            image(9+i,51900+heat);
         }
         image(8,51800+(have_peak?1+step(peak,-14.5038,29.0076,90):0));
         unsigned degree=step(data.value[BOOST],-14.5038,29.0076,270);
@@ -327,7 +316,7 @@ class SupraLink: public bmw::PluginApp {
 public:
     SupraLink(bmw::IDispatcher& d,bmw::BasicString<char> n,unsigned a,unsigned b,bmw::RHMIInterfaceVersion v,
               const bmw::Bundle& cfg,const bmw::Bundle& res)
-       : PluginApp(d,n,a,b,v,cfg,res),child(-1),input(-1),watcher(0),streamGeneration(0),watching(false),sentPage(0),selectedTire(0),used(0),pending(),primary(),
+       : PluginApp(d,n,a,b,v,cfg,res),child(-1),input(-1),watcher(0),streamGeneration(0),watching(false),sentPage(0),tireSettings(),focusedTireField(tires::NoField),tireState(0),used(0),pending(),primary(),
          tireChild(-1),tireInput(-1),tireUsed(0),tireRetry(0),tirePending(),factory(),visible(false),have_peak(false),settings(1),
          generation(0),images(),pedals(pedalsChanged,this),cdsFault(0),retry(0),peak(0),data(),visibleStates(0),hideAt(0),fullscreenChecked(false),previous_text(),previous_band(),disk() { control[0]=control[1]=-1; }
     ~SupraLink() { onFinalize(); }
@@ -344,6 +333,7 @@ public:
         footerFocus[State==102].visibility(shown);
         unsigned bit=State==102?2:1;
         if(shown) visibleStates|=bit; else visibleStates&=~bit;
+        if(shown) setTireOptions(State==102);
         uint64_t now=milliseconds();
         if(State==102) {
             if(shown && fullscreen.open()) {
@@ -409,37 +399,97 @@ public:
         refresh(now);
         return true;
     }
-    void showTireProfile() {
-        char label[144];
-        const char *model=profiles[selectedTire].name;
-        const char *space=model;
-        while(*space && *space!=' ') ++space;
-        snprintf(label,sizeof label,"Current: %s",*space ? space+1 : model);
-        updateModel(152,bmw::BasicString<char>(label));
+    // Both native Options trees have the same local page ordering (tire_menu.py).
+    enum TirePage { Temperature, WarmRange, Pressure, FrontRange, RearRange };
+    unsigned tirePage() const { return tireState % 100; }
+    void tireSummary(const tires::Settings& s,bool failed=false) {
+        if(!tireState) return;
+        unsigned page=tirePage(), model=3150+(page>WarmRange?page-1:0);
+        char text[64];
+        if(failed) snprintf(text,sizeof text,"Could not save setting");
+        else if(page<=WarmRange)
+            tires::temperatureSummary(text,sizeof text,s);
+        else if(page==Pressure || s.mode==tires::Off)
+            snprintf(text,sizeof text,"Pressure coloring: %s",tires::modeName(s.mode));
+        else tires::pressureSummary(text,sizeof text,s,page-FrontRange,focusedTireField);
+        updateModel(model,bmw::BasicString<char>(text));
     }
-    template<unsigned Index> bool chooseTire(const bmw::Parcel&) {
-        const char tmp[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/tire-profile.tmp";
-        const char *id=profiles[Index].id;
-        unsigned n=idLength(id);
-        void *f=fopen(tmp,"wb");
-        bool ok=false;
-        if(f) {
-            bool written=fwrite(id,1,n,f)==n;
-            ok=fclose(f)==0 && written && rename(tmp,profilePreference)==0;
+    void resetTireMenu(bool failed=false) {
+        tireEditor.cancel();
+        if(!tireState) return;
+        unsigned page=tirePage();
+        if(page==Pressure) {
+            for(unsigned mode=0;mode<3;++mode)
+                updateModel(3110+mode,mode==(unsigned)tireSettings.mode);
+            unsigned base=tireState-Pressure;
+            for(unsigned axle=0;axle<2;++axle)
+                setProperty(base+23+axle,3,bmw::Parcel(tireSettings.mode!=tires::Off));
         }
-        if(!ok) {
-            updateModel(152,bmw::BasicString<char>("Could not save tire profile"));
-            return false;
+        tireSummary(tireSettings,failed);
+    }
+    template<unsigned State> bool tireVisibility(const bmw::Parcel& p) {
+        bool shown;
+        if(!p.readBool(shown)) return false;
+        if(shown) {
+            tireState=State;
+            resetTireMenu();
+        } else if(tireState==State) {
+            tireState=tires::menuParent(State);
+            focusedTireField=tires::NoField;
+            resetTireMenu();
         }
-        selectedTire=Index;
-        showTireProfile();
-        if(visible) refresh(milliseconds());
         return true;
+    }
+    template<unsigned Field> bool tireFocus(const bmw::Parcel& p) {
+        bool gained;
+        if(!p.readBool(gained)) return false;
+        const tires::Field field=tires::Field(Field);
+        if(gained) focusedTireField=field;
+        else if(focusedTireField==field) focusedTireField=tires::NoField;
+        if(!gained && tireEditor.editing(field)) resetTireMenu();
+        else if(tireState && tirePage()>=FrontRange && Field>=tires::FrontLow)
+            tireSummary(tireEditor.preview(tireSettings));
+        return true;
+    }
+    template<unsigned Slot,unsigned Field,bool Confirm> bool tireGauge(const bmw::Parcel& p) {
+        int value;
+        if(!p.readInt32(value)) return false;
+        int detents;
+        if(!tireKnob.observe(Slot,value,detents)) return false;
+        // Back can deliver a final raw press after the state has already
+        // closed. Remember the native position without applying that press.
+        if(tireState!=tires::gaugeState(Slot) || (Field>=tires::FrontLow && tireSettings.mode==tires::Off))
+            return true;
+        const tires::Field field=tires::Field(Field);
+        if(Confirm) {
+            // As on the stock volume gauge, change actions move the value.
+            // A press checkpoints its raw cursor for the next turn and saves
+            // the displayed value, even when the press packet itself differs.
+            bool ok=tireEditor.confirm(profilePreference,tireSettings,field);
+            resetTireMenu(!ok);
+            return ok;
+        }
+        if(!tireEditor.rotate(tireSettings,field,detents)) return false;
+        tireSummary(tireEditor.preview(tireSettings));
+        return true;
+    }
+    template<unsigned Choice> bool tireChoice(const bmw::Parcel&) {
+        if(!tireState) return true;
+        tires::Settings next=tireSettings;
+        if(Choice<3) {
+            if(tirePage()!=Pressure) return true;
+            next.mode=tires::PressureMode(Choice);
+        } else {
+            if(tirePage()!=FrontRange+Choice-3 || next.mode==tires::Off) return true;
+            next.ranges[next.mode-1][Choice-3]=tires::Range();
+        }
+        bool ok=tires::commit(profilePreference,tireSettings,next);
+        resetTireMenu(!ok);
+        return ok;
     }
     bool onInit() {
         updateModel(153u,false);
-        selectedTire=loadTireProfile();
-        showTireProfile();
+        tireSettings=tires::load(profilePreference);
         void *f=fopen(prefs,"rb");
         if(f) {
             unsigned n=fread(&disk,1,sizeof disk,f);
@@ -459,9 +509,25 @@ public:
         REGISTER(0); REGISTER(1); REGISTER(2); REGISTER(3); REGISTER(4); REGISTER(5); REGISTER(6); REGISTER(7);
         REGISTER(8); REGISTER(9); REGISTER(10); REGISTER(11); REGISTER(12); REGISTER(13);
 #undef REGISTER
-#define TIRE_PROFILE(i,id,name,normal,hot,cooldown) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::chooseTire<i> >; addHandler(1001+3*i,h);
-#include "tire_profiles.inc"
-#undef TIRE_PROFILE
+#define TIRE_STATE(id) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::tireVisibility<id> >; addHandler(id,11,h)
+        TIRE_STATE(3200); TIRE_STATE(3201); TIRE_STATE(3202); TIRE_STATE(3203); TIRE_STATE(3204);
+        TIRE_STATE(3400); TIRE_STATE(3401); TIRE_STATE(3402); TIRE_STATE(3403); TIRE_STATE(3404);
+#undef TIRE_STATE
+#define TIRE_GAUGE(slot,field) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::tireGauge<slot,field,false> >; addHandler(4020+slot,h); \
+                               h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::tireGauge<slot,field,true> >; addHandler(4040+slot,h)
+#define TIRE_VIEW(offset) TIRE_GAUGE(offset,0); TIRE_GAUGE(offset+1,1); TIRE_GAUGE(offset+2,0); TIRE_GAUGE(offset+3,1); \
+                          TIRE_GAUGE(offset+4,2); TIRE_GAUGE(offset+5,3); TIRE_GAUGE(offset+6,4); TIRE_GAUGE(offset+7,5)
+        TIRE_VIEW(0); TIRE_VIEW(8);
+#undef TIRE_VIEW
+#undef TIRE_GAUGE
+#define TIRE_FOCUS(slot,field) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::tireFocus<field> >; \
+                               addHandler(3240+slot,1,h); addHandler(3440+slot,1,h)
+        TIRE_FOCUS(0,0); TIRE_FOCUS(1,1); TIRE_FOCUS(2,0); TIRE_FOCUS(3,1);
+        TIRE_FOCUS(4,2); TIRE_FOCUS(5,3); TIRE_FOCUS(6,4); TIRE_FOCUS(7,5);
+#undef TIRE_FOCUS
+#define TIRE_CHOICE(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::tireChoice<i> >; addHandler(3140+i,h)
+        TIRE_CHOICE(0); TIRE_CHOICE(1); TIRE_CHOICE(2); TIRE_CHOICE(3); TIRE_CHOICE(4);
+#undef TIRE_CHOICE
 #define FOCUS(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::focus<100,i> >; addHandler(350+i,1,h)
         FOCUS(0); FOCUS(1); FOCUS(2); FOCUS(3); FOCUS(4);
 #define FULL_FOCUS(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::focus<102,i> >; addHandler(2350+i,1,h)

@@ -48,9 +48,11 @@ worker = payload['BoostDeck/boostdeck-collector-qnx']
 dashboard = payload['BoostDeck/libBoostDeck.so']
 check_collector(worker)
 dashboard_symbols = (b'--factory-tires\0', b'driving.acceleratorPedal\0',
-                     b'driving.brakeContact\0', b'screen_post_window')
-if any(s not in dashboard for s in dashboard_symbols) or b'SupraLink on full screen' not in payload['BoostDeck/BoostDeck.xml']:
-    raise ValueError('Rebuild the SupraLink native dashboard and fullscreen layout before packaging')
+                     b'driving.brakeContact\0', b'screen_post_window', b'WARMED UP PSI\0')
+menu_labels = (b'SupraLink on full screen', b'Tire temperature', b'Tire pressure')
+if (any(s not in dashboard for s in dashboard_symbols)
+        or any(label not in payload['BoostDeck/BoostDeck.xml'] for label in menu_labels)):
+    raise ValueError('Rebuild the native dashboard and its manual tire settings layout before packaging')
 payload['tools/gaugedeck-fileops'] = (root/'installer/payload/tools/gaugedeck-fileops').read_bytes()
 if not all(payload.values()):
     raise ValueError('Installer payload contains an empty file')

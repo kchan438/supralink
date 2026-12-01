@@ -10,7 +10,7 @@ namespace readout {
 struct Row { unsigned width,height,align,face; };
 struct Glyph { unsigned offset,width; };
 #include "readout_atlas.inc"
-static const char symbols[]="0123456789-.^FCPSI %";
+static const char symbols[]="0123456789-.^FCPSI %OLDWARMEU";
 static const unsigned colors[]={0x97aab4,0x00a9fa,0x00f53a,0xffc51b,0xff393e,0xfafafa};
 static void word(unsigned char *p,unsigned v) {
     p[0]=v>>24; p[1]=v>>16; p[2]=v>>8; p[3]=v;
@@ -31,7 +31,7 @@ struct Renderer {
         for(;*text;++text) {
             unsigned g=0;
             while(symbols[g] && symbols[g]!=*text) ++g;
-            if(!symbols[g] || count>=16) return 0;
+            if(!symbols[g] || !glyphs[row.face][g].width || count>=16) return 0;
             glyph_ids[count++]=g;
             width+=glyphs[row.face][g].width;
         }
@@ -47,8 +47,7 @@ struct Renderer {
         // An indexed PNG uses the same antialiased font mask for every temperature color.
         unsigned char header[13]={0}, palette[768],alpha[256];
         word(header,row.width); word(header+4,row.height); header[8]=8; header[9]=3;
-        // Only wheel readouts use orange for the hot band. The peak marker stays amber.
-        unsigned color=(band==3 && index>=8 && index<=15)?0xff801e:colors[band];
+        unsigned color=colors[band];
         for(unsigned shade=0;shade<256;++shade) {
             alpha[shade]=shade;
             for(unsigned channel=0;channel<3;++channel)

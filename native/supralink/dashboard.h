@@ -80,24 +80,20 @@ static inline int scalar_value(const struct scalar *r,const unsigned char *d,uns
     default: return 0;
     }
 }
-static inline int wheel(const unsigned char *d,unsigned n,double *psi,double *c) {
-    if(n!=24 || d[17]>1 || (d[18]!=0 && d[18]!=1 && d[18]!=3 && d[18]!=4)) return -1;
-    unsigned pressure=d[5]*256u+d[6];
-    if(!pressure || pressure>6000 || d[7]>200) return -1;
-    *psi=pressure*.0145037738; *c=(int)d[7]-50;
-    unsigned corner=d[4]&15;
-    return d[4]<=0xc3 && corner<4 ? (int)corner : -1;
-}
-struct tire_profile { const char *id, *name; double normal, hot, cooldown; };
-struct tire_style {
-    unsigned band, image;
+struct wheel_values {
+    double psi,celsius;
+    int has_pressure,has_temperature;
 };
-static inline struct tire_style tire_style_for(const struct snapshot *s,unsigned corner,const struct tire_profile *p) {
-    unsigned temperature=FL_T+2*corner;
-    double c=s->value[temperature];
-    unsigned band=(s->valid&BIT(temperature))?(c<p->normal?1:c<p->hot?2:c<p->cooldown?3:4):0;
-    struct tire_style style={band,51900+band};
-    return style;
+static inline int wheel(const unsigned char *d,unsigned n,struct wheel_values *values) {
+    if(n!=24 || d[17]>1 || (d[18]!=0 && d[18]!=1 && d[18]!=3 && d[18]!=4)) return -1;
+    unsigned corner=d[4]&15;
+    if(d[4]>0xc3 || corner>=4) return -1;
+    unsigned pressure=d[5]*256u+d[6];
+    values->has_pressure=pressure>0 && pressure<=6000;
+    values->has_temperature=d[7]<=200;
+    if(values->has_pressure) values->psi=pressure*.0145037738;
+    if(values->has_temperature) values->celsius=(int)d[7]-50;
+    return values->has_pressure || values->has_temperature ? (int)corner : -1;
 }
 static inline int lights(double rpm,uint64_t now) {
     if(rpm>=6500) return (now/250)%2 ? 13 : 14;

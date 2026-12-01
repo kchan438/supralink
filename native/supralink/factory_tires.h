@@ -67,7 +67,7 @@ static inline void factory_apply(struct snapshot *out,const struct factory_tires
                 else if(f->temperature_unit!=1) continue;
                 if(v < -60 || v>200) continue;
             } else {
-                v=raw*0.1;
+                v=raw/10.0;
                 switch(f->pressure_unit) {
                 case 1: v*=14.5037738; break; /* bar */
                 case 2: v*=0.145037738; break; /* kPa */

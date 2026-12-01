@@ -22,30 +22,57 @@
       <raAction id="51" />
       <raAction id="52" />
       <raAction id="53" />
-      <hmiAction id="60" target="101" />
-      <combinedAction id="1000" sync="true">
-        <actions>
-          <raAction id="1001" />
-          <hmiAction id="1002" target="100" />
-        </actions>
-      </combinedAction>
-      <combinedAction id="1003" sync="true">
-        <actions>
-          <raAction id="1004" />
-          <hmiAction id="1005" target="100" />
-        </actions>
-      </combinedAction>
-      <combinedAction id="1006" sync="true">
-        <actions>
-          <raAction id="1007" />
-          <hmiAction id="1008" target="100" />
-        </actions>
-      </combinedAction>
       <hmiAction id="61" target="102" />
       <hmiAction id="62" target="100" />
+      <raAction id="4020" />
+      <raAction id="4040" />
+      <raAction id="4021" />
+      <raAction id="4041" />
+      <raAction id="4022" />
+      <raAction id="4042" />
+      <raAction id="4023" />
+      <raAction id="4043" />
+      <raAction id="4024" />
+      <raAction id="4044" />
+      <raAction id="4025" />
+      <raAction id="4045" />
+      <raAction id="4026" />
+      <raAction id="4046" />
+      <raAction id="4027" />
+      <raAction id="4047" />
+      <raAction id="4028" />
+      <raAction id="4048" />
+      <raAction id="4029" />
+      <raAction id="4049" />
+      <raAction id="4030" />
+      <raAction id="4050" />
+      <raAction id="4031" />
+      <raAction id="4051" />
+      <raAction id="4032" />
+      <raAction id="4052" />
+      <raAction id="4033" />
+      <raAction id="4053" />
+      <raAction id="4034" />
+      <raAction id="4054" />
+      <raAction id="4035" />
+      <raAction id="4055" />
+      <raAction id="3140" />
+      <raAction id="3141" />
+      <raAction id="3142" />
+      <raAction id="3143" />
+      <raAction id="3144" />
+      <hmiAction id="3210" target="3200" />
+      <hmiAction id="3211" target="3201" />
+      <hmiAction id="3212" target="3202" />
+      <hmiAction id="3213" target="3203" />
+      <hmiAction id="3214" target="3204" />
+      <hmiAction id="3410" target="3400" />
+      <hmiAction id="3411" target="3401" />
+      <hmiAction id="3412" target="3402" />
+      <hmiAction id="3413" target="3403" />
+      <hmiAction id="3414" target="3404" />
     </actions>
     <models>
-      <raDataModel id="152" modelType="Richtext" />
       <imageIdModel id="77" imageId="5100" />
       <imageIdModel id="79" imageId="51900" />
       <imageIdModel id="80" imageId="51900" />
@@ -78,9 +105,33 @@
       <raImageModel id="126" />
       <raImageModel id="127" />
       <raImageModel id="128" />
+      <raImageModel id="129" />
       <raImageModel id="150" />
       <imageIdModel id="151" imageId="52000" />
       <raBoolModel id="153" />
+      <raGaugeModel id="4000" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4001" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4002" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4003" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4004" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4005" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4006" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4007" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4008" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4009" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4010" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4011" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4012" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4013" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4014" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4015" increment="1" min="0" max="65534" value="32767" />
+      <raBoolModel id="3110" />
+      <raBoolModel id="3111" />
+      <raBoolModel id="3112" />
+      <raDataModel id="3150" modelType="Richtext" />
+      <raDataModel id="3151" modelType="Richtext" />
+      <raDataModel id="3152" modelType="Richtext" />
+      <raDataModel id="3153" modelType="Richtext" />
     </models>
     <events>
       <focusEvent id="2400" target="2350" />
@@ -92,7 +143,8 @@
     <hmiStates>
       <hmiState id="100" text="SupraLink" disableCursorLink="true">
         <optionComponents>
-          <button id="301" action="60" text="Tire profile" />
+          <button id="3220" text="Tire temperature" action="3210" />
+          <button id="3222" text="Tire pressure" action="3212" />
           <button id="300" action="40" text="Toggle shift lights" />
           <checkbox id="302" action="61" model="153" text="SupraLink on full screen" />
         </optionComponents>
@@ -417,6 +469,16 @@
               <property id="3" value="true" />
             </properties>
           </image>
+          <image id="259" model="129">
+            <properties>
+              <property id="20" value="842" />
+              <property id="21" value="204" />
+              <property id="9" value="112" />
+              <property id="10" value="22" />
+              <property id="2" value="false" />
+              <property id="3" value="true" />
+            </properties>
+          </image>
           <image id="280" model="150">
             <properties>
               <property id="20" value="24" />
@@ -587,16 +649,10 @@
           </button>
         </components>
       </hmiState>
-      <hmiState id="101" parentId="100" text="Tire profile">
-        <components>
-          <label id="400" model="152" />
-          <button id="700" action="1000" text="Michelin Pilot Super Sport" />
-          <button id="701" action="1003" text="Michelin Pilot Sport 4 S" />
-          <button id="702" action="1006" text="Bridgestone Potenza RE-71RZ" />
-        </components>
-      </hmiState>
       <hmiState id="102" text="SupraLink" disableCursorLink="true" parentId="100">
         <optionComponents>
+          <button id="3420" text="Tire temperature" action="3410" />
+          <button id="3422" text="Tire pressure" action="3412" />
           <checkbox id="2302" action="62" model="153" text="SupraLink on full screen" />
         </optionComponents>
         <components>
@@ -920,6 +976,16 @@
               <property id="3" value="true" />
             </properties>
           </image>
+          <image id="2259" model="129">
+            <properties>
+              <property id="20" value="842" />
+              <property id="21" value="204" />
+              <property id="9" value="112" />
+              <property id="10" value="22" />
+              <property id="2" value="false" />
+              <property id="3" value="true" />
+            </properties>
+          </image>
           <image id="2280" model="150">
             <properties>
               <property id="20" value="24" />
@@ -1088,6 +1154,88 @@
               <property id="3" value="false" />
             </properties>
           </button>
+        </components>
+      </hmiState>
+      <hmiState id="3200" parentId="100" text="Tire temperature">
+        <components>
+          <label id="3230" model="3150" />
+          <gauge id="3240" text="Cold" model="4000" changeAction="4020" action="4040" />
+          <button id="3221" text="Warm" action="3211" />
+          <gauge id="3241" text="Hot" model="4001" changeAction="4021" action="4041" />
+        </components>
+      </hmiState>
+      <hmiState id="3201" parentId="3200" text="Warm range">
+        <components>
+          <label id="3231" model="3150" />
+          <gauge id="3242" text="Warm starts" model="4002" changeAction="4022" action="4042" />
+          <gauge id="3243" text="Hot starts" model="4003" changeAction="4023" action="4043" />
+        </components>
+      </hmiState>
+      <hmiState id="3202" parentId="100" text="Tire pressure">
+        <components>
+          <label id="3232" model="3151" />
+          <radiobutton id="3250" model="3110" action="3140" text="Off" />
+          <radiobutton id="3251" model="3111" action="3141" text="Cold" />
+          <radiobutton id="3252" model="3112" action="3142" text="Warmed up" />
+          <button id="3223" text="Front axle" action="3213" />
+          <button id="3224" text="Rear axle" action="3214" />
+        </components>
+      </hmiState>
+      <hmiState id="3203" parentId="3202" text="Front axle">
+        <components>
+          <label id="3233" model="3152" />
+          <gauge id="3244" text="Low" model="4004" changeAction="4024" action="4044" />
+          <gauge id="3245" text="High" model="4005" changeAction="4025" action="4045" />
+          <button id="3255" action="3143" text="Clear range" />
+        </components>
+      </hmiState>
+      <hmiState id="3204" parentId="3202" text="Rear axle">
+        <components>
+          <label id="3234" model="3153" />
+          <gauge id="3246" text="Low" model="4006" changeAction="4026" action="4046" />
+          <gauge id="3247" text="High" model="4007" changeAction="4027" action="4047" />
+          <button id="3256" action="3144" text="Clear range" />
+        </components>
+      </hmiState>
+      <hmiState id="3400" parentId="102" text="Tire temperature">
+        <components>
+          <label id="3430" model="3150" />
+          <gauge id="3440" text="Cold" model="4008" changeAction="4028" action="4048" />
+          <button id="3421" text="Warm" action="3411" />
+          <gauge id="3441" text="Hot" model="4009" changeAction="4029" action="4049" />
+        </components>
+      </hmiState>
+      <hmiState id="3401" parentId="3400" text="Warm range">
+        <components>
+          <label id="3431" model="3150" />
+          <gauge id="3442" text="Warm starts" model="4010" changeAction="4030" action="4050" />
+          <gauge id="3443" text="Hot starts" model="4011" changeAction="4031" action="4051" />
+        </components>
+      </hmiState>
+      <hmiState id="3402" parentId="102" text="Tire pressure">
+        <components>
+          <label id="3432" model="3151" />
+          <radiobutton id="3450" model="3110" action="3140" text="Off" />
+          <radiobutton id="3451" model="3111" action="3141" text="Cold" />
+          <radiobutton id="3452" model="3112" action="3142" text="Warmed up" />
+          <button id="3423" text="Front axle" action="3413" />
+          <button id="3424" text="Rear axle" action="3414" />
+        </components>
+      </hmiState>
+      <hmiState id="3403" parentId="3402" text="Front axle">
+        <components>
+          <label id="3433" model="3152" />
+          <gauge id="3444" text="Low" model="4012" changeAction="4032" action="4052" />
+          <gauge id="3445" text="High" model="4013" changeAction="4033" action="4053" />
+          <button id="3455" action="3143" text="Clear range" />
+        </components>
+      </hmiState>
+      <hmiState id="3404" parentId="3402" text="Rear axle">
+        <components>
+          <label id="3434" model="3153" />
+          <gauge id="3446" text="Low" model="4014" changeAction="4034" action="4054" />
+          <gauge id="3447" text="High" model="4015" changeAction="4035" action="4055" />
+          <button id="3456" action="3144" text="Clear range" />
         </components>
       </hmiState>
     </hmiStates>

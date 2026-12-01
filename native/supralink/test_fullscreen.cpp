@@ -98,8 +98,26 @@ int main() {
     v.image(77,5100); v.image(151,52000); v.image(70,55001);
     const unsigned char mask[]={0,255};
     v.indexed(110,1,1,mask,0,0x123456);
+    // Front-left, front-right, rear-left and rear-right each receive separate
+    // pressure and temperature layers. The context sits above the first pair.
+    const unsigned pressureColors[]={0x00a9fa,0x00f53a,0xff393e,0xfafafa};
+    const unsigned temperatureColors[]={0xff393e,0x97aab4,0x00f53a,0x00a9fa};
+    for(unsigned wheel=0;wheel<4;++wheel) {
+        v.indexed(118+2*wheel,1,1,mask,0,pressureColors[wheel]);
+        v.indexed(119+2*wheel,1,1,mask,0,temperatureColors[wheel]);
+    }
+    v.indexed(129,1,1,mask,0,0xfafafa);
     v.present();
     assert(posts==1 && !std::memcmp(&frame[140][64*4],"\x12\x34\x56\xff",4));
+    for(unsigned wheel=0;wheel<4;++wheel) {
+        unsigned x=wheel%2?1000:714, y=215+103*(wheel/2);
+        for(unsigned channel=0;channel<3;++channel) {
+            unsigned shift=16-8*channel;
+            assert(frame[y][x*4+channel]==((pressureColors[wheel]>>shift)&255));
+            assert(frame[y+37][x*4+channel]==((temperatureColors[wheel]>>shift)&255));
+        }
+    }
+    assert(!std::memcmp(&frame[191][818*4],"\xfa\xfa\xfa\xff",4));
     v.present(); assert(posts==1);
     v.close(); assert(!v.active() && !contexts && !windows && !events);
     assert(v.open());

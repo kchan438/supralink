@@ -56,6 +56,21 @@ int main(void) {
     factory_report(&f,TPM_TEMPERATURE,12,temp,8,2002);
     select_tire_source(&result,&primary,&f,2002); assert(result.valid==(BIT(FL_T)|BIT(FR_T)|BIT(RL_T)));
     select_tire_source(&result,&primary,&f,5503); assert(!result.valid);
+    /* Fresh status/units and temperature reports cannot refresh an expired pressure report. */
+    units[7]=3;
+    factory_report(&f,TPM_UNITS,12,units,12,6000);
+    factory_report(&f,TPM_STATUS,12,status,5,6000);
+    factory_report(&f,TPM_PRESSURE,12,pressure,8,6000);
+    factory_report(&f,TPM_TEMPERATURE,12,temp,8,6100);
+    factory_report(&f,TPM_UNITS,12,units,12,9000);
+    factory_report(&f,TPM_STATUS,12,status,5,9000);
+    select_tire_source(&result,&primary,&f,9501);
+    assert(result.valid==(BIT(FL_T)|BIT(FR_T)|BIT(RL_T)));
+    pressure[1]=77; /* 0x014d = 333 tenths of a PSI. */
+    factory_report(&f,TPM_PRESSURE,12,pressure,8,9601);
+    select_tire_source(&result,&primary,&f,9601);
+    assert(result.valid==(BIT(FL_P)|BIT(FR_P)|BIT(RR_P)));
+    assert(result.value[FL_P]==33.3); /* Exactly at the user-entered high limit. */
     puts("Factory tire source selection, conversion, expiry and recovery passed.");
     return 0;
 }
