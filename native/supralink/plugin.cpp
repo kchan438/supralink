@@ -60,6 +60,7 @@ class SupraLink: public bmw::PluginApp {
     unsigned sentPage;
     tires::Settings tireSettings;
     tires::Editor tireEditor;
+    tires::Field focusedTireField;
     unsigned tireState;
     unsigned used;
     snapshot pending;
@@ -307,7 +308,7 @@ class SupraLink: public bmw::PluginApp {
 public:
     SupraLink(bmw::IDispatcher& d,bmw::BasicString<char> n,unsigned a,unsigned b,bmw::RHMIInterfaceVersion v,
               const bmw::Bundle& cfg,const bmw::Bundle& res)
-       : PluginApp(d,n,a,b,v,cfg,res),child(-1),input(-1),watcher(0),streamGeneration(0),watching(false),sentPage(0),tireSettings(),tireState(0),used(0),pending(),primary(),
+       : PluginApp(d,n,a,b,v,cfg,res),child(-1),input(-1),watcher(0),streamGeneration(0),watching(false),sentPage(0),tireSettings(),focusedTireField(tires::NoField),tireState(0),used(0),pending(),primary(),
          tireChild(-1),tireInput(-1),tireUsed(0),tireRetry(0),tirePending(),factory(),visible(false),have_peak(false),settings(1),
          generation(0),images(),pedals(pedalsChanged,this),cdsFault(0),retry(0),peak(0),data(),visibleStates(0),hideAt(0),fullscreenChecked(false),previous_text(),previous_band(),disk() { control[0]=control[1]=-1; }
     ~SupraLink() { onFinalize(); }
@@ -392,27 +393,16 @@ public:
     // Both native Options trees have the same local page ordering (tire_menu.py).
     enum TirePage { Temperature, WarmRange, Pressure, FrontRange, RearRange };
     unsigned tirePage() const { return tireState % 100; }
-    static void psiText(char *buf,unsigned size,int tenths) {
-        if(tenths) snprintf(buf,size,"%d.%d PSI",tenths/10,tenths%10);
-        else snprintf(buf,size,"unset");
-    }
     void tireSummary(const tires::Settings& s,bool failed=false) {
         if(!tireState) return;
         unsigned page=tirePage(), model=3150+(page>WarmRange?page-1:0);
-        char text[160];
-        if(failed) snprintf(text,sizeof text,"Could not save. Your previous setting is still active.");
+        char text[64];
+        if(failed) snprintf(text,sizeof text,"Could not save setting");
         else if(page<=WarmRange)
-            snprintf(text,sizeof text,"Cold below %d°F     Warm from %d°F     Hot from %d°F",
-                     s.warmF,s.warmF,s.hotF);
+            tires::temperatureSummary(text,sizeof text,s);
         else if(page==Pressure || s.mode==tires::Off)
             snprintf(text,sizeof text,"Pressure coloring: %s",tires::modeName(s.mode));
-        else {
-            const tires::Range& r=s.ranges[s.mode-1][page-FrontRange];
-            char low[20],high[20];
-            psiText(low,sizeof low,r.low);
-            psiText(high,sizeof high,r.high);
-            snprintf(text,sizeof text,"%s     Low: %s     High: %s",tires::modeName(s.mode),low,high);
-        }
+        else tires::pressureSummary(text,sizeof text,s,page-FrontRange,focusedTireField);
         updateModel(model,bmw::BasicString<char>(text));
     }
     void resetTireMenu(bool failed=false) {
@@ -447,7 +437,12 @@ public:
     template<unsigned Field> bool tireFocus(const bmw::Parcel& p) {
         bool gained;
         if(!p.readBool(gained)) return false;
-        if(!gained && tireEditor.editing(tires::Field(Field))) resetTireMenu();
+        const tires::Field field=tires::Field(Field);
+        if(gained) focusedTireField=field;
+        else if(focusedTireField==field) focusedTireField=tires::NoField;
+        if(!gained && tireEditor.editing(field)) resetTireMenu();
+        else if(tireState && tirePage()>=FrontRange && Field>=tires::FrontLow)
+            tireSummary(tireEditor.preview(tireSettings));
         return true;
     }
     template<unsigned Field,bool Confirm> bool tireGauge(const bmw::Parcel& p) {

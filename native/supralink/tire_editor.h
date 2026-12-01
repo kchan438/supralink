@@ -13,6 +13,12 @@ inline int clamp(int value, int low, int high) {
     return value < low ? low : value > high ? high : value;
 }
 
+// Native RHMI labels use a narrow column and read BasicString<char> as
+// single-byte text. Keep each complete summary on one line, including units.
+inline void temperatureSummary(char *out,unsigned size,const Settings& s) {
+    snprintf(out,size,"Cold <%d  Warm %d+  Hot %d+ F",s.warmF,s.warmF,s.hotF);
+}
+
 // raGaugeModel values use whole degrees F or tenths of a PSI. An unset pressure
 // starts adjacent to its other limit, or at 30 PSI; the start is only a cursor.
 inline int gaugeValue(const Settings& s, Field field) {
@@ -23,6 +29,28 @@ inline int gaugeValue(const Settings& s, Field field) {
     if (isLow(field))
         return r.low ? r.low : r.high ? r.high - 1 : 300;
     return r.high ? r.high : r.low ? r.low + 1 : 300;
+}
+
+inline void pressureSummary(char *out,unsigned size,const Settings& s,unsigned axle,Field focus=NoField) {
+    if(s.mode==Off || axle>1) {
+        snprintf(out,size,"Pressure coloring: Off");
+        return;
+    }
+    const Range& r=s.ranges[s.mode-1][axle];
+    if(focus>=FrontLow && focus<=RearHigh && axleFor(focus)==axle && !(isLow(focus)?r.low:r.high)) {
+        int cursor=gaugeValue(s,focus);
+        snprintf(out,size,"%s: %s %d.%d PSI (unset)",modeName(s.mode),isLow(focus)?"Low":"High",
+                 cursor/10,cursor%10);
+        return;
+    }
+    if(!r.low && !r.high) {
+        snprintf(out,size,"%s PSI: unset",modeName(s.mode));
+        return;
+    }
+    char low[16]="--", high[16]="--";
+    if(r.low) snprintf(low,sizeof low,"%d.%d",r.low/10,r.low%10);
+    if(r.high) snprintf(high,sizeof high,"%d.%d",r.high/10,r.high%10);
+    snprintf(out,size,"%s PSI: %s to %s",modeName(s.mode),low,high);
 }
 
 inline bool commit(const char *path, Settings& current, const Settings& candidate) {
