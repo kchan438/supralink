@@ -22,6 +22,7 @@
       <raAction id="51" />
       <raAction id="52" />
       <raAction id="53" />
+      <raAction id="54" />
       <hmiAction id="61" target="102" />
       <hmiAction id="62" target="100" />
       <raAction id="4020" />
@@ -139,6 +140,7 @@
       <focusEvent id="2402" target="2352" />
       <focusEvent id="2403" target="2353" />
       <focusEvent id="2404" target="2354" />
+      <focusEvent id="2405" target="2355" />
     </events>
     <hmiStates>
       <hmiState id="100" text="SupraLink" disableCursorLink="true">
@@ -501,7 +503,7 @@
           </image>
           <button id="350" action="48" text=" ">
             <properties>
-              <property id="20" value="391" />
+              <property id="20" value="343" />
               <property id="21" value="422" />
               <property id="9" value="54" />
               <property id="10" value="32" />
@@ -510,7 +512,7 @@
           </button>
           <button id="351" action="49" text=" ">
             <properties>
-              <property id="20" value="487" />
+              <property id="20" value="439" />
               <property id="21" value="422" />
               <property id="9" value="54" />
               <property id="10" value="32" />
@@ -519,7 +521,7 @@
           </button>
           <button id="352" action="50" text=" ">
             <properties>
-              <property id="20" value="583" />
+              <property id="20" value="535" />
               <property id="21" value="422" />
               <property id="9" value="54" />
               <property id="10" value="32" />
@@ -528,7 +530,7 @@
           </button>
           <button id="353" action="51" text=" ">
             <properties>
-              <property id="20" value="679" />
+              <property id="20" value="631" />
               <property id="21" value="422" />
               <property id="9" value="54" />
               <property id="10" value="32" />
@@ -537,7 +539,16 @@
           </button>
           <button id="354" action="52" text=" ">
             <properties>
-              <property id="20" value="775" />
+              <property id="20" value="727" />
+              <property id="21" value="422" />
+              <property id="9" value="54" />
+              <property id="10" value="32" />
+              <property id="25" value="1" />
+            </properties>
+          </button>
+          <button id="355" action="54" text=" ">
+            <properties>
+              <property id="20" value="823" />
               <property id="21" value="422" />
               <property id="9" value="54" />
               <property id="10" value="32" />
@@ -1008,7 +1019,7 @@
           </image>
           <button id="2350" action="48" text=" ">
             <properties>
-              <property id="20" value="401" />
+              <property id="20" value="348" />
               <property id="21" value="440" />
               <property id="9" value="59" />
               <property id="10" value="34" />
@@ -1017,7 +1028,7 @@
           </button>
           <button id="2351" action="49" text=" ">
             <properties>
-              <property id="20" value="506" />
+              <property id="20" value="453" />
               <property id="21" value="440" />
               <property id="9" value="59" />
               <property id="10" value="34" />
@@ -1026,7 +1037,7 @@
           </button>
           <button id="2352" action="50" text=" ">
             <properties>
-              <property id="20" value="611" />
+              <property id="20" value="558" />
               <property id="21" value="440" />
               <property id="9" value="59" />
               <property id="10" value="34" />
@@ -1035,7 +1046,7 @@
           </button>
           <button id="2353" action="51" text=" ">
             <properties>
-              <property id="20" value="715" />
+              <property id="20" value="663" />
               <property id="21" value="440" />
               <property id="9" value="59" />
               <property id="10" value="34" />
@@ -1044,7 +1055,16 @@
           </button>
           <button id="2354" action="52" text=" ">
             <properties>
-              <property id="20" value="820" />
+              <property id="20" value="768" />
+              <property id="21" value="440" />
+              <property id="9" value="59" />
+              <property id="10" value="34" />
+              <property id="25" value="1" />
+            </properties>
+          </button>
+          <button id="2355" action="54" text=" ">
+            <properties>
+              <property id="20" value="873" />
               <property id="21" value="440" />
               <property id="9" value="59" />
               <property id="10" value="34" />

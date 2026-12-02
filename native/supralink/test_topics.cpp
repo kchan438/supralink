@@ -29,6 +29,32 @@ static void capture(const char* path,unsigned size) {
     FILE* f=fopen(path,"wb"); assert(f);
     assert(fwrite(screen.png,1,size,f)==size); assert(!fclose(f));
 }
+static void check_meter() {
+    snapshot s={}; gm::View v={};
+    v.lateral.set(.78); v.longitudinal.set(.46); v.rpm.set(5850); v.pressure.set(62.4);
+    v.lastSide=-1; v.lastRpm.set(4620); v.lastPressure.set(38.1);
+    v.peak[0].set(-1.10,-.64); v.peak[1].set(-1.11,.39);
+    v.peak[2].set(.8,-.98); v.peak[3].set(1.13,.40);
+    v.held[gm::Left].set(.99); v.held[gm::Right].set(1.02);
+    v.held[gm::Brake].set(.92); v.held[gm::Accel].set(.30);
+    v.trail[0].set(1.13,.40); v.trail[1].set(.78,.46); v.trailCount=2;
+    screen.select(5,6000);
+    assert(screen.page==5);
+    screen.draw(s,true,6000,&v);
+    capture("host-g-meter.png",screen.draw(s,true,6350,&v));
+    assert(!screen.draw(s,true,6360,&v));
+    // Center (198,200), 1.5 g outer ring. Forward acceleration appears below center.
+    assert(screen.next[239*topics::WIDTH+263]==screen.ink(1));
+    assert(screen.next[110*topics::WIDTH+264]==screen.ink(3));
+    v.longitudinal.set(-.46);
+    assert(screen.draw(s,true,6400,&v));
+    assert(screen.next[161*topics::WIDTH+263]==screen.ink(1));
+    v.lateral.valid=v.longitudinal.valid=v.pressure.valid=v.rpm.valid=false; v.trailCount=0;
+    capture("host-g-meter-loss.png",screen.draw(s,true,6410,&v));
+    assert(screen.next[161*topics::WIDTH+263]!=screen.ink(1));
+    assert(screen.next[110*topics::WIDTH+264]==screen.ink(3));
+    screen.select(4,6500); assert(screen.page==4 && screen.direction==-1);
+}
 int main() {
     snapshot s={};
     put(&s,PRESSURE,70); put(&s,::RPM,5977); put(&s,OIL,105);
@@ -69,5 +95,6 @@ int main() {
     screen.draw(s,true,5100); assert(screen.direction==-1);
     check_slide(s,5100,false);
     capture("host-home-overlay.png",screen.draw(s,true,5500));
-    puts("PASS: four live layouts, pressure and cooling models, median, signal loss, both slide directions");
+    check_meter();
+    puts("PASS: five detail layouts, G-meter markers and data loss, pressure and cooling models, both slide directions");
 }

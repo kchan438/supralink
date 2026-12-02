@@ -5,6 +5,8 @@
 #include <string.h>
 
 int main(void) {
+    /* Acceleration comes from CDS. The worker only reads these two DME channels here. */
+    assert(page_channels(G_METER_PAGE)==(BIT(RPM)|BIT(PRESSURE)));
     unsigned char ip[4];
     const char selected[]="169.254.76.53\r\n";
     assert(parse_installer_gateway(selected,sizeof selected-1,ip));

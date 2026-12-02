@@ -291,9 +291,8 @@ static int member(const parser& p,int object,const char *name) {
 // The factory Parcel wraps big-endian UTF-16 in a two-byte code-unit count.
 // Numeric fields and JSON syntax are ASCII. Escape other units losslessly for
 // the UTF-8 reader, including surrogate pairs in unrelated keys/strings.
-static bool decode(const unsigned char *wire,unsigned length,bool brake,double& percent) {
-    if(!wire || length<2 || length>1026 || length!=2+2u*(256u*wire[0]+wire[1])) return false;
-    unsigned char json[3072];
+static int parcel_root(const unsigned char *wire,unsigned length,unsigned char (&json)[3072],parser& p) {
+    if(!wire || length<2 || length>1026 || length!=2+2u*(256u*wire[0]+wire[1])) return NO_NODE;
     unsigned used=0;
     static const char hexchars[]="0123456789abcdef";
     for(unsigned i=2;i<length;i+=2) {
@@ -304,16 +303,40 @@ static bool decode(const unsigned char *wire,unsigned length,bool brake,double& 
             for(int shift=12;shift>=0;shift-=4) json[used++]=hexchars[(unit>>shift)&15];
         }
     }
-    parser p={};
     p.text=json;
     p.length=used;
     int root=value(&p,0);
     whitespace(&p);
-    if(root==NO_NODE || p.position!=p.length || member(p,root,"error")!=NO_NODE) return false;
+    if(root==NO_NODE || p.position!=p.length || member(p,root,"error")!=NO_NODE) return NO_NODE;
+    return root;
+}
+static inline bool decode(const unsigned char *wire,unsigned length,bool brake,double& percent) {
+    unsigned char json[3072];
+    parser p={};
+    int root=parcel_root(wire,length,json,p);
     int field=brake ? member(p,root,"brakeContact") :
         member(p,member(p,root,"acceleratorPedal"),"position");
     return field!=NO_NODE && real_number(&p,&p.nodes[field],&percent)
         && percent>=0 && percent<=100;
+}
+
+struct Axes { bool latValid,lonValid; double lat,lon; };
+static bool axis_g(const parser& p,int object,const char *key,double& g) {
+    int field=member(p,object,key);
+    double ms2;
+    // T24081I publishes raw*0.002-65 to two decimals, or 65535.00 if unavailable.
+    if(field==NO_NODE || !real_number(&p,&p.nodes[field],&ms2) || ms2 < -65 || ms2 > 66.07) return false;
+    g=ms2/9.80665;
+    return true;
+}
+static inline Axes acceleration(const unsigned char *wire,unsigned length) {
+    unsigned char json[3072];
+    parser p={};
+    int object=member(p,parcel_root(wire,length,json,p),"acceleration");
+    Axes axes={};
+    axes.latValid=axis_g(p,object,"lateral",axes.lat);
+    axes.lonValid=axis_g(p,object,"longitudinal",axes.lon);
+    return axes;
 }
 #undef NODE_LIMIT
 #undef DEPTH_LIMIT

@@ -8,7 +8,7 @@ from xml.etree import ElementTree as ET
 from zipfile import ZipFile, ZIP_DEFLATED
 from PIL import Image, ImageDraw, ImageFont
 from topic_art import ART, export as export_topics
-from footer_layout import BUTTON_WIDTH, button_left
+from footer_layout import BUTTON_WIDTH, TAB_ACTIONS, button_left
 from readout_art import AMBER, BLUE, CAPTION, GREEN, LAYOUT, RED, WHITE, export_atlas
 from tire_menu import add_tire_menus
 
@@ -42,7 +42,7 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
     ET.SubElement(ET.SubElement(entry,"properties"),"property",id="23",value="2")
     actions = ET.SubElement(app,"actions")
     ET.SubElement(actions,"hmiAction",id="10",target="100")
-    for i in range(14):
+    for i in range(15):
         ET.SubElement(actions,"raAction",id=str(40+i))
     models = ET.SubElement(app,"models")
     # The J29 theme draws an extended link from the native cursor. Keep the
@@ -194,15 +194,15 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
     ET.SubElement(models,"raImageModel",id="150")
     component("image",280,0,0,W,H,model="150")
     with ZipFile(out/"BoostDeck_ALL_Images.zip","a",ZIP_DEFLATED) as z:
-        for i in range(5):
+        for i in range(len(TAB_ACTIONS)):
             z.write(ART/f"footer-{i}.png",f"{52000+i}.png")
     ET.SubElement(models,"imageIdModel",id="151",imageId="52000")
     component("image",281,0,400,W,46,model="151")
-    for i in range(5):
+    for i, action in enumerate(TAB_ACTIONS):
         # The unlinked J29 list cursor offsets its vertical position by 7 px.
         # Leave space above it while keeping the native touch and focus target.
-        props=component("button",350+i,button_left(i,5,W)+5,409,BUTTON_WIDTH-10,32,
-                        action=str(48+i),selectAction=str(48+i),text=" ")
+        props=component("button",350+i,button_left(i,len(TAB_ACTIONS),W)+5,409,BUTTON_WIDTH-10,32,
+                        action=str(action),selectAction=str(action),text=" ")
         ET.SubElement(props,"property",id="25",value="1")
     # Buttons provide native controller/touch actions above the display layers.
     for j,(act,box) in enumerate([(47,(0,20,407,370)),(41,(480,208,214,90)),(42,(480,302,214,90)),

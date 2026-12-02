@@ -89,7 +89,9 @@ int main() {
     touch(102,3,510,245); assert(v.swipePage(1)==2);
     touch(100,5,500,240); touch(102,5,630,245); assert(v.swipePage(2)==1);
     touch(100,5,500,240); touch(102,5,630,245); assert(v.swipePage(0)==0);
-    touch(100,5,500,240); touch(102,5,370,245); assert(v.swipePage(4)==4);
+    touch(100,5,500,240); touch(102,5,370,245); assert(v.swipePage(4)==5);
+    touch(100,5,500,240); touch(102,5,370,245); assert(v.swipePage(5)==5);
+    touch(100,5,500,240); touch(102,5,630,245); assert(v.swipePage(5)==4);
     touch(100,5,500,240); touch(102,5,505,242); assert(v.swipePage(2)==2);
     touch(100,5,500,240); touch(102,5,550,330); assert(v.swipePage(2)==2);
     touch(100,5,500,240); touch(100,6,550,240);
@@ -119,6 +121,11 @@ int main() {
     }
     assert(!std::memcmp(&frame[191][818*4],"\xfa\xfa\xfa\xff",4));
     v.present(); assert(posts==1);
+    // The selected G Meter icon is part of the native footer sprite. Check
+    // the actual fullscreen framebuffer so a missing sixth sprite fails here.
+    v.image(151,52005);
+    v.present(); assert(posts==2);
+    assert(!std::memcmp(&frame[423][825*4],"\x78\xdf\xff\xff",4));
     v.close(); assert(!v.active() && !contexts && !windows && !events);
     assert(v.open());
     touch(102,5,630,245); assert(v.swipePage(2)==2);

@@ -47,12 +47,13 @@ def export():
                  background="#000000",accent="#00a9fa",text_secondary="#b7cad9",track="#0d252d")
     layouts=[]
     with patch.dict(theme._PALETTES,{theme.DARK:palette}), patch.object(theme,"font",dashboard_font), patch("core.config.get",return_value={}), patch("core.config.set"):
-        for i,(key,_,_) in enumerate(pages):
+        tabs = pages + [("g-meter", "G Meter", "dynamics")]
+        for i,(key,_,_) in enumerate(tabs):
             image=QImage(1440,540,QImage.Format.Format_ARGB32)
             image.fill(Qt.GlobalColor.transparent)
-            p=QPainter(image); footer(p,i); p.end()
+            p=QPainter(image); footer(p,i,tabs); p.end()
             assert image.copy(204,476,1172,46).save(str(output/f"footer-{i}.png"))
-            if not i: continue
+            if not i or key=="g-meter": continue
             screen=NativeArtwork(registry,config[key])
             screen.slots=[]
             pal=screen.palette(); pal.setColor(QPalette.ColorRole.Window,QColor("black"))

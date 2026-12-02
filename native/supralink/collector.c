@@ -32,8 +32,8 @@ static int query(struct diag_link *link, unsigned ecu, unsigned service, unsigne
 static unsigned page_interval(unsigned page, const struct scalar *r,int grouped) {
     unsigned ch=r->channel;
     if(page==0 && (ch==BOOST || ch==RPM || ch==PRESSURE)) return grouped ? 20 : 40;
-    if(page==1 && ch==RPM) return 20;
-    if(page==1 && ch==PRESSURE) return 50;
+    if((page==1 || page==G_METER_PAGE) && ch==RPM) return 20;
+    if((page==1 || page==G_METER_PAGE) && ch==PRESSURE) return 50;
     if(page==3 && ch==MANIFOLD) return 33;
     if(page==4 && ch>=CYL1 && ch<=IGN_TARGET) return 100;
     return r->interval;
@@ -41,7 +41,7 @@ static unsigned page_interval(unsigned page, const struct scalar *r,int grouped)
 
 static uint64_t fast_group(unsigned page) {
     if(page==0) return BIT(BOOST)|BIT(RPM)|BIT(PRESSURE);
-    if(page==1) return BIT(RPM)|BIT(PRESSURE);
+    if(page==1 || page==G_METER_PAGE) return BIT(RPM)|BIT(PRESSURE);
     return 0;
 }
 
@@ -110,8 +110,14 @@ static void update_wheels(struct snapshot *sample,const struct wheel_record reco
         seen |= r->corner_bit;
     }
 }
-static int collect(struct diag_link *link,int parent,unsigned *page,unsigned *disabled_groups) {
+struct page_subscription { unsigned page, generation; };
+
+static int collect(struct diag_link *link,int parent,struct page_subscription *subscription,
+                   unsigned link_generation,unsigned *disabled_groups) {
     struct snapshot sample={0};
+    sample.page=subscription->page;
+    sample.page_generation=subscription->generation;
+    sample.link_generation=link_generation;
     struct wheel_record records[4]={{0}};
     unsigned chassis_step=0;
     int matched=0;
@@ -135,8 +141,11 @@ static int collect(struct diag_link *link,int parent,unsigned *page,unsigned *di
         struct pollfd control={0,POLLIN,0};
         if(poll(&control,1,0)>0 && (control.revents&POLLIN)) {
             unsigned char selected;
-            if(read(0,&selected,1)==1 && selected<=4 && selected!=*page) {
-                *page=selected;
+            if(read(0,&selected,1)==1 && selected<=G_METER_PAGE) {
+                /* A repeated G-meter selection can represent a new visit after
+                 * the user switched away and back before the previous ack. */
+                sample.page_generation=++subscription->generation;
+                subscription->page=sample.page=selected;
                 sample.valid=0;
                 primed=0;
                 slow_groups=0;
@@ -148,33 +157,32 @@ static int collect(struct diag_link *link,int parent,unsigned *page,unsigned *di
                 chassis_due=now;
             }
         }
-        sample.page=*page;
         int selected=-1;
-        const uint64_t wanted=page_channels(*page);
-        unsigned page_bit=1u<<*page;
-        uint64_t group=on_most || (*disabled_groups & page_bit) ? 0 : fast_group(*page);
+        const uint64_t wanted=page_channels(sample.page);
+        unsigned page_bit=1u<<sample.page;
+        uint64_t group=on_most || (*disabled_groups & page_bit) ? 0 : fast_group(sample.page);
         /* Get the first readings on screen before an unknown group can time out. */
         int grouped=group && ((confirmed_groups & page_bit) || (primed & group)==group);
         /* Once a due boost or shift-light RPM read has missed two turns, it
          * gets the next slot. The third slot remains available to other gauges. */
-        uint64_t reserved=(*page==0 && !grouped) ?
+        uint64_t reserved=(sample.page==0 && !grouped) ?
             (BIT(BOOST)|BIT(RPM)) & ~(previous_read|penultimate_read) : 0;
         int reserved_selected=0;
-        int read_wheels=!on_most && *page==0;
+        int read_wheels=!on_most && sample.page==0;
         uint64_t earliest=read_wheels ? chassis_due : UINT64_MAX, best=0;
         unsigned chassis=read_wheels && now>=chassis_due;
         if(chassis) best=1+now-chassis_due;
         for(unsigned i=0;i<COUNT(channels);++i) {
             const struct scalar *r=channels+i;
             if(!(wanted & BIT(r->channel)) || (on_most && r->target!=0x12)) continue;
-            unsigned interval=page_interval(*page,r,grouped);
+            unsigned interval=page_interval(sample.page,r,grouped);
             uint64_t due=last[i]?last[i]+interval:started;
             if(due<earliest) earliest=due;
             if(now<due) continue;
             unsigned priority=interval<r->interval ? 75 : 0;
             /* When the DME requires separate reads, protect boost and the shift
              * lights first. Overdue slow gauges still earn turns as they age. */
-            if(*page==0 && !grouped) {
+            if(sample.page==0 && !grouped) {
                 if(r->channel==BOOST || r->channel==RPM) priority=275;
                 if(r->channel==PRESSURE) priority=175;
             }
@@ -257,6 +265,7 @@ static int collect(struct diag_link *link,int parent,unsigned *page,unsigned *di
         penultimate_read=previous_read;
         previous_read=read_channels;
         sample.time=bd_mono_ms();
+        sample.updated=read_channels;
         for(unsigned i=0;i<COUNT(channels);++i) {
             unsigned ttl=channels[i].interval*3;
             if(sample.time-last[i]>(ttl<1800?1800:ttl)) sample.valid &= ~BIT(channels[i].channel);
@@ -284,7 +293,7 @@ static const char *installer_host(char host[16]) {
 
 int main(int argc,char **argv) {
     if(argc==2 && !strcmp(argv[1],"--build-info")) {
-        fputs("SupraLink grouped polling collector v2\n",stderr);
+        fputs("SupraLink G-meter polling collector v3\n",stderr);
         return 0;
     }
 #ifdef SUPRALINK_EMULATOR
@@ -309,7 +318,8 @@ int main(int argc,char **argv) {
     cfg.host="127.0.0.1";
 #endif
 #endif
-    unsigned page=0,disabled_groups=0;
+    struct page_subscription subscription={0,0};
+    unsigned link_generation=0,disabled_groups=0;
     struct diag_link link;
     int status=0;
     diag_link_signals();
@@ -320,7 +330,7 @@ int main(int argc,char **argv) {
 #endif
         if(diag_link_up(&link)) {
             trace_event("SupraLink telemetry connected\n");
-            int result=collect(&link,parent,&page,&disabled_groups);
+            int result=collect(&link,parent,&subscription,++link_generation,&disabled_groups);
             if(result==0) break;
             if(result==1) continue; /* switched to a verified HSFZ socket */
             if(diag_link_lost(&link)) { status=1; break; }
