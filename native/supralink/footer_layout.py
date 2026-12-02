@@ -2,6 +2,8 @@
 BUTTON_WIDTH = 64
 BUTTON_GAP = 32
 ICON_SIZE = 28
+# Action 53 is the existing detail-temperature tap.
+TAB_ACTIONS = (48, 49, 50, 51, 52, 54)
 
 
 def button_left(index, count, content_width):

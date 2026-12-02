@@ -27,6 +27,10 @@ def export(out, font):
     for rgb in inks:
         for j in range(1,17):
             for v in bytes.fromhex(rgb): palette.append(round(v*j/16))
+    # Keep the four existing pages' palette and ink indices stable. Use the
+    # remaining palette slots for the distance rings and their darker bands.
+    for rgb in ("07151b","0a1c23","0c242c","709ba9","98c3d0","739fac","537782","c3dce4"):
+        palette.extend(bytes.fromhex(rgb))
     code=array("palette",bytes(palette))
     for i,im in enumerate(imgs):
         indices=im.quantize(palette=reference,dither=Image.Dither.NONE).tobytes()
@@ -34,8 +38,14 @@ def export(out, font):
         black=reference.getpixel((0,0))
         table=bytes((i if i<144 else black)+1 for i in range(256))
         code+=array(f"background{i+1}",zlib.compress(indices.translate(table),9))
+    g_reference=Image.new("P",(1,1))
+    g_reference.putpalette(palette+[0]*(768-len(palette)))
+    g_indices=Image.open(ART/"page-5.png").convert("RGB").quantize(
+        palette=g_reference,dither=Image.Dither.NONE).tobytes()
+    opaque=bytes(i if 0<i<len(palette)//3 else black+1 for i in range(256))
+    code+=array("background5",zlib.compress(g_indices.translate(opaque),9))
     code+='static const Backplate art[]={{0,0},'+','.join(
-        f'{{background{i},sizeof background{i}}}' for i in range(1,5))+'};\n'
+        f'{{background{i},sizeof background{i}}}' for i in range(1,6))+'};\n'
     face=ImageFont.truetype(font,64)
     mask=bytearray(); widths=[]
     for char in SYMBOLS:

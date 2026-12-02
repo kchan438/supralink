@@ -1,5 +1,6 @@
 #ifndef SUPRALINK_FULLSCREEN_H
 #define SUPRALINK_FULLSCREEN_H
+#include "dashboard.h"
 
 // Optional Screen surface owned exclusively by the full-screen child state.
 // The native HMI keeps controller focus and owns Back navigation.
@@ -96,7 +97,7 @@ public:
                 int dx=point[0]-startX, dy=point[1]-startY;
                 int distance=dx<0?-dx:dx, vertical=dy<0?-dy:dy;
                 if(distance>=40 && distance>vertical*2) {
-                    if(dx<0 && page<4) ++page;
+                    if(dx<0 && page<G_METER_PAGE) ++page;
                     if(dx>0 && page>0) --page;
                 }
             }

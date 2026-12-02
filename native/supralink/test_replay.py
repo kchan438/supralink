@@ -13,7 +13,9 @@ import threading
 import time
 from fixture import Gateway, Handler, payload, DME
 
-FRAME=struct.Struct("<QQ8x34d16x")
+# The native frame ends with two legacy read times, then exchange and generation metadata.
+EXCHANGE = struct.Struct("<QII")
+FRAME = struct.Struct(f"<QQ8x34d{16+EXCHANGE.size}x")
 
 OVERVIEW_GROUP = "22420548074436"
 OIL_GROUP = "2248074436"
@@ -54,15 +56,80 @@ class WheelReplay(Handler):
         return response
 
 
-def receive(stream, predicate, stale_wheels=0):
-    deadline=time.monotonic()+10
+def packets(stream, timeout=10):
+    deadline=time.monotonic()+timeout
     while time.monotonic()<deadline:
-        if not select.select([stream],[],[],2)[0]: continue
-        packet=stream.read(FRAME.size)
+        if select.select([stream],[],[],1)[0]:
+            packet = stream.read(FRAME.size)
+            if len(packet) != FRAME.size:
+                raise AssertionError(f"Short worker frame ({len(packet)} bytes)")
+            yield packet
+    raise AssertionError("collector condition timed out")
+
+
+def receive(stream, predicate, stale_wheels=0):
+    for packet in packets(stream):
         _,valid,*values=FRAME.unpack(packet)
         recent=struct.unpack_from("<I",packet,16)[0]
         if not recent & stale_wheels and predicate(valid,values): return valid,values
-    raise AssertionError("collector condition timed out")
+
+
+class GMeterReplay(Handler):
+    def response(self, target, req, mode):
+        if target == 0x12 and req == OIL_GROUP:
+            if self.server.disconnect:
+                self.server.disconnect = False
+                return None
+            return self.server.oil_reply
+        return super().response(target, req, mode)
+
+
+def g_meter_replay(executable):
+    rpm, pressure = 1 << 1, 1 << 18
+    group = rpm | pressure
+    def sample(page, generation, link, updated, valid):
+        for packet in packets(child.stdout, 5):
+            timestamp, bits, *values = FRAME.unpack(packet)
+            current_page = struct.unpack_from("<I", packet, 20)[0]
+            event = EXCHANGE.unpack_from(packet, FRAME.size - EXCHANGE.size)
+            if (current_page, event, bits) == (page, (updated, link, generation), valid):
+                assert timestamp > 0
+                return timestamp, values
+
+    with tempfile.TemporaryDirectory() as tmp, Gateway(("127.0.0.1", 46801), GMeterReplay) as server:
+        server.phase = Path(tmp) / "phase"
+        server.phase.write_text("0")
+        server.trace = Path(tmp) / "trace"
+        server.seen = set()
+        server.disconnect = False
+        server.oil_reply = bytes.fromhex("62 4807 2db4 4436 10ce")
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        with subprocess.Popen([executable], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as child:
+            try:
+                child.stdin.write(bytes([5]))
+                sample(5, 1, 1, rpm, rpm)
+                sample(5, 1, 1, pressure, group)
+                t1, values = sample(5, 1, 1, group, group)
+                assert values[1] == 5850 and round(values[18], 1) == 62.4
+                t2, repeated = sample(5, 1, 1, group, group)
+                assert t2 > t1 and repeated == values
+                server.oil_reply = bytes.fromhex("62 4807 ffff 4436 0a43")
+                _, values = sample(5, 1, 1, group, pressure)
+                assert round(values[18], 1) == 38.1
+
+                child.stdin.write(bytes([4, 5, 5]))
+                sample(5, 4, 1, group, pressure)
+                server.disconnect = True
+                server.oil_reply = bytes.fromhex("7f 22 31")
+                # First individual read on the new link cannot retain old pressure.
+                sample(5, 4, 2, rpm, rpm)
+                sample(5, 4, 2, pressure, group)
+                sample(5, 4, 2, rpm, group)
+                sample(5, 4, 2, pressure, group)
+            finally:
+                child.terminate()
+                server.shutdown()
+    print("PASS: G-meter reply times, paired and individual RPM/PSI, field loss, page visits and reconnect")
 
 
 def grouped_replay(executable):
@@ -210,7 +277,7 @@ def main(executable, reference=None):
             # Every page must publish exactly its own dependencies. Return to
             # Overview to exercise wheel identity and cache re-acquisition.
             for page,indices in ((1,[1,7,18]),(2,[8,19,20,21,22,23]),
-                                 (3,[5,6,24]),(4,range(25,34)),(0,[])):
+                                 (3,[5,6,24]),(4,range(25,34)),(5,[1,18]),(0,[])):
                 child.stdin.write(bytes([page]))
                 mask=sum(1<<i for i in indices) if page else expected
                 _,v=receive(receiver,lambda bits,v: bits==mask)
@@ -228,4 +295,4 @@ def main(executable, reference=None):
 if __name__=="__main__":
     p=argparse.ArgumentParser(); p.add_argument("worker")
     p.add_argument("--supra-tree",type=Path)
-    args=p.parse_args(); grouped_replay(args.worker); main(args.worker,args.supra_tree)
+    args=p.parse_args(); g_meter_replay(args.worker); grouped_replay(args.worker); main(args.worker,args.supra_tree)

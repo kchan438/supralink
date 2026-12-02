@@ -1,6 +1,6 @@
 # SupraLink installer
 
-Installs the five-page SupraLink dashboard for NBTevo_T24081I and the 1280 × 480 panel. SupraLink uses its historical BoostDeck plugin directory.
+Installs the six-page SupraLink dashboard for NBTevo_T24081I and the 1280 × 480 panel. SupraLink uses its historical BoostDeck plugin directory.
 
 ## Connecting to the Supra
 
@@ -11,7 +11,7 @@ Installs the five-page SupraLink dashboard for NBTevo_T24081I and the 1280 × 48
 4. Choose **Install SupraLink** and confirm. Keep iDrive awake through verification. Save the backup path shown on success.
 5. Restart iDrive while parked and open **My Vehicle → SupraLink**. Check the live readings. AFR uses BoostDeck’s measured-lambda signal. Each tire reports its own pressure and temperature. Compare each corner with the factory tire screen once it has readings.
 
-Turn the iDrive knob or tap a footer icon to change pages. Oil pressure appears below AFR on Home. Tap a temperature tile to change its units. The blue bar displays the driver’s accelerator percentage. The red bar displays the numeric brake-contact percentage reported by CDS. Both update in the head unit. While parked, press and release each pedal separately and check its bar. A valid zero shows 0%. Missing or out-of-range readings show a dash.
+Turn the iDrive knob or tap a footer icon to change pages. Oil pressure appears below AFR on Home. G-meter shows live oil pressure and RPM and records the minimum PSI and corresponding RPM from the last sustained turn. Tap a temperature tile to change its units. The blue bar displays the driver’s accelerator percentage. The red bar displays the numeric brake-contact percentage reported by CDS. Both update in the head unit. While parked, press and release each pedal separately and check its bar. A valid zero shows 0%. Missing or out-of-range readings show a dash.
 
 Under **Options → Tire temperature**, set where Warm and Hot begin for all four wheels. The upper range starts exactly at its cutoff. Upgrades use the warm and hot starts from your previous tire selection. A fresh installation starts at 95°F and 140°F. These are editable display preferences for the wheel sensors.
 

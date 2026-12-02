@@ -18,8 +18,8 @@ def check_collector(data):
                 b"supralink-tires\0", b"--factory-tires\0")
     if any(s not in data for s in required) or b"ID6_FAKE_MOST" in data:
         raise ValueError("Expected the SupraLink vehicle collector with production MOST support")
-    if b"SupraLink grouped polling collector v2" not in data:
-        raise ValueError("Rebuild the SupraLink native collector with grouped polling before packaging")
+    if b"SupraLink G-meter polling collector v3" not in data:
+        raise ValueError("Rebuild the SupraLink native collector with G-meter polling before packaging")
 
 
 def check_exe(data, machine, embedded):
@@ -48,7 +48,7 @@ worker = payload['BoostDeck/boostdeck-collector-qnx']
 dashboard = payload['BoostDeck/libBoostDeck.so']
 check_collector(worker)
 dashboard_symbols = (b'--factory-tires\0', b'driving.acceleratorPedal\0',
-                     b'driving.brakeContact\0', b'screen_post_window', b'WARMED UP PSI\0')
+                     b'driving.brakeContact\0', b'driving.acceleration\0', b'screen_post_window', b'WARMED UP PSI\0')
 menu_labels = (b'SupraLink on full screen', b'Tire temperature', b'Tire pressure')
 if (any(s not in dashboard for s in dashboard_symbols)
         or any(label not in payload['BoostDeck/BoostDeck.xml'] for label in menu_labels)):

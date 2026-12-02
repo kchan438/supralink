@@ -14,7 +14,7 @@ class FooterLayoutTest(unittest.TestCase):
         self.assertEqual({state.get("id") for state in states
                           if state.get("disableCursorLink") == "true"}, {"100", "102"})
 
-    def test_footer_focus_and_touch_share_five_targets_with_theme_clearance(self):
+    def test_footer_focus_and_touch_share_six_targets_with_theme_clearance(self):
         # y coordinates are in each native state's coordinate system. The J29
         # default cursor rectangle offsets the supplied vertical position by 7.
         for state_id, first_id, footer_top, bottom in [(100, 350, 413, 459), (102, 2350, 430, 480)]:
@@ -27,7 +27,7 @@ class FooterLayoutTest(unittest.TestCase):
                     if props.get(2) == "false":
                         continue
                     focusable.append(int(button.get("id")))
-                    self.assertEqual(int(button.get("action")), 47 + len(focusable))
+                    self.assertEqual(int(button.get("action")), (48,49,50,51,52,54)[len(focusable)-1])
                     self.assertEqual(props[25], "1")
                     x, y, width, height = (int(props[key]) for key in (20, 21, 9, 10))
                     self.assertGreater(x, previous_right)
@@ -36,16 +36,16 @@ class FooterLayoutTest(unittest.TestCase):
                     self.assertGreater(y - 7, footer_top)
                     self.assertLessEqual(y + height, bottom)
                     previous_right = x + width
-                self.assertEqual(focusable, list(range(first_id, first_id + 5)))
+                self.assertEqual(focusable, list(range(first_id, first_id + 6)))
 
     def test_fullscreen_focus_events_target_each_page_button(self):
-        for page in range(5):
+        for page, action in enumerate((48,49,50,51,52,54)):
             with self.subTest(page=page):
                 event = self.app.find(f"events/focusEvent[@id='{2400 + page}']")
                 self.assertIsNotNone(event)
                 button = self.app.find(f"hmiStates/hmiState[@id='102']/components/button[@id='{event.get('target')}']")
                 self.assertIsNotNone(button)
-                self.assertEqual(int(button.get("action")), 48 + page)
+                self.assertEqual(int(button.get("action")), action)
 
 
 if __name__ == "__main__":

@@ -31,7 +31,7 @@ struct PluginApp {
     unsigned requests=0;
     bool brake_available=true, deliver_initial=true;
     bool cdsIsPropertyAvailable(BasicString<char>& p) {
-        assert(p.text=="driving.acceleratorPedal" || p.text=="driving.brakeContact");
+        assert(p.text=="driving.acceleratorPedal" || p.text=="driving.brakeContact" || p.text=="driving.acceleration");
         return brake_available || p.text!="driving.brakeContact";
     }
     void cdsAddPropertyChangedEventHandler(BasicString<char>& p,unsigned ms,const CdsHandler& h) {
@@ -53,8 +53,52 @@ struct PluginApp {
 };
 }
 #include "cds_pedals.h"
+#include "cds_acceleration.h"
+
+static void test_acceleration() {
+    bmw::PluginApp app;
+    unsigned delivered=0;
+    CdsAcceleration motion([](void *ctx,unsigned generation,const bmw::PluginApp::Wide&){
+        *static_cast<unsigned*>(ctx)=generation;
+    },&delivered);
+    const auto json=uR"({"acceleration":{"lateral":-4.90,"longitudinal":65535.00}})";
+    motion.connect(app,50);
+    assert(app.requests==0 && app.handlers.count("driving.acceleration"));
+    app.send("driving.acceleration",json);
+    assert(!motion.accepts(delivered)); // registration may seed its first notification from cache
+    app.send("driving.acceleration",json);
+    assert(motion.accepts(delivered));
+    unsigned earlier=delivered;
+    motion.disconnect(app);
+    assert(app.handlers.empty() && !motion.accepts(earlier));
+    motion.connect(app,100);
+    app.send("driving.acceleration",json);
+    assert(!motion.accepts(earlier) && !motion.accepts(delivered));
+    app.send("driving.acceleration",json);
+    assert(motion.accepts(delivered));
+
+    auto decode=[](std::u16string value) {
+        bmw::Parcel p;
+        std::basic_string<unsigned short> wide(value.begin(),value.end());
+        p.writeWString(bmw::PluginApp::Wide(wide.c_str()));
+        return cds_percent::acceleration(p.getRawData(),p.size());
+    };
+    auto a=decode(json);
+    assert(a.latValid && a.lat<-.499 && a.lat>-.501 && !a.lonValid);
+    a=decode(uR"({"acceleration":{"lateral":65535.00,"longitudinal":9.81}})");
+    assert(!a.latValid && a.lonValid && a.lon>1. && a.lon<1.001);
+    a=decode(uR"({"acceleration":{"lateral":0,"longitudinal":-0.0}})");
+    assert(a.latValid && a.lonValid && a.lat==0 && a.lon==0);
+    a=decode(uR"({"acceleration":{"longitudinal":1}})");
+    assert(!a.latValid && a.lonValid);
+    for(auto bad:{uR"({"lateral":4,"longitudinal":4})",uR"({"acceleration":{"lateral":1},"error":401})",
+                  uR"({"acceleration":{"lateral":1,"lateral":9}})",uR"({"acceleration":{"longitudinal":1e300,"lateral":-1000}})"}) {
+        a=decode(bad); assert(!a.latValid && !a.lonValid);
+    }
+}
 
 int main() {
+    test_acceleration();
     unsigned draws=0;
     CdsPedals bars([](void *count){ ++*static_cast<unsigned*>(count); },&draws);
     bmw::PluginApp app;

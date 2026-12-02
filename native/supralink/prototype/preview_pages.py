@@ -86,13 +86,13 @@ def svg_bytes(icon, color):
     location=root/"ui/assets/icons/navigation"/(icon+".svg")
     return location.read_bytes().replace(b"currentColor",color.encode())
 
-def footer(p,index):
+def footer(p,index,tabs=pages):
     p.fillRect(QRect(204,476,1172,46),QColor("#060b0f"))
     p.fillRect(QRect(204,476,1172,1),QColor("#23404b"))
     p.setFont(font(19,True)); p.setPen(QColor("#d2e8f8"))
-    p.drawText(QRect(210,482,365,37),Qt.AlignmentFlag.AlignVCenter,pages[index][1])
-    for i,(_,_,icon) in enumerate(pages):
-        x=viewport.x()+button_left(i,len(pages),viewport.width())+(BUTTON_WIDTH-ICON_SIZE)//2
+    p.drawText(QRect(210,482,365,37),Qt.AlignmentFlag.AlignVCenter,tabs[index][1])
+    for i,(_,_,icon) in enumerate(tabs):
+        x=viewport.x()+button_left(i,len(tabs),viewport.width())+(BUTTON_WIDTH-ICON_SIZE)//2
         if i==index:
             p.save(); p.setRenderHint(QPainter.RenderHint.Antialiasing)
             p.setPen(QPen(QColor("#159ac9"),1.3)); p.setBrush(QColor("#0a2b39"))
@@ -100,7 +100,7 @@ def footer(p,index):
         QSvgRenderer(svg_bytes(icon,"#78dfff" if i==index else "#80959e")).render(p,QRectF(x,485,ICON_SIZE,ICON_SIZE))
     p.setPen(QColor("#a4bdca")); p.setFont(font(17))
     p.drawText(QRect(1260,482,110,37),Qt.AlignmentFlag.AlignRight|Qt.AlignmentFlag.AlignVCenter,
-               f"{index+1} / {len(pages)}")
+               f"{index+1} / {len(tabs)}")
 
 def data_uri(path):
     return "data:image/png;base64,"+base64.b64encode(path.read_bytes()).decode()

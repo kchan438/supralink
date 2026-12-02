@@ -7,6 +7,7 @@ enum channel { BOOST, RPM, PEDAL, BRAKE, AFR, INTAKE, OUTSIDE, OIL, COOLANT, TRA
                PRESSURE, RADIATOR, PUMP_TARGET, PUMP_ACTUAL, PUMP_AMPS, SPEED, MANIFOLD, CYL1, CYL2, CYL3, CYL4, CYL5, CYL6, IGN_OUTPUT, IGN_ACTUAL, IGN_TARGET, CHANNELS };
 #define BIT(ch) ((uint64_t)1 << (ch))
 #define WHEEL_BITS ((uint64_t)255 << FL_P)
+enum { G_METER_PAGE = 5 };
 static inline uint64_t page_channels(unsigned page) {
     switch(page) {
     case 0: return BIT(BOOST)|BIT(RPM)|BIT(AFR)|BIT(PRESSURE)|BIT(INTAKE)|
@@ -15,6 +16,7 @@ static inline uint64_t page_channels(unsigned page) {
     case 2: return BIT(COOLANT)|BIT(RADIATOR)|BIT(PUMP_TARGET)|BIT(PUMP_ACTUAL)|BIT(PUMP_AMPS)|BIT(SPEED);
     case 3: return BIT(INTAKE)|BIT(OUTSIDE)|BIT(MANIFOLD);
     case 4: return ((BIT(IGN_TARGET)<<1)-BIT(CYL1));
+    case G_METER_PAGE: return BIT(RPM)|BIT(PRESSURE);
     default: return 0;
     }
 }
@@ -23,6 +25,10 @@ struct snapshot {
     unsigned recent_tires, page;
     double value[CHANNELS];
     uint64_t brake_read, speed_read;
+    /* Scalar reads completed at time, including rejected individual values.
+     * A multi-bit update comes from one validated grouped response. */
+    uint64_t updated;
+    unsigned link_generation, page_generation;
 };
 static inline void put(struct snapshot *s, unsigned ch, double value) {
     s->valid |= BIT(ch);

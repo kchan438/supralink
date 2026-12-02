@@ -8,6 +8,7 @@ from zipfile import ZipFile
 import zlib
 
 from PIL import Image
+from footer_layout import TAB_ACTIONS
 
 
 def add_view(app):
@@ -18,7 +19,7 @@ def add_view(app):
     states = app.find("hmiStates")
     events = ET.Element("events")
     app.insert(list(app).index(states), events)
-    for page in range(5):
+    for page in range(len(TAB_ACTIONS)):
         ET.SubElement(events, "focusEvent", id=str(2400 + page), target=str(2350 + page))
     standard = states.find("hmiState[@id='100']")
     expanded = deepcopy(standard)

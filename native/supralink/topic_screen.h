@@ -1,5 +1,6 @@
 #ifndef SUPRALINK_TOPIC_SCREEN_H
 #define SUPRALINK_TOPIC_SCREEN_H
+#include "g_meter.h"
 extern "C" int uncompress(unsigned char*,unsigned long*,const unsigned char*,unsigned long);
 extern "C" int snprintf(char*,__SIZE_TYPE__,const char*,...);
 namespace topics {
@@ -17,13 +18,13 @@ struct Screen {
     int page, direction;
     uint64_t began;
     snapshot painted;
-    unsigned long lastHash;
+    unsigned long lastHash, meterHash;
     bool hasFrame, force;
-    Screen():page(0),direction(0),began(0),painted(),lastHash(0),hasFrame(false),force(true) {
+    Screen():page(0),direction(0),began(0),painted(),lastHash(0),meterHash(0),hasFrame(false),force(true) {
         memset(next,0,PIXELS); memset(back,0,PIXELS);
     }
     void select(int target,uint64_t now) {
-        if(target<0 || target>4 || target==page) return;
+        if(target<0 || target>=int(sizeof art/sizeof art[0]) || target==page) return;
         memcpy(prior,next,PIXELS);
         direction=target>page?1:-1; page=target; began=now; force=true;
         unsigned long size=PIXELS;
@@ -124,15 +125,24 @@ struct Screen {
         int small=s.size/3; if(small<18) small=18;
         label(s.x+used+8,s.y+s.size*43/100,small,0,unit,s.width-used-8);
     }
-    unsigned draw(const snapshot& data,bool fahrenheit,uint64_t now) {
+    void paintMeter(const gm::View&);
+    unsigned draw(const snapshot& data,bool fahrenheit,uint64_t now,const gm::View* meter=0) {
         uint64_t relevant=data.valid & page_channels(page);
         bool changed=page && relevant!=(painted.valid & page_channels(page));
         for(unsigned ch=0;page && !changed && ch<CHANNELS;++ch)
             if((relevant & BIT(ch)) && data.value[ch]!=painted.value[ch]) changed=true;
+        if(page==G_METER_PAGE) {
+            unsigned long hash=meter?crc32(0,(const unsigned char*)meter,sizeof *meter):0;
+            changed=hash!=meterHash;
+            meterHash=hash;
+        }
         if(!force && !direction && !changed) return 0;
         if(force || changed) {
             memcpy(next,back,PIXELS);
-            if(page) {
+            if(page==G_METER_PAGE) {
+                static const gm::View missing={};
+                paintMeter(meter?*meter:missing);
+            } else if(page) {
                 Values values(data);
                 for(unsigned i=0;i<sizeof slots/sizeof slots[0];++i)
                     if(slots[i].page==page) paint(slots[i],values,fahrenheit);
@@ -171,4 +181,5 @@ struct Screen {
     }
 };
 }
+#include "g_meter_screen.h"
 #endif
