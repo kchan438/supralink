@@ -5,6 +5,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from zipfile import ZipFile
 
 
 class DashboardPackageTest(unittest.TestCase):
@@ -43,6 +44,31 @@ class DashboardPackageTest(unittest.TestCase):
             binary.seek(18)
             binary.write(bytes((62, 0)))
         self.assertBothReject("architecture in libBoostDeck.so")
+
+    def test_incomplete_image_database_is_rejected(self):
+        archive = self.payload / "BoostDeck_ALL_Images.zip"
+        with ZipFile(archive) as images:
+            background = images.read("5100.png")
+        # A valid ZIP with the background but missing gauges and the footer.
+        with ZipFile(archive, "w") as images:
+            images.writestr("5100.png", background)
+        self.assertBothReject("Dashboard image database is missing")
+
+    def test_missing_dynamic_frame_is_rejected(self):
+        archive = self.payload / "BoostDeck_ALL_Images.zip"
+        original = self.payload.parent / "original-images.zip"
+        archive.rename(original)
+        # Both the intermediate boost arc and selected G-meter footer are
+        # referenced by native code only. Each variant omits exactly one PNG.
+        with ZipFile(original) as source:
+            for frame in ("55001.png", "52005.png"):
+                with self.subTest(frame=frame):
+                    self.assertIn(frame, source.namelist())
+                    with ZipFile(archive, "w") as images:
+                        for info in source.infolist():
+                            if info.filename != frame:
+                                images.writestr(info.filename, source.read(info), compress_type=info.compress_type)
+                    self.assertBothReject("Dashboard image database is missing " + frame)
 
     def test_snapshot_pair_must_match(self):
         # The checked-in legacy binaries are the starting point for these fixtures.

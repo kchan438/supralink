@@ -38,6 +38,25 @@ def check_snapshot_pair(collector, dashboard):
     raise ValueError("Snapshot ABI mismatch or unknown legacy pair. Rebuild the collector and plugin together.")
 
 
+def required_dashboard_images(layout):
+    # resources.py generates these sequences. plugin.cpp selects frames by
+    # offset at runtime, while the RHMI XML names only the initial image.
+    ranges = (
+        (51000, 92), (51800, 92),  # boost dial and peak marker
+        (51400, 42), (51600, 16),  # temperature gauges and shift lights
+        (51900, 5), (52000, 6),    # tire colors and selected footer tab
+        (53000, 299), (53300, 299),  # pedal bars
+    )
+    ids = {5100}
+    for first, count in ranges:
+        ids.update(range(first, first + count))
+    # Every third degree already uses the original dial frames.
+    ids.update(55000 + degree for degree in range(271) if degree % 3)
+    names = {f"{image_id}.png" for image_id in ids}
+    names.update(f"{model.get('imageId')}.png" for model in layout.iter("imageIdModel"))
+    return names
+
+
 def read_dashboard_payload(directory):
     if not directory.is_dir() or {path.name for path in directory.iterdir()} != set(DASHBOARD_FILES):
         raise ValueError(f"Expected the five native dashboard files in {directory}. Run tools/build-native.sh first.")
@@ -69,6 +88,9 @@ def read_dashboard_payload(directory):
     if not {"SupraLink on full screen", "Tire temperature", "Tire pressure"} <= menu_labels:
         raise ValueError("Rebuild the SupraLink dashboard and its manual tire settings layout before packaging")
     with ZipFile(BytesIO(files["BoostDeck_ALL_Images.zip"])) as images:
-        if "5100.png" not in images.namelist() or images.testzip() is not None:
+        missing = sorted(required_dashboard_images(layout).difference(images.namelist()))
+        if missing:
+            raise ValueError(f"Dashboard image database is missing {missing[0]}")
+        if images.testzip() is not None:
             raise ValueError("Invalid dashboard image database")
     return files
