@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"sort"
 	"strings"
 )
@@ -48,7 +49,14 @@ var compatibilityData []byte
 
 var compatibilityRegistry = readCompatibilityRegistry(compatibilityData)
 
+// The packager identifies a tagged release or the exact local payload.
+var dashboardRelease string
+
 type supraValidation struct {
+	Release  string
+	App      string
+	Core     string
+	Features string
 	Firmware string
 	Display  string
 	Status   string
@@ -88,6 +96,11 @@ func (registry firmwareRegistry) matchingReferences(actual frameworkPair) []stri
 	return matches
 }
 
+func (registry firmwareRegistry) conflicts(result inspection) bool {
+	expected, known := registry.pairs[result.Version]
+	return known && result.frameworks.app != "" && result.frameworks.core != "" && expected != result.frameworks
+}
+
 func (registry firmwareRegistry) report(result inspection) string {
 	if result.Version == "" {
 		return ""
@@ -97,15 +110,57 @@ func (registry firmwareRegistry) report(result inspection) string {
 		match = "Incomplete fingerprint"
 	} else if matches := registry.matchingReferences(result.frameworks); len(matches) > 0 {
 		match = strings.Join(matches, ", ")
-	}
-	status := "No in-car result recorded for this configuration"
-	for _, validation := range registry.SupraValidation {
-		if validation.Firmware == result.Version && validation.Display == result.screen.String() &&
-			registry.pairs[validation.Firmware] == result.frameworks && result.frameworks.app != "" {
-			status = validation.Status
-			break
+		if _, known := registry.pairs[result.Version]; !known {
+			match += " (new firmware label)"
 		}
 	}
-	return fmt.Sprintf("Firmware: %s\nDisplay: %s\nAppFramework SHA-256: %s\nCoreFramework SHA-256: %s\niDriveDeck reference match: %s\nSupraLink in-car validation: %s",
-		result.Version, result.screen.String(), result.frameworks.app, result.frameworks.core, match, status)
+	if registry.conflicts(result) {
+		match += " (conflicts with the recorded pair for " + result.Version + ")"
+	}
+	status := "No in-car result recorded for this release and configuration"
+	for _, v := range registry.SupraValidation {
+		if v.Firmware != result.Version || v.Display != result.screen.String() {
+			continue
+		}
+		if dashboardRelease != "" && v.Release == dashboardRelease && v.App != "" && v.Core != "" &&
+			(frameworkPair{v.App, v.Core}) == result.frameworks {
+			status = strings.TrimSpace(v.Status + " " + v.Features + " " + v.Evidence)
+			break
+		}
+		if v.Status == "untested" && registry.pairs[v.Firmware] == result.frameworks {
+			status = "untested"
+		}
+	}
+	release := dashboardRelease
+	if release == "" {
+		release = "development build"
+	}
+	display := result.Display
+	if display == "" {
+		display = result.screen.String()
+	}
+	return fmt.Sprintf("Firmware: %s\nDisplay: %s\nSupraLink build: %s\nAppFramework SHA-256: %s\nCoreFramework SHA-256: %s\niDriveDeck reference match: %s\nSupraLink in-car validation: %s",
+		result.Version, display, release, result.frameworks.app, result.frameworks.core, match, status)
+}
+
+func (response *outcome) attachReport(result inspection) {
+	response.CompatibilityReport = compatibilityRegistry.report(result)
+	if result.Version == "" || result.frameworks.app == "" || result.frameworks.core == "" {
+		return
+	}
+	const issues = "https://github.com/kchan438/supralink/issues"
+	form := url.Values{
+		"template": {"supra-firmware.yml"}, "title": {"[Firmware] " + result.Version},
+		"firmware": {result.Version}, "appframework_sha256": {result.frameworks.app},
+		"coreframework_sha256": {result.frameworks.core},
+	}
+	if result.Display != "" && result.screen != (panel{}) {
+		form.Set("display", result.Display)
+	}
+	if dashboardRelease != "" {
+		form.Set("supralink_build", dashboardRelease)
+	}
+	response.ReportURL = issues + "/new?" + form.Encode()
+	response.RelatedReportsURL = issues + "?q=" + url.QueryEscape("is:issue in:body "+
+		result.Version+" "+result.frameworks.app+" "+result.frameworks.core)
 }

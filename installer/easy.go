@@ -19,6 +19,8 @@ type request struct {
 type outcome struct {
 	State, Message, Head, Gateway, Local, Fingerprint string
 	CompatibilityReport                               string `json:",omitempty"`
+	ReportURL                                         string `json:",omitempty"`
+	RelatedReportsURL                                 string `json:",omitempty"`
 }
 
 func choose(names []string) ([]plugin, error) {
@@ -105,15 +107,10 @@ func perform(in request) (response outcome) {
 	if in.Uninstall {
 		return removeShiftDeck(runner, selection)
 	}
-	result := inspect(runner, settings, checkGateway)
-	if in.CheckOnly {
-		defer func() { response.CompatibilityReport = compatibilityRegistry.report(result) }()
-	}
+	result := inspect(runner, settings, checkGateway, selection...)
+	defer func() { response.attachReport(result) }()
 	if !result.Ready {
 		return fail(errors.New(result.Result))
-	}
-	if err := customTarget(result.Version, result.screen, selection); err != nil {
-		return fail(err)
 	}
 	if err := checkAppLayouts(result.screen, selection); err != nil {
 		return fail(err)
@@ -132,7 +129,7 @@ func perform(in request) (response outcome) {
 		return fail(err)
 	}
 	return outcome{State: "installed", Message: fmt.Sprintf(
-		"Selected menus installed and verified on %s (%s). Save the backup path and restart iDrive while parked. Backup: %s",
+		"Selected menus installed and verified on %s (%s). Save the backup path. After a parked restart, check dashboard launch, display, controller navigation and live readings. Record the results in your firmware report. Backup: %s",
 		result.Version, result.Display, backup)}
 }
 
