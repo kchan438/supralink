@@ -31,6 +31,7 @@ const (
 )
 
 type vehicleInput struct {
+	registry                                                      *firmwareRegistry
 	Head, Gateway, Local, Version, Fingerprint, DisplayResolution string
 	ServicePassword                                               string
 	WiFi, Split                                                   bool
@@ -257,7 +258,11 @@ func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) 
 		result.screen = readPanel(display)
 	}
 	result.Display = result.screen.String()
-	if len(selection) > 0 && compatibilityRegistry.conflicts(result) {
+	registry := in.registry
+	if registry == nil {
+		registry = &compatibilityRegistry
+	}
+	if len(selection) > 0 && registry.conflicts(result) {
 		result.Result = "These framework hashes differ from the reference for " + result.Version + ". Repeat Check compatibility and report the pair if the result repeats."
 		return result
 	}
@@ -465,6 +470,14 @@ func (e *blockedInstall) Error() string {
 }
 
 func install(r remoteRunner, source fs.FS, gateway string, screen panel, recoverLock bool, selection ...plugin) (string, error) {
+	return installWithProgress(r, source, gateway, screen, recoverLock, nil, selection...)
+}
+
+func installWithProgress(r remoteRunner, source fs.FS, gateway string, screen panel, recoverLock bool, progress func(int, string), selection ...plugin) (string, error) {
+	if progress == nil {
+		progress = func(int, string) {}
+	}
+	progress(20, "Preparing the dashboard installation")
 	if len(selection) == 0 {
 		selection = apps
 	}
@@ -518,7 +531,7 @@ func install(r remoteRunner, source fs.FS, gateway string, screen panel, recover
 		}
 	}
 	verifyFiles := make(map[string][]byte)
-	for _, app := range selection {
+	for appIndex, app := range selection {
 		stage := tx + "/new-" + app.name
 		live := root + "/Plugins/" + app.name
 		identity := "test -f " + live + "/" + app.name + ".manifest"
@@ -533,6 +546,7 @@ func install(r remoteRunner, source fs.FS, gateway string, screen panel, recover
 		if err != nil {
 			return tx, err
 		}
+		staged := 0
 		for name, data := range filesData {
 			path := stage + "/" + name
 			if _, err := r.run("umask 022; set -C; cat > "+path, data, 512); err != nil {
@@ -543,6 +557,8 @@ func install(r remoteRunner, source fs.FS, gateway string, screen panel, recover
 				return tx, fmt.Errorf("upload verification failed for %s", name)
 			}
 			verifyFiles[live+"/"+name] = data
+			staged++
+			progress(25+(45*appIndex+45*staged/len(filesData))/len(selection), "Staging and checking dashboard files")
 		}
 		for _, name := range app.executables() {
 			if _, err := r.run("chmod 755 "+stage+"/"+name, nil, 512); err != nil {
@@ -552,9 +568,12 @@ func install(r remoteRunner, source fs.FS, gateway string, screen panel, recover
 	}
 	// Keep the lock and rollback in one QNX shell. Pass the script over stdin
 	// so SSH only has to execute a short, fixed command.
+	progress(75, "Backing up and publishing the dashboard")
 	if _, err := r.run("/bin/sh -s", publicationScript(tx, selection...), 1024); err != nil {
 		return tx, fmt.Errorf("publication was interrupted: %w", err)
 	}
+	verified := 0
+	progress(85, "Verifying installed files")
 	for path, expected := range verifyFiles {
 		actual, err := r.run("cat "+path, nil, len(expected)+1)
 		if err != nil {
@@ -563,6 +582,8 @@ func install(r remoteRunner, source fs.FS, gateway string, screen panel, recover
 		if !bytes.Equal(actual, expected) {
 			return tx, fmt.Errorf("published file differs from staged data: %s", path)
 		}
+		verified++
+		progress(85+14*verified/len(verifyFiles), "Verifying installed files")
 	}
 	return tx, nil
 }

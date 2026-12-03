@@ -1,0 +1,159 @@
+package main
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestOfflineReleaseAndChart(t *testing.T) {
+	var buf bytes.Buffer
+	z := zip.NewWriter(&buf)
+	for _, name := range dashboardFiles {
+		w, err := z.Create("SupraLink/payload/BoostDeck/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fmt.Fprint(w, "downloaded "+name)
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	chart := bytes.ReplaceAll(compatibilityData, []byte("NBTevo_K17052I"), []byte("NBTevo_Z24000I"))
+	archive := buf.Bytes()
+	goodDigest := digest(archive)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/releases":
+			if r.Header.Get("Authorization") != "Bearer test" {
+				w.WriteHeader(403)
+				return
+			}
+			fmt.Fprintf(w, `[{"tag_name":"v2-beta","prerelease":true,"assets":[{"id":2,"name":%q,"digest":"sha256:%s"}]},{"tag_name":"v1","assets":[{"id":7,"name":%q,"digest":"sha256:%s"},{"id":1,"name":%q,"digest":"sha256:%s"}]}]`, releaseArchive, goodDigest, releaseArchive, goodDigest, dashboardArchive, goodDigest)
+		case "/contents/installer/compatibility-registry.json":
+			w.Write(chart)
+		case "/releases/assets/1", "/releases/assets/2":
+			w.Write(archive)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	store := offlineStore{root: t.TempDir(), api: server.URL, client: server.Client()}
+	ctx := context.Background()
+	if err := store.refreshReleases(ctx, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.releases) != 2 || store.releases[0].Tag != "v1" {
+		t.Fatal(store.releases)
+	}
+	if err := store.download(ctx, "1", "test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.refreshChart(ctx, "test"); err != nil {
+		t.Fatal(err)
+	}
+	chart = []byte(`{"schema_version":1,"reference_profiles":{"invalid":{"core":"invalid"}}}`)
+	if err := store.refreshChart(ctx, "test"); err == nil {
+		t.Fatal("accepted invalid chart")
+	}
+	archive = []byte("interrupted download")
+	if err := store.download(ctx, "2", "test"); err == nil {
+		t.Fatal("accepted wrong digest")
+	}
+	// Simulate a new process with no network.
+	server.Close()
+	offline := offlineStore{root: store.root}
+	view := offline.view("")
+	if len(view.Saved) != 1 || filepath.Base(view.Saved[0].ArchivePath) != dashboardArchive || view.PreferredID != "1" || !strings.HasPrefix(view.Chart, "Saved ") {
+		t.Fatal(view)
+	}
+	b, err := offline.build("1")
+	if err != nil || b.release != "v1" {
+		t.Fatal(b.release, err)
+	}
+	if _, ok := b.registry.pairs["NBTevo_Z24000I"]; !ok {
+		t.Fatal("downloaded profile absent")
+	}
+	if _, ok := profiles["NBTevo_Z24000I"]; ok {
+		t.Fatal("download changed install approvals")
+	}
+	for _, name := range dashboardFiles {
+		data, err := fs.ReadFile(b.source, "payload/BoostDeck/"+name)
+		if err != nil || string(data) != "downloaded "+name {
+			t.Fatal(name, err)
+		}
+	}
+	if _, err := offline.build("2"); err == nil {
+		t.Fatal("used partial release")
+	}
+	if _, err := offline.build("../1"); err == nil {
+		t.Fatal("accepted path selector")
+	}
+	if err := os.WriteFile(filepath.Join(store.root, "releases", "1", "payload", "BoostDeck", dashboardFiles[0]), []byte("changed"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := offline.build("1"); err == nil {
+		t.Fatal("used damaged payload")
+	}
+}
+
+func TestLegacyDownloadVerifiesTaggedDashboard(t *testing.T) {
+	var buf bytes.Buffer
+	z := zip.NewWriter(&buf)
+	w, err := z.Create("SupraLink/x64/SupraLinkInstaller.exe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range dashboardFiles {
+		fmt.Fprintf(w, "released %s\n", name)
+	}
+	if err = z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	changed := true
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/releases/assets/3" {
+			w.Write(buf.Bytes())
+			return
+		}
+		name := strings.TrimPrefix(r.URL.Path, "/contents/installer/payload/BoostDeck/")
+		if r.URL.Query().Get("ref") != "v3" {
+			t.Error("wrong tag")
+		}
+		if changed && name == dashboardFiles[2] {
+			fmt.Fprint(w, "mismatch")
+			return
+		}
+		fmt.Fprint(w, "released "+name)
+	}))
+	defer srv.Close()
+	store := offlineStore{root: t.TempDir(), api: srv.URL, client: srv.Client(), releases: []releaseOption{{ID: "3", Tag: "v3", Digest: digest(buf.Bytes())}}}
+	if err := store.download(context.Background(), "3", ""); err == nil {
+		t.Fatal("accepted mismatched tagged data")
+	}
+	if _, _, err := store.saved("3"); err == nil {
+		t.Fatal("partial cache visible")
+	}
+	changed = false
+	if err := store.download(context.Background(), "3", ""); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(store.root, "releases", "3", releaseArchive))
+	if err != nil || !bytes.Equal(data, buf.Bytes()) {
+		t.Fatal("installer ZIP not preserved", err)
+	}
+	view, err := json.Marshal(store.view(""))
+	if err != nil || bytes.Contains(view, []byte("Bearer")) {
+		t.Fatal("invalid offline library")
+	}
+}

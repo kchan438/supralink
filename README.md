@@ -4,7 +4,9 @@ SupraLink is a native six-page telemetry dashboard for the Toyota GR Supra with 
 
 ## Windows installer
 
-On NC-218, run `./tools/Build-WindowsInstaller.ps1` from PowerShell to build the Fullscreen installer locally. The script prints the path and SHA-256 of `build/SupraLink-Installer-T24081I-Fullscreen-Windows.zip`. Extract the ZIP and run **Open SupraLink Installer.cmd**. See the [installation guide](windows/README.md). Physical T24081I validation is pending.
+Download **SupraLink-Setup-Windows.exe** from [GitHub Releases](https://github.com/kchan438/supralink/releases). Run setup once, then open **SupraLink Installer** from Start. Choose a dashboard release and download it before going to the car. The app uses the Microsoft Edge WebView2 Evergreen Runtime on Windows x64 and ARM64. See the [installation guide](windows/README.md). Physical T24081I validation is pending.
+
+For a dashboard-only release, run `python tools/package-dashboard.py --payload build/native/BoostDeck` and attach `build/SupraLink-Dashboard.zip` to the GitHub release. The installed app discovers that asset and also supports the older Windows installer ZIPs. When updating the desktop app itself, use NSIS 3.11 or newer and run `python tools/package-windows.py --payload build/native/BoostDeck --release TAG --setup`. Download the pinned Go modules on the build machine before the offline packaging step with `go -C installer mod download`.
 
 The [archived v0.7.18 installer](packages/SupraLink-Installer-v0.7.18-Windows.zip) predates the page-specific polling changes.
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"embed"
 	"encoding/hex"
@@ -11,8 +12,7 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
-	"runtime"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -38,6 +38,22 @@ func main() {
 	host := listener.Addr().String()
 	origin := "http://" + host
 	url := origin + prefix
+	cacheDir, err := os.UserCacheDir()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	downloads := offlineStore{root: filepath.Join(cacheDir, "SupraLink"), api: githubRepoAPI, client: &http.Client{
+		Timeout: 90 * time.Second, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 10 || req.URL.Scheme != "https" {
+				return fmt.Errorf("invalid GitHub redirect")
+			}
+			if req.URL.Host != via[0].URL.Host {
+				req.Header.Del("Authorization")
+			}
+			return nil
+		},
+	}}
 	var operations sync.Mutex
 	mux := http.NewServeMux()
 	html, _ := page.ReadFile("index.html")
@@ -71,6 +87,46 @@ func main() {
 		}
 		defer operations.Unlock()
 		switch strings.TrimPrefix(r.URL.Path, prefix) {
+		case "offline", "releases", "download", "chart":
+			var in struct{ ID, Token string }
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&in); err != nil {
+				reply(downloads.view("Invalid download request."))
+				return
+			}
+			var err error
+			var message, chartResult, chartError string
+			ctx, cancel := context.WithTimeout(r.Context(), 3*time.Minute)
+			defer cancel()
+			switch strings.TrimPrefix(r.URL.Path, prefix) {
+			case "releases":
+				err = downloads.refreshReleases(ctx, in.Token)
+				if err == nil && len(downloads.releases) == 0 {
+					message = "No published installer packages are available."
+				}
+			case "chart":
+				err = downloads.refreshChart(ctx, in.Token)
+				if err == nil {
+					chartResult = "Chart updated"
+				} else {
+					chartError = err.Error()
+				}
+			case "download":
+				err = downloads.download(ctx, in.ID, in.Token)
+				if err == nil {
+					message = "Release saved for offline use."
+					if chartErr := downloads.refreshChart(ctx, in.Token); chartErr != nil {
+						chartError = chartErr.Error()
+					} else {
+						chartResult = "Chart updated"
+					}
+				}
+			}
+			if err != nil {
+				message = err.Error()
+			}
+			view := downloads.view(message)
+			view.ChartResult, view.ChartError = chartResult, chartError
+			reply(view)
 		case "local-keys":
 			reply(inspection{Result: localKeyStatus(openLocalAgent)})
 		case "install":
@@ -82,7 +138,27 @@ func main() {
 				reply(outcome{Message: "Choose your apps and try again."})
 				return
 			}
-			reply(perform(in))
+			build, err := downloads.build(in.DownloadID)
+			if err != nil {
+				reply(outcome{Message: err.Error()})
+				return
+			}
+			if !in.CheckOnly && r.Header.Get("Accept") == "application/x-ndjson" {
+				w.Header().Set("Content-Type", "application/x-ndjson")
+				enc := json.NewEncoder(w)
+				in.progress = func(percent int, phase string) {
+					_ = enc.Encode(struct {
+						Percent int
+						Phase   string
+					}{percent, phase})
+					_ = http.NewResponseController(w).Flush()
+				}
+				in.progress(0, "Connecting to the head unit")
+				result := perform(in, build)
+				_ = enc.Encode(struct{ Result outcome }{result})
+				return
+			}
+			reply(perform(in, build))
 		case "quit":
 			reply(inspection{Result: "Installer closed."})
 			time.AfterFunc(300*time.Millisecond, func() { os.Exit(0) })
@@ -92,15 +168,10 @@ func main() {
 	})
 	server := http.Server{Handler: mux, ReadHeaderTimeout: 4 * time.Second, ReadTimeout: 6 * time.Second, WriteTimeout: 4 * time.Minute, IdleTimeout: 35 * time.Second, MaxHeaderBytes: 8192}
 	fmt.Println(url)
-	if !*noBrowser {
-		switch runtime.GOOS {
-		case "darwin":
-			_ = exec.Command("/usr/bin/open", url).Start()
-		case "windows":
-			_ = exec.Command("rundll32.exe", "url.dll,FileProtocolHandler", url).Start()
-		default:
-			_ = exec.Command("xdg-open", url).Start()
-		}
+	serve := func() { _ = server.Serve(listener) }
+	if *noBrowser {
+		serve()
+		return
 	}
-	_ = server.Serve(listener)
+	serveApp(&server, url, cacheDir, serve)
 }

@@ -3,10 +3,13 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"strings"
 )
 
 type request struct {
+	progress                            func(int, string)
+	DownloadID                          string
 	Apps                                []string
 	Head, Gateway, Local, Fingerprint   string
 	ServicePassword                     string
@@ -18,6 +21,11 @@ type request struct {
 
 type outcome struct {
 	State, Message, Head, Gateway, Local, Fingerprint string
+	Firmware                                          string `json:",omitempty"`
+	Display                                           string `json:",omitempty"`
+	AppHash, CoreHash                                 string
+	ReferenceMatches                                  []string
+	ReferenceConflict                                 bool
 	CompatibilityReport                               string `json:",omitempty"`
 	ReportURL                                         string `json:",omitempty"`
 	RelatedReportsURL                                 string `json:",omitempty"`
@@ -57,7 +65,17 @@ func selectMenus(names []string, removal bool) ([]plugin, error) {
 	return selected, nil
 }
 
-func perform(in request) (response outcome) {
+type dashboardBuild struct {
+	release  string
+	source   fs.FS
+	registry firmwareRegistry
+}
+
+func bundledBuild() dashboardBuild {
+	return dashboardBuild{dashboardRelease, bundled, compatibilityRegistry}
+}
+
+func perform(in request, build dashboardBuild) (response outcome) {
 	fail := func(err error) outcome { return outcome{Message: err.Error()} }
 	if in.EntryNav || in.Fullscreen || in.Uninstall || len(in.Apps) != 1 || in.Apps[0] != "BoostDeck" {
 		return fail(errors.New("This installer supports only the SupraLink dashboard."))
@@ -82,7 +100,7 @@ func perform(in request) (response outcome) {
 		}
 		target = endpoint{Head: in.Head, Gateway: in.Gateway, Local: in.Local}
 	}
-	settings := vehicleInput{Head: target.Head, Gateway: target.Gateway, Local: target.Local,
+	settings := vehicleInput{registry: &build.registry, Head: target.Head, Gateway: target.Gateway, Local: target.Local,
 		Fingerprint: in.Fingerprint, WiFi: in.WiFi, Version: strings.TrimSpace(in.Version),
 		DisplayResolution: in.DisplayResolution, ServicePassword: in.ServicePassword}
 	client, socket, observed, err := sshConnect(settings)
@@ -107,8 +125,11 @@ func perform(in request) (response outcome) {
 	if in.Uninstall {
 		return removeShiftDeck(runner, selection)
 	}
+	if in.progress != nil {
+		in.progress(10, "Checking firmware and display")
+	}
 	result := inspect(runner, settings, checkGateway, selection...)
-	defer func() { response.attachReport(result) }()
+	defer func() { response.attachReport(result, build) }()
 	if !result.Ready {
 		return fail(errors.New(result.Result))
 	}
@@ -119,9 +140,9 @@ func perform(in request) (response outcome) {
 		if err := checkConnectors(runner, selection...); err != nil {
 			return fail(err)
 		}
-		return outcome{State: "checked", Message: fmt.Sprintf("Install preflight passed: %s (%s). Gateway: %s. Selected connectors are available.", result.Version, result.Display, target.Gateway)}
+		return outcome{State: "checked", Message: fmt.Sprintf("Compatibility check passed. Gateway %s is reachable. You can install SupraLink.", target.Gateway)}
 	}
-	backup, err := install(runner, bundled, target.Gateway, result.screen, false, selection...)
+	backup, err := installWithProgress(runner, build.source, target.Gateway, result.screen, false, in.progress, selection...)
 	if err != nil {
 		if backup != "" {
 			return fail(fmt.Errorf("%w. Head-unit transaction folder %s", err, backup))
@@ -129,8 +150,7 @@ func perform(in request) (response outcome) {
 		return fail(err)
 	}
 	return outcome{State: "installed", Message: fmt.Sprintf(
-		"Selected menus installed and verified on %s (%s). Save the backup path. After a parked restart, check dashboard launch, display, controller navigation and live readings. Record the results in your firmware report. Backup: %s",
-		result.Version, result.Display, backup)}
+		"SupraLink installed. Save your backup path: %s", backup)}
 }
 
 func removeShiftDeck(runner remoteRunner, selection []plugin) outcome {
