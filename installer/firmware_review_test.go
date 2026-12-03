@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"slices"
+	"strings"
+	"testing"
+)
 
 func TestSupraFirmwareProfileMatchesReportedFrameworks(t *testing.T) {
 	reported := frameworkPair{
@@ -31,5 +35,36 @@ func TestT24081IUsesOrdinaryY24073JFrameworkProfile(t *testing.T) {
 	pair, present := profiles[version]
 	if !present || pair != profiles["NBTevo_Y24073J"] || captureOnly[version] {
 		t.Fatal("expected an installable alias of the Y24073J framework pair")
+	}
+}
+
+func TestReferenceRegistryKeepsFrameworkMatchesSeparateFromInstallApproval(t *testing.T) {
+	const target = "NBTevo_T24081I"
+	const alias = "NBTevo_Y24073J"
+	actual := compatibilityRegistry.pairs[target]
+	matches := compatibilityRegistry.matchingReferences(actual)
+	if !slices.Contains(matches, target) || !slices.Contains(matches, alias) {
+		t.Fatalf("expected %s and %s to share a reference pair, got %v", target, alias, matches)
+	}
+	for _, incomplete := range []frameworkPair{
+		{app: actual.app},
+		{core: actual.core},
+		{app: actual.app, core: compatibilityRegistry.pairs["NBTevo_T23235J"].core},
+	} {
+		if got := compatibilityRegistry.matchingReferences(incomplete); len(got) != 0 {
+			t.Fatalf("partial or mixed pair matched %v", got)
+		}
+	}
+	capture := compatibilityRegistry.pairs["NBTevo_J16383I"]
+	if len(compatibilityRegistry.matchingReferences(capture)) == 0 || approvedFrameworkPair(capture) {
+		t.Fatal("capture-only fingerprints should be recognized without granting install approval")
+	}
+	report := compatibilityRegistry.report(inspection{
+		Version: target, screen: panel{1280, 480}, frameworks: actual,
+	})
+	for _, want := range []string{actual.app, actual.core, alias, "SupraLink in-car validation: untested"} {
+		if !strings.Contains(report, want) {
+			t.Errorf("report missing %q: %s", want, report)
+		}
 	}
 }

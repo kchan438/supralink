@@ -40,6 +40,7 @@ type inspection struct {
 	Version, Result, Fingerprint, Display, Touch string
 	Ready, CanRecover                            bool
 	screen                                       panel
+	frameworks                                   frameworkPair
 }
 
 var firmwarePattern = regexp.MustCompile(`(?i)\bNBTevo(?:_|[ \t]+)([a-z][0-9]{5}[a-z])\b`)
@@ -239,7 +240,7 @@ func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) 
 		result.Result = "The head unit must report QNX 6.5.0 ARM."
 		return result
 	}
-	var actual frameworkPair
+	actual := &result.frameworks
 	for _, framework := range []struct {
 		name string
 		hash *string
@@ -251,10 +252,15 @@ func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) 
 		}
 		*framework.hash = digest(raw)
 	}
-	if !approvedFrameworkPair(actual) {
+	display, err := r.run("LD_LIBRARY_PATH=/opt/sys/lib:/lib:/usr/lib /opt/sys/bin/LayerManagerControl get screen 0", nil, 8192)
+	if err == nil {
+		result.screen = readPanel(display)
+	}
+	result.Display = result.screen.String()
+	if !approvedFrameworkPair(*actual) {
 		profile, listed := profiles[result.Version]
 		switch {
-		case listed && actual == profile && captureOnly[result.Version]:
+		case listed && *actual == profile && captureOnly[result.Version]:
 			result.Result = result.Version + " matches the submitted framework fingerprints. This firmware still needs a native ABI check and parked runtime validation before installation."
 		case listed:
 			name := coreFramework
@@ -267,11 +273,6 @@ func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) 
 		}
 		return result
 	}
-	display, err := r.run("LD_LIBRARY_PATH=/opt/sys/lib:/lib:/usr/lib /opt/sys/bin/LayerManagerControl get screen 0", nil, 8192)
-	if err == nil {
-		result.screen = readPanel(display)
-	}
-	result.Display = result.screen.String()
 	if in.DisplayResolution != "" {
 		selected := manualPanel(in.DisplayResolution)
 		if !selected.supported() {
