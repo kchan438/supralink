@@ -18,6 +18,9 @@ type request struct {
 
 type outcome struct {
 	State, Message, Head, Gateway, Local, Fingerprint string
+	CompatibilityReport                               string `json:",omitempty"`
+	ReportURL                                         string `json:",omitempty"`
+	RelatedReportsURL                                 string `json:",omitempty"`
 }
 
 func choose(names []string) ([]plugin, error) {
@@ -54,7 +57,7 @@ func selectMenus(names []string, removal bool) ([]plugin, error) {
 	return selected, nil
 }
 
-func perform(in request) outcome {
+func perform(in request) (response outcome) {
 	fail := func(err error) outcome { return outcome{Message: err.Error()} }
 	if in.EntryNav || in.Fullscreen || in.Uninstall || len(in.Apps) != 1 || in.Apps[0] != "BoostDeck" {
 		return fail(errors.New("This installer supports only the SupraLink dashboard."))
@@ -104,12 +107,10 @@ func perform(in request) outcome {
 	if in.Uninstall {
 		return removeShiftDeck(runner, selection)
 	}
-	result := inspect(runner, settings, checkGateway)
+	result := inspect(runner, settings, checkGateway, selection...)
+	defer func() { response.attachReport(result) }()
 	if !result.Ready {
 		return fail(errors.New(result.Result))
-	}
-	if err := customTarget(result.Version, result.screen, selection); err != nil {
-		return fail(err)
 	}
 	if err := checkAppLayouts(result.screen, selection); err != nil {
 		return fail(err)
@@ -118,7 +119,7 @@ func perform(in request) outcome {
 		if err := checkConnectors(runner, selection...); err != nil {
 			return fail(err)
 		}
-		return outcome{State: "checked", Message: fmt.Sprintf("Compatible head unit: %s (%s). Gateway: %s. Selected connectors are available.", result.Version, result.Display, target.Gateway)}
+		return outcome{State: "checked", Message: fmt.Sprintf("Install preflight passed: %s (%s). Gateway: %s. Selected connectors are available.", result.Version, result.Display, target.Gateway)}
 	}
 	backup, err := install(runner, bundled, target.Gateway, result.screen, false, selection...)
 	if err != nil {
@@ -128,7 +129,7 @@ func perform(in request) outcome {
 		return fail(err)
 	}
 	return outcome{State: "installed", Message: fmt.Sprintf(
-		"Selected menus installed and verified on %s (%s). Save the backup path and restart iDrive while parked. Backup: %s",
+		"Selected menus installed and verified on %s (%s). Save the backup path. After a parked restart, check dashboard launch, display, controller navigation and live readings. Record the results in your firmware report. Backup: %s",
 		result.Version, result.Display, backup)}
 }
 

@@ -40,6 +40,7 @@ type inspection struct {
 	Version, Result, Fingerprint, Display, Touch string
 	Ready, CanRecover                            bool
 	screen                                       panel
+	frameworks                                   frameworkPair
 }
 
 var firmwarePattern = regexp.MustCompile(`(?i)\bNBTevo(?:_|[ \t]+)([a-z][0-9]{5}[a-z])\b`)
@@ -201,7 +202,7 @@ func isNBTPlatform(info []byte) bool {
 	return len(platform) >= 4 && platform[0] == "QNX" && platform[2] == "6.5.0" && platform[len(platform)-1] == "armle"
 }
 
-func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) (string, error)) inspection {
+func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) (string, error), selection ...plugin) inspection {
 	result := inspection{Fingerprint: in.Fingerprint}
 	detected := ""
 	if in.Split {
@@ -239,39 +240,43 @@ func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) 
 		result.Result = "The head unit must report QNX 6.5.0 ARM."
 		return result
 	}
-	var actual frameworkPair
+	actual := &result.frameworks
 	for _, framework := range []struct {
 		name string
 		hash *string
 	}{{appFramework, &actual.app}, {coreFramework, &actual.core}} {
 		raw, err := r.run("cat /opt/hmi/ID5/lib/"+framework.name, nil, 4<<20)
-		if err != nil {
+		if err != nil || len(raw) == 0 {
 			result.Result = "Could not read " + framework.name + " over SSH. Check the head-unit IP and temporary SSH access."
 			return result
 		}
 		*framework.hash = digest(raw)
-	}
-	if !approvedFrameworkPair(actual) {
-		profile, listed := profiles[result.Version]
-		switch {
-		case listed && actual == profile && captureOnly[result.Version]:
-			result.Result = result.Version + " matches the submitted framework fingerprints. This firmware still needs a native ABI check and parked runtime validation before installation."
-		case listed:
-			name := coreFramework
-			if actual.app != profile.app {
-				name = appFramework
-			}
-			result.Result = "The on-car framework fingerprint for " + name + " differs from the listed profile, and the pair has no approved match. Collect a compatibility ZIP from this car."
-		default:
-			result.Result = result.Version + " has no approved framework pair and needs a compatible native build. Use the read-only capture tool linked in the repository to share a compatibility report."
-		}
-		return result
 	}
 	display, err := r.run("LD_LIBRARY_PATH=/opt/sys/lib:/lib:/usr/lib /opt/sys/bin/LayerManagerControl get screen 0", nil, 8192)
 	if err == nil {
 		result.screen = readPanel(display)
 	}
 	result.Display = result.screen.String()
+	if len(selection) > 0 && compatibilityRegistry.conflicts(result) {
+		result.Result = "These framework hashes differ from the reference for " + result.Version + ". Repeat Check compatibility and report the pair if the result repeats."
+		return result
+	}
+	if !approvedFrameworkPair(*actual) {
+		profile, listed := profiles[result.Version]
+		switch {
+		case listed && *actual == profile && captureOnly[result.Version]:
+			result.Result = result.Version + " matches the submitted framework fingerprints. This firmware still needs a native ABI check and parked runtime validation before installation."
+		case listed:
+			name := coreFramework
+			if actual.app != profile.app {
+				name = appFramework
+			}
+			result.Result = "The on-car framework fingerprint for " + name + " differs from the listed profile, and the pair has no approved match. Review the compatibility report."
+		default:
+			result.Result = result.Version + " has no approved framework pair for this dashboard. Submit the compatibility report for review."
+		}
+		return result
+	}
 	if in.DisplayResolution != "" {
 		selected := manualPanel(in.DisplayResolution)
 		if !selected.supported() {
@@ -287,6 +292,14 @@ func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) 
 
 	} else if !result.screen.automatic() {
 		result.Result = "Choose the known iDrive resolution manually, then check compatibility again."
+		return result
+	}
+	if err := customTarget(result.Version, result.screen, selection); err != nil {
+		result.Result = err.Error()
+		return result
+	}
+	if len(selection) > 0 && (profiles[result.Version] != *actual || captureOnly[result.Version]) {
+		result.Result = "This dashboard requires an approved framework pair for " + result.Version + "."
 		return result
 	}
 	coding, _ := r.run(`for f in /var/opt/conn/carplay/carplay.ini /fs/sda1/opt/conn/carplay/carplay.ini; do if test -r "$f"; then sed -n '/^#Coded is:/p' "$f"; break; fi; done`, nil, 1024)

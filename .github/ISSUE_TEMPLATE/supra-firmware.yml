@@ -1,0 +1,51 @@
+name: GR Supra firmware compatibility report
+description: Report your head unit firmware and both framework SHA-256 hashes.
+title: "[Firmware] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Connect to your Toyota GR Supra head unit with authorized SSH access and run **Check compatibility** in SupraLink. Copy the firmware version and both SHA-256 hashes from the same report.
+        Share only compatibility data. Leave out VINs, credentials, IP addresses, and raw firmware files.
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware version
+      description: Enter the exact head unit firmware shown in iDrive.
+      placeholder: NBTevo_T24081I
+    validations:
+      required: true
+  - type: input
+    id: vehicle
+    attributes:
+      label: GR Supra model year and market
+      placeholder: 2021, US
+  - type: input
+    id: display
+    attributes:
+      label: Display resolution
+      placeholder: 1280 × 480
+  - type: input
+    id: appframework_sha256
+    attributes:
+      label: AppFramework SHA-256
+      description: Copy the 64-character hash from SupraLink’s Check compatibility report.
+    validations:
+      required: true
+  - type: input
+    id: coreframework_sha256
+    attributes:
+      label: CoreFramework SHA-256
+      description: Copy the 64-character hash from the same Check compatibility report.
+    validations:
+      required: true
+  - type: input
+    id: supralink_build
+    attributes:
+      label: SupraLink release or local build
+      description: Copy the build identifier from Check compatibility.
+  - type: textarea
+    id: parked_test
+    attributes:
+      label: Parked test results
+      description: After testing, record the date, launch after restart, display, iDrive controls, live readings and any limitations. You can add these in a comment later.

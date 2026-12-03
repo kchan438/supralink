@@ -2,6 +2,14 @@
 
 Installs the six-page SupraLink dashboard for NBTevo_T24081I and the 1280 × 480 panel. SupraLink uses its historical BoostDeck plugin directory.
 
+## First firmware validation
+
+Use **Check compatibility** on a parked GR Supra with NBTevo_T24081I and a 1280 × 480 display. Save the compatibility report with both SHA-256 values, the exact SupraLink build tested, model year and market. The iDriveDeck result identifies the framework pair. The SupraLink status records in-car validation separately.
+
+After installation and a parked restart, verify dashboard launch, both display modes, iDrive controller navigation, and live telemetry. Use **Find matching reports** to add the build, date, readings and limitations to the existing firmware issue. **Prepare GitHub report** opens the required fields for review when both hashes are available. Submit from your GitHub account. Record checks that could not be completed as pending.
+
+A known label with a different pair requires a second capture. A new label with a known pair can be reviewed as an alias. For an unknown pair, compare newer iDriveDeck profiles first, then check the dashboard’s framework dependencies before scheduling a parked test. A maintainer can record the result in `installer/compatibility-registry.json` with the firmware, display, exact `release`, full `app` and `core` hashes, status, feature results in `features`, and an evidence link. Supply `--release TAG` to the packager for tagged builds. Local packages identify the embedded payload by digest.
+
 ## Connecting to the Supra
 
 1. Extract the entire ZIP on the Surface. Run **Open SupraLink Installer.cmd**. It selects the executable for your processor and opens a local browser page.

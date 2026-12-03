@@ -89,7 +89,7 @@ func installMenus(in request) ([]plugin, error) {
 func customTarget(version string, screen panel, selection []plugin) error {
 	for _, app := range selection {
 		if (app.name == "HudTest" || app.name == "BoostDeck") && (version != "NBTevo_T24081I" || screen != (panel{1280, 480})) {
-			return errors.New("SupraLink and HUD Gauges require NBTevo_T24081I with a 1280 × 480 display. Choose only full-screen apps for another supported panel.")
+			return errors.New("This dashboard targets NBTevo_T24081I with a 1280 × 480 display.")
 		}
 	}
 	return nil

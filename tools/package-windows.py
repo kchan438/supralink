@@ -2,6 +2,7 @@ from hashlib import sha256
 from pathlib import Path
 import os
 import argparse
+import re
 import struct
 import shutil
 import subprocess
@@ -36,7 +37,10 @@ def check_exe(data, machine, embedded):
 root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
 parser.add_argument('--payload', type=Path, default=root/'build/native/BoostDeck')
+parser.add_argument('--release', help='Release tag recorded in compatibility reports')
 args = parser.parse_args()
+if args.release and not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._/-]{0,127}', args.release):
+    parser.error('--release must be a tag containing letters, digits, dots, underscores, slashes or hyphens')
 out = root/'build'
 out.mkdir(exist_ok=True)
 expected = {'BoostDeck.manifest', 'BoostDeck.xml', 'BoostDeck_ALL_Images.zip',
@@ -56,6 +60,8 @@ if (any(s not in dashboard for s in dashboard_symbols)
 payload['tools/gaugedeck-fileops'] = (root/'installer/payload/tools/gaugedeck-fileops').read_bytes()
 if not all(payload.values()):
     raise ValueError('Installer payload contains an empty file')
+payload_manifest = ''.join(f'{sha256(data).hexdigest()}  {name}\n' for name, data in sorted(payload.items()))
+build_id = args.release or 'local-' + sha256(payload_manifest.encode()).hexdigest()
 files = {p.relative_to(root/'windows').as_posix():p.read_bytes() for p in (root/'windows').rglob('*')
          if p.is_file() and p.name != 'LICENSE-EntryNav-Apps'}
 go = os.environ.get('GO', 'go')
@@ -74,7 +80,7 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run([go,'test','-v','-count=1','./...'],cwd=installer,env=test_env,check=True)
     for folder, arch, machine in architectures:
         exe = Path(tmp)/(folder+'.exe')
-        subprocess.run([go,'build','-trimpath','-o',exe,'.'],cwd=installer,env=dict(env,GOOS='windows',GOARCH=arch),check=True)
+        subprocess.run([go,'build','-trimpath','-ldflags',f'-X main.dashboardRelease={build_id}','-o',exe,'.'],cwd=installer,env=dict(env,GOOS='windows',GOARCH=arch),check=True)
         name = f'{folder}/SupraLinkInstaller.exe'
         files[name] = exe.read_bytes()
 files['SHA256SUMS.txt'] = ''.join(f'{sha256(data).hexdigest()}  {name}\n'
