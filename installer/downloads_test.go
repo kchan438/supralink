@@ -4,6 +4,8 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"debug/pe"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -59,9 +61,13 @@ func TestOfflineReleaseAndChart(t *testing.T) {
 	if err := store.download(ctx, "1", "test"); err != nil {
 		t.Fatal(err)
 	}
+	if got := store.view("").ChartDigest; got != digest(compatibilityData) {
+		t.Fatal("bundled chart digest", got)
+	}
 	if err := store.refreshChart(ctx, "test"); err != nil {
 		t.Fatal(err)
 	}
+	chartDigest := digest(chart)
 	chart = []byte(`{"schema_version":1,"reference_profiles":{"invalid":{"core":"invalid"}}}`)
 	if err := store.refreshChart(ctx, "test"); err == nil {
 		t.Fatal("accepted invalid chart")
@@ -74,7 +80,7 @@ func TestOfflineReleaseAndChart(t *testing.T) {
 	server.Close()
 	offline := offlineStore{root: store.root}
 	view := offline.view("")
-	if len(view.Saved) != 1 || filepath.Base(view.Saved[0].ArchivePath) != dashboardArchive || view.PreferredID != "1" || !strings.HasPrefix(view.Chart, "Saved ") {
+	if view.ChartDigest != chartDigest || len(view.Saved) != 1 || filepath.Base(view.Saved[0].ArchivePath) != dashboardArchive || view.PreferredID != "1" || !strings.HasPrefix(view.Chart, "Saved ") {
 		t.Fatal(view)
 	}
 	b, err := offline.build("1")
@@ -102,8 +108,39 @@ func TestOfflineReleaseAndChart(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(store.root, "releases", "1", "payload", "BoostDeck", dashboardFiles[0]), []byte("changed"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Remove(filepath.Join(store.root, "releases", "1", "payload", "BoostDeck", dashboardFiles[1])); err != nil {
+		t.Fatal(err)
+	}
+	if view := offline.view(""); len(view.Saved) != 1 || view.PreferredID != "1" {
+		t.Fatalf("failed to repair offline: %+v", view)
+	}
+	repaired, err := offline.build("1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range dashboardFiles {
+		got, err := os.ReadFile(filepath.Join(store.root, "releases", "1", "payload", "BoostDeck", name))
+		if err != nil || string(got) != "downloaded "+name {
+			t.Fatalf("repair %s: %v", name, err)
+		}
+	}
+	dir := filepath.Join(store.root, "releases", "1")
+	if err := os.WriteFile(filepath.Join(dir, dashboardArchive), []byte("damaged ZIP"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(dir, "payload", "BoostDeck", dashboardFiles[0])); err != nil {
+		t.Fatal(err)
+	}
+	if view := offline.view(""); len(view.Saved) != 0 || view.PreferredID != "" || !strings.Contains(view.Message, "v1") {
+		t.Fatalf("unusable release shown as ready: %+v", view)
+	}
 	if _, err := offline.build("1"); err == nil {
-		t.Fatal("used damaged payload")
+		t.Fatal("used damaged ZIP for repair")
+	}
+	// A concurrent cache repair or loss after verification cannot change a running install.
+	data, err := fs.ReadFile(repaired.source, "payload/BoostDeck/"+dashboardFiles[0])
+	if err != nil || string(data) != "downloaded "+dashboardFiles[0] {
+		t.Fatal("verified build changed on disk", err)
 	}
 }
 
@@ -114,8 +151,8 @@ func TestLegacyDownloadVerifiesTaggedDashboard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range dashboardFiles {
-		fmt.Fprintf(w, "released %s\n", name)
+	if _, err = w.Write(legacyFixture(t)); err != nil {
+		t.Fatal(err)
 	}
 	if err = z.Close(); err != nil {
 		t.Fatal(err)
@@ -152,8 +189,68 @@ func TestLegacyDownloadVerifiesTaggedDashboard(t *testing.T) {
 	if err != nil || !bytes.Equal(data, buf.Bytes()) {
 		t.Fatal("installer ZIP not preserved", err)
 	}
+	srv.Close()
+	dir := filepath.Join(store.root, "releases", "3", "payload", "BoostDeck")
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	offline := offlineStore{root: store.root}
+	if v := offline.view(""); len(v.Saved) != 1 || v.PreferredID != "3" {
+		t.Fatalf("legacy ZIP failed offline repair: %+v", v)
+	}
+	for _, name := range dashboardFiles {
+		got, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil || string(got) != "released "+name {
+			t.Fatalf("legacy repair %s: %v", name, err)
+		}
+	}
 	view, err := json.Marshal(store.view(""))
 	if err != nil || bytes.Contains(view, []byte("Bearer")) {
 		t.Fatal("invalid offline library")
 	}
+}
+
+// A tiny x64 PE/COFF image with the string records and bytes used by Go embed.FS.
+func legacyFixture(t *testing.T) []byte {
+	t.Helper()
+	const sectionOffset = 512
+	const sectionSize = 2048
+	const rva = 0x1000
+	const base = 0x140000000
+	const sectionVA = base + rva
+	section := make([]byte, sectionSize)
+	next := 48 * len(dashboardFiles)
+	for i, name := range dashboardFiles {
+		path := "payload/BoostDeck/" + name
+		data := "released " + name
+		rec := section[i*48:]
+		binary.LittleEndian.PutUint64(rec, uint64(sectionVA+next))
+		binary.LittleEndian.PutUint64(rec[8:], uint64(len(path)))
+		next += copy(section[next:], path)
+		binary.LittleEndian.PutUint64(rec[16:], uint64(sectionVA+next))
+		binary.LittleEndian.PutUint64(rec[24:], uint64(len(data)))
+		next += copy(section[next:], data)
+	}
+	var headers bytes.Buffer
+	dos := make([]byte, 64)
+	copy(dos, "MZ")
+	binary.LittleEndian.PutUint32(dos[60:], 64)
+	headers.Write(dos)
+	headers.WriteString("PE\x00\x00")
+	optional := pe.OptionalHeader64{Magic: 0x20b, ImageBase: base, NumberOfRvaAndSizes: 16}
+	write := func(v any) {
+		t.Helper()
+		if err := binary.Write(&headers, binary.LittleEndian, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(pe.FileHeader{Machine: pe.IMAGE_FILE_MACHINE_AMD64, NumberOfSections: 1, SizeOfOptionalHeader: uint16(binary.Size(optional))})
+	write(optional)
+	sectionHeader := pe.SectionHeader32{VirtualAddress: rva, VirtualSize: sectionSize, SizeOfRawData: sectionSize, PointerToRawData: sectionOffset}
+	copy(sectionHeader.Name[:], ".rdata")
+	write(sectionHeader)
+	exe := make([]byte, sectionOffset+sectionSize)
+	copy(exe, headers.Bytes())
+	copy(exe[sectionOffset:], section)
+	return exe
 }
