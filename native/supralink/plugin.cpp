@@ -425,10 +425,15 @@ public:
     template<unsigned State> bool visibility(const bmw::Parcel& p) {
         bool shown;
         if(!p.readBool(shown)) return true;
-        footerFocus[State==102].visibility(shown);
+        const unsigned previousFooter=expanded::footerState(visibleStates);
         unsigned bit=State==102?2:1;
         bool wasShown=visibleStates!=0;
         if(shown) visibleStates|=bit; else visibleStates&=~bit;
+        const unsigned currentFooter=expanded::footerState(visibleStates);
+        if(previousFooter!=currentFooter) {
+            if(previousFooter) footerFocus[previousFooter==102].visibility(false);
+            if(currentFooter) footerFocus[currentFooter==102].visibility(true,topics.page);
+        }
         if(shown) setTireOptions(State==102);
         uint64_t now=milliseconds();
         if(State==102) {
@@ -451,6 +456,7 @@ public:
             }
             if(!wasShown && topics.page==G_METER_PAGE) sendPage();
             refresh(now);
+            if(previousFooter!=currentFooter) triggerEvent(expanded::footerEvent(currentFooter,topics.page));
         } else {
             if(wasShown && topics.page==G_METER_PAGE) {
                 acceleration.disconnect(*this); meter.interrupt();
@@ -696,7 +702,7 @@ public:
                 int page=fullscreen.swipePage(topics.page);
                 if(page!=topics.page) {
                     select(page);
-                    triggerEvent(2400+page); // native footer follows the swipe for the next knob turn
+                    triggerEvent(expanded::footerEvent(102,page));
                 }
             }
             if(!ready) {

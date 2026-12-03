@@ -53,6 +53,43 @@ def test_release_ui():
         checks.pop().fulfill(json=check_result)
         expect(check).to_be_enabled()
         expect(install).to_be_disabled()
+        # The chart can finish updating between an install request and a
+        # nonterminal trust/password response. That prompt must not authorize a retry.
+        charts = []
+        page.route("**/app/chart", lambda route: charts.append(route))
+        dialog = page.locator("#operation")
+
+        def begin_install():
+            check.click()
+            checks.pop().fulfill(json=check_result)
+            expect(install).to_be_enabled()
+            update.click()
+            install.click()
+            page.locator("#next").click()
+            page.locator("#next").click()
+            expect(page.locator("#meter")).to_be_visible()
+
+        begin_install()
+        chart_response["ChartDigest"] = "chart-d"
+        charts.pop().fulfill(json=chart_response)
+        expect(update).to_be_enabled()
+        checks.pop().fulfill(json={"State": "trust", "Head": "fixture", "Fingerprint": "example"})
+        expect(dialog).to_be_hidden()
+        expect(page.locator("#vehicleStatus")).to_contain_text("Check compatibility again")
+        expect(install).to_be_disabled()
+
+        # A late catalog or chart response must preserve the installation
+        # receipt, including the only displayed copy of the backup path.
+        begin_install()
+        receipt = "SupraLink installed. Save your backup path: fixture/GaugeDeck-example"
+        checks.pop().fulfill(json={"State": "installed", "Message": receipt})
+        expect(dialog).to_be_hidden()
+        chart_response.update(ChartDigest="chart-e", Message="Download the offline files again for v2.")
+        charts.pop().fulfill(json=chart_response)
+        expect(update).to_be_enabled()
+        expect(page.locator("#restart")).to_be_visible()
+        expect(page.locator("#vehicleStatus")).to_have_text(receipt)
+        expect(page.locator("#downloadStatus")).to_have_text(chart_response["Message"])
         browser.close()
 
 

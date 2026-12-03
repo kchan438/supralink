@@ -9,21 +9,33 @@ void *dlopen(const char*,int), *dlsym(void*,const char*);
 int dlclose(void*);
 }
 namespace expanded {
+inline unsigned footerState(unsigned visibleStates) {
+    if(visibleStates&2) return 102;
+    return (visibleStates&1)?100:0;
+}
+inline unsigned footerEvent(unsigned state,unsigned page) { return (state==102?2400:2500)+page; }
+
 // Each RHMI state owns a separate footer. Entering it can focus its first
 // button (Overview) before or after the visibility notification.
 class FooterFocus {
     bool initial, visible;
+    unsigned entryPage;
 public:
-    FooterFocus():initial(true),visible(false) {}
-    void visibility(bool shown) {
+    FooterFocus():initial(true),visible(false),entryPage(0) {}
+    void visibility(bool shown,unsigned page=0) {
         visible=shown;
-        if(!shown) initial=true;
+        initial=true;
+        entryPage=page;
     }
     bool selects(unsigned page,bool gained) {
-        if(!gained && !visible) return false;
-        bool defaultOnEntry=initial && page==0;
+        if(!visible) return false;
+        if(!gained) {
+            if(page==entryPage) initial=false;
+            return false;
+        }
+        if(initial && page==0) return false;
         initial=false;
-        return gained && !defaultOnEntry;
+        return true;
     }
 };
 

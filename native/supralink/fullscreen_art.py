@@ -19,8 +19,9 @@ def add_view(app):
     states = app.find("hmiStates")
     events = ET.Element("events")
     app.insert(list(app).index(states), events)
-    for page in range(len(TAB_ACTIONS)):
-        ET.SubElement(events, "focusEvent", id=str(2400 + page), target=str(2350 + page))
+    for first_event, first_button in ((2400, 2350), (2500, 350)):
+        for page in range(len(TAB_ACTIONS)):
+            ET.SubElement(events, "focusEvent", id=str(first_event + page), target=str(first_button + page))
     standard = states.find("hmiState[@id='100']")
     expanded = deepcopy(standard)
     expanded.attrib.update(id="102", parentId="100")

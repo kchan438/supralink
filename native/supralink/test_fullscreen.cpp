@@ -10,7 +10,7 @@ extern "C" int uncompress(unsigned char*,unsigned long*,const unsigned char*,uns
 namespace {
 unsigned char frame[446][1172*4+16];
 unsigned posts, windows, contexts;
-bool reject;
+bool reject, rejectVisibility;
 struct Touch { int type,id,x,y; };
 Touch queue[32], current;
 int count, next, sensitivity, events;
@@ -38,6 +38,7 @@ int dropContext(void*) { --contexts; return 0; }
 int set(void*,int k,const int *v) {
     if(k==40) assert(v[0]==1280 && v[1]==480);
     if(k==57) sensitivity=*v;
+    if(k==51 && rejectVisibility) return -1;
     return 0;
 }
 int buffers(void*,int n) { assert(n==2); return 0; }
@@ -69,22 +70,27 @@ int main() {
     assert(meter && expanded::boundsProperties[0]==20 && expanded::boundsProperties[1]==21);
     assert(meter->standard[0]==823 && meter->standard[1]==422);
     assert(meter->fullscreen[0]==873 && meter->fullscreen[1]==440);
+    assert(expanded::footerState(0)==0 && expanded::footerState(1)==100);
+    assert(expanded::footerState(2)==102 && expanded::footerState(3)==102);
+    assert(expanded::footerEvent(100,5)==2505 && expanded::footerEvent(102,5)==2405);
 
     // The incoming state can report its default Overview focus on either
     // side of visibility. The first real move must select its tab.
     expanded::FooterFocus focus;
-    focus.visibility(true);
+    focus.visibility(true,2);
     assert(!focus.selects(0,true));
+    assert(!focus.selects(3,false) && !focus.selects(0,true));
     assert(focus.selects(2,true));
     focus.visibility(false);
+    assert(!focus.selects(4,true)); // delayed event from the footer that went behind the child
     assert(!focus.selects(0,true));
-    focus.visibility(true);
+    focus.visibility(true,3);
     assert(focus.selects(3,true));
     focus.visibility(false);
-    focus.visibility(true);
+    focus.visibility(true,1);
     assert(focus.selects(1,true)); // no initial Overview event
     focus.visibility(false);
-    focus.visibility(true);
+    focus.visibility(true,1);
     assert(!focus.selects(1,false)); // moving from a restored tab to Overview
     assert(focus.selects(0,true));
 
@@ -134,10 +140,14 @@ int main() {
     v.present(); assert(posts==2);
     assert(!std::memcmp(&frame[423][825*4],"\x78\xdf\xff\xff",4));
     v.close(); assert(!v.active() && !contexts && !windows && !events);
+    rejectVisibility=true;
+    assert(!v.open() && !v.active() && !contexts && !windows && !events);
+    rejectVisibility=false;
     assert(v.open());
     touch(102,5,630,245); assert(v.swipePage(2)==2);
     reject=true; v.image(77,5100); v.present();
-    assert(!v.active() && !contexts && !windows);
+    assert(!v.active() && !contexts && !windows && !events);
+    reject=false;
     inputAvailable=false;
     assert(v.open() && sensitivity==2 && !events && v.swipePage(2)==2);
     v.close();

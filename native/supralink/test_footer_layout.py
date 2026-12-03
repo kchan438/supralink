@@ -38,14 +38,15 @@ class FooterLayoutTest(unittest.TestCase):
                     previous_right = x + width
                 self.assertEqual(focusable, list(range(first_id, first_id + 6)))
 
-    def test_fullscreen_focus_events_target_each_page_button(self):
-        for page, action in enumerate((48,49,50,51,52,54)):
-            with self.subTest(page=page):
-                event = self.app.find(f"events/focusEvent[@id='{2400 + page}']")
-                self.assertIsNotNone(event)
-                button = self.app.find(f"hmiStates/hmiState[@id='102']/components/button[@id='{event.get('target')}']")
-                self.assertIsNotNone(button)
-                self.assertEqual(int(button.get("action")), action)
+    def test_focus_events_target_each_page_button_in_both_views(self):
+        for state, first_event in ((100, 2500), (102, 2400)):
+            for page, action in enumerate((48,49,50,51,52,54)):
+                with self.subTest(state=state, page=page):
+                    event = self.app.find(f"events/focusEvent[@id='{first_event + page}']")
+                    self.assertIsNotNone(event)
+                    button = self.app.find(f"hmiStates/hmiState[@id='{state}']/components/button[@id='{event.get('target')}']")
+                    self.assertIsNotNone(button)
+                    self.assertEqual(int(button.get("action")), action)
 
 
 if __name__ == "__main__":

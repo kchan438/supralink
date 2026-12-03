@@ -122,7 +122,7 @@ func main() {
 					}
 				}
 			}
-			if err != nil {
+			if err != nil && action != "chart" {
 				message = err.Error()
 			}
 			view := downloads.view(message)
