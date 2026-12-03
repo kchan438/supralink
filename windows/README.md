@@ -4,7 +4,9 @@ Installs the six-page SupraLink dashboard for NBTevo_T24081I and the 1280 × 480
 
 ## Prepare for an offline installation
 
-While the laptop has internet access, open **Private GitHub repository access** and enter a token with read-only Contents access to the private SupraLink repository. Choose **Refresh releases**, select a version, then **Download for offline use**. This saves the original Windows installer ZIP, verifies its GitHub SHA-256 digest, and prepares its dashboard files. Expand **Saved installer file** for the path.
+Run **SupraLink-Setup-Windows.exe** once on Windows x64 or ARM64. Setup adds **SupraLink Installer** to your Start menu. If the app asks for WebView2, install the [Microsoft Edge WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), then reopen the app.
+
+While the laptop has internet access, open **Private GitHub repository access** and enter a token with read-only Contents access to the private SupraLink repository. Choose **Refresh releases**, select a version, then **Download for offline use**. This saves the selected dashboard ZIP (or the original Windows installer ZIP for an older release), verifies its GitHub SHA-256 digest, and prepares its dashboard files. Expand **Saved release file** for the path.
 
 Downloading a release also refreshes the firmware compatibility chart from the default branch. **Update chart** refreshes it independently. If a refresh fails, the app shows the error and uses the last valid saved chart or its bundled chart. At the car, open the installer and select the saved version. **Check compatibility** and installation use files on the laptop and the wired ENET connection. The report identifies the selected release.
 
@@ -18,11 +20,11 @@ A known label with a different pair requires a second capture. A new label with 
 
 ## Connecting to the Supra
 
-1. Extract the entire ZIP on the Surface. Run **Open SupraLink Installer.cmd**. It selects the executable for your processor and opens a local browser page.
+1. Open **SupraLink Installer** from Start. Select the saved release.
    To check before going to the car, open **Connection settings → Check this PC for a saved key**. This reads the local agent’s key availability. The head unit determines whether a key is authorized when you connect.
 2. Park the car, wake iDrive, connect over wired ENET, and use the same authorized service connection you used for the original ID6Apps installation.
 3. Choose **Check compatibility** and verify the head-unit fingerprint. The installer tries the existing service connection and keys available to the Windows OpenSSH agent. If the head unit accepts one, the check proceeds automatically. If it requires another credential, the installer then offers a service password field. An earlier installation by itself does not enroll a key on the car. Check the reported firmware, display and diagnostic gateway.
-4. Choose **Install SupraLink** and confirm. Keep iDrive awake through verification. Save the backup path shown on success.
+4. Choose **Install SupraLink** and confirm. Enter the head-unit service password or leave the field empty to use your authorized key. The dialog shows staging, backup, publication and file verification. Keep iDrive awake through verification. Save the backup path shown on success.
 5. While parked, hold the volume knob until the display goes dark (about 30–45 seconds), then release it. If the display stays off, press the volume/power knob once. Watch for the Supra startup animation. When the menu returns, open **My Vehicle → SupraLink**. Check the live readings. AFR uses BoostDeck’s measured-lambda signal. Each tire reports its own pressure and temperature. Compare each corner with the factory tire screen once it has readings.
 
 Turn the iDrive knob or tap a footer icon to change pages. Oil pressure appears below AFR on Home. G-meter shows live oil pressure and RPM and records the minimum PSI and corresponding RPM from the last sustained turn. Tap a temperature tile to change its units. The blue bar displays the driver’s accelerator percentage. The red bar displays the numeric brake-contact percentage reported by CDS. Both update in the head unit. While parked, press and release each pedal separately and check its bar. A valid zero shows 0%. Missing or out-of-range readings show a dash.

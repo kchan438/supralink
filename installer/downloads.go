@@ -21,6 +21,7 @@ import (
 )
 
 const releaseArchive = "SupraLink-Installer-T24081I-Fullscreen-Windows.zip"
+const dashboardArchive = "SupraLink-Dashboard.zip"
 const githubRepoAPI = "https://api.github.com/repos/kchan438/supralink"
 
 var dashboardFiles = []string{"BoostDeck.manifest", "BoostDeck.xml", "BoostDeck_ALL_Images.zip", "boostdeck-collector-qnx", "libBoostDeck.so"}
@@ -28,6 +29,7 @@ var dashboardFiles = []string{"BoostDeck.manifest", "BoostDeck.xml", "BoostDeck_
 type releaseOption struct {
 	ID, Tag, Digest string
 	Beta            bool
+	Archive         string `json:",omitempty"`
 }
 type preparedRelease struct {
 	Release releaseOption
@@ -44,10 +46,11 @@ type savedRelease struct {
 }
 
 type offlineView struct {
-	Releases       []releaseOption
-	Saved          []savedRelease
-	Chart, Message string
-	PreferredID    string
+	Releases                []releaseOption
+	Saved                   []savedRelease
+	Chart, Message          string
+	ChartResult, ChartError string
+	PreferredID             string
 }
 
 func (s *offlineStore) get(ctx context.Context, endpoint, accept, token string, limit int64) ([]byte, error) {
@@ -103,11 +106,19 @@ func (s *offlineStore) refreshReleases(ctx context.Context, token string) error 
 			if r.Draft || r.Tag == "" {
 				continue
 			}
+			var selected releaseOption
 			for _, a := range r.Assets {
-				if a.Name == releaseArchive && a.ID > 0 && strings.HasPrefix(a.Digest, "sha256:") && sha256Text.MatchString(a.Digest[7:]) {
-					options = append(options, releaseOption{strconv.FormatInt(a.ID, 10), r.Tag, a.Digest[7:], r.Prerelease})
+				if (a.Name != releaseArchive && a.Name != dashboardArchive) || a.ID <= 0 || !strings.HasPrefix(a.Digest, "sha256:") || !sha256Text.MatchString(a.Digest[7:]) {
+					continue
+				}
+				selected = releaseOption{ID: strconv.FormatInt(a.ID, 10), Tag: r.Tag, Digest: a.Digest[7:], Beta: r.Prerelease}
+				if a.Name == dashboardArchive {
+					selected.Archive = dashboardArchive
 					break
 				}
+			}
+			if selected.ID != "" {
+				options = append(options, selected)
 			}
 		}
 		if len(releases) < 100 {
@@ -118,6 +129,13 @@ func (s *offlineStore) refreshReleases(ctx context.Context, token string) error 
 	sort.SliceStable(options, func(i, j int) bool { return !options[i].Beta && options[j].Beta })
 	s.releases = options
 	return nil
+}
+
+func (o releaseOption) archiveName() string {
+	if o.Archive == dashboardArchive {
+		return dashboardArchive
+	}
+	return releaseArchive
 }
 
 func (s *offlineStore) chartPath() string {
@@ -184,7 +202,11 @@ func (s *offlineStore) view(message string) offlineView {
 	var recent time.Time
 	for _, entry := range dirs {
 		if meta, dir, err := s.saved(entry.Name()); err == nil {
-			v.Saved = append(v.Saved, savedRelease{meta.Release, filepath.Join(dir, releaseArchive)})
+			archive := filepath.Join(dir, meta.Release.archiveName())
+			if info, err := os.Stat(archive); err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
+				continue
+			}
+			v.Saved = append(v.Saved, savedRelease{meta.Release, archive})
 			if info, err := os.Stat(filepath.Join(s.root, "releases", entry.Name(), "release.json")); err == nil && info.ModTime().After(recent) {
 				recent, v.PreferredID = info.ModTime(), meta.Release.ID
 			}
@@ -227,7 +249,7 @@ func (s *offlineStore) download(ctx context.Context, id, token string) error {
 	release := s.releases[index]
 	if meta, dir, err := s.saved(id); err == nil && meta.Release == release {
 		if _, err = s.build(id); err == nil {
-			archive, readErr := os.ReadFile(filepath.Join(dir, releaseArchive))
+			archive, readErr := os.ReadFile(filepath.Join(dir, meta.Release.archiveName()))
 			if readErr == nil && digest(archive) == release.Digest {
 				now := time.Now()
 				return os.Chtimes(filepath.Join(dir, "release.json"), now, now)
@@ -290,7 +312,7 @@ func (s *offlineStore) download(ctx context.Context, id, token string) error {
 		}
 		meta.Files[name] = digest(data)
 	}
-	if err = os.WriteFile(filepath.Join(dir, releaseArchive), archive, 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(dir, meta.Release.archiveName()), archive, 0600); err != nil {
 		return err
 	}
 	encoded, err := json.Marshal(meta)

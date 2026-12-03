@@ -172,6 +172,9 @@ func (registry firmwareRegistry) report(result inspection, release string) strin
 }
 
 func (response *outcome) attachReport(result inspection, build dashboardBuild) {
+	response.AppHash, response.CoreHash = result.frameworks.app, result.frameworks.core
+	response.ReferenceMatches = build.registry.matchingReferences(result.frameworks)
+	response.ReferenceConflict = build.registry.conflicts(result)
 	response.Firmware = result.Version
 	response.Display = result.Display
 	response.CompatibilityReport = build.registry.report(result, build.release)

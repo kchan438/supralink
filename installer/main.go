@@ -12,9 +12,7 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -96,7 +94,7 @@ func main() {
 				return
 			}
 			var err error
-			var message string
+			var message, chartResult, chartError string
 			ctx, cancel := context.WithTimeout(r.Context(), 3*time.Minute)
 			defer cancel()
 			switch strings.TrimPrefix(r.URL.Path, prefix) {
@@ -107,22 +105,28 @@ func main() {
 				}
 			case "chart":
 				err = downloads.refreshChart(ctx, in.Token)
-				message = "Compatibility chart updated."
+				if err == nil {
+					chartResult = "Chart updated"
+				} else {
+					chartError = err.Error()
+				}
 			case "download":
 				err = downloads.download(ctx, in.ID, in.Token)
 				if err == nil {
 					message = "Release saved for offline use."
 					if chartErr := downloads.refreshChart(ctx, in.Token); chartErr != nil {
-						message += " Chart refresh failed. The available chart will be used. " + chartErr.Error()
+						chartError = chartErr.Error()
 					} else {
-						message += " Compatibility chart updated."
+						chartResult = "Chart updated"
 					}
 				}
 			}
 			if err != nil {
 				message = err.Error()
 			}
-			reply(downloads.view(message))
+			view := downloads.view(message)
+			view.ChartResult, view.ChartError = chartResult, chartError
+			reply(view)
 		case "local-keys":
 			reply(inspection{Result: localKeyStatus(openLocalAgent)})
 		case "install":
@@ -139,6 +143,21 @@ func main() {
 				reply(outcome{Message: err.Error()})
 				return
 			}
+			if !in.CheckOnly && r.Header.Get("Accept") == "application/x-ndjson" {
+				w.Header().Set("Content-Type", "application/x-ndjson")
+				enc := json.NewEncoder(w)
+				in.progress = func(percent int, phase string) {
+					_ = enc.Encode(struct {
+						Percent int
+						Phase   string
+					}{percent, phase})
+					_ = http.NewResponseController(w).Flush()
+				}
+				in.progress(0, "Connecting to the head unit")
+				result := perform(in, build)
+				_ = enc.Encode(struct{ Result outcome }{result})
+				return
+			}
 			reply(perform(in, build))
 		case "quit":
 			reply(inspection{Result: "Installer closed."})
@@ -149,15 +168,10 @@ func main() {
 	})
 	server := http.Server{Handler: mux, ReadHeaderTimeout: 4 * time.Second, ReadTimeout: 6 * time.Second, WriteTimeout: 4 * time.Minute, IdleTimeout: 35 * time.Second, MaxHeaderBytes: 8192}
 	fmt.Println(url)
-	if !*noBrowser {
-		switch runtime.GOOS {
-		case "darwin":
-			_ = exec.Command("/usr/bin/open", url).Start()
-		case "windows":
-			_ = exec.Command("rundll32.exe", "url.dll,FileProtocolHandler", url).Start()
-		default:
-			_ = exec.Command("xdg-open", url).Start()
-		}
+	serve := func() { _ = server.Serve(listener) }
+	if *noBrowser {
+		serve()
+		return
 	}
-	_ = server.Serve(listener)
+	serveApp(&server, url, cacheDir, serve)
 }

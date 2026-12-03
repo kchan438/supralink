@@ -38,7 +38,7 @@ func TestOfflineReleaseAndChart(t *testing.T) {
 				w.WriteHeader(403)
 				return
 			}
-			fmt.Fprintf(w, `[{"tag_name":"v2-beta","prerelease":true,"assets":[{"id":2,"name":%q,"digest":"sha256:%s"}]},{"tag_name":"v1","assets":[{"id":1,"name":%q,"digest":"sha256:%s"}]}]`, releaseArchive, goodDigest, releaseArchive, goodDigest)
+			fmt.Fprintf(w, `[{"tag_name":"v2-beta","prerelease":true,"assets":[{"id":2,"name":%q,"digest":"sha256:%s"}]},{"tag_name":"v1","assets":[{"id":7,"name":%q,"digest":"sha256:%s"},{"id":1,"name":%q,"digest":"sha256:%s"}]}]`, releaseArchive, goodDigest, releaseArchive, goodDigest, dashboardArchive, goodDigest)
 		case "/contents/installer/compatibility-registry.json":
 			w.Write(chart)
 		case "/releases/assets/1", "/releases/assets/2":
@@ -74,7 +74,7 @@ func TestOfflineReleaseAndChart(t *testing.T) {
 	server.Close()
 	offline := offlineStore{root: store.root}
 	view := offline.view("")
-	if len(view.Saved) != 1 || view.PreferredID != "1" || !strings.HasPrefix(view.Chart, "Saved ") {
+	if len(view.Saved) != 1 || filepath.Base(view.Saved[0].ArchivePath) != dashboardArchive || view.PreferredID != "1" || !strings.HasPrefix(view.Chart, "Saved ") {
 		t.Fatal(view)
 	}
 	b, err := offline.build("1")

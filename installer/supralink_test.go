@@ -49,7 +49,17 @@ func TestSupraLinkUpgradeRetainsDashboardAndTireSettings(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			tx, err := install(shellFixture{dir: dir}, bundled, "169.254.76.53", panel{1280, 480}, false, apps[0])
+			lastPercent := 0
+			progress := func(percent int, phase string) {
+				if percent < lastPercent || percent >= 100 || phase == "" {
+					t.Fatalf("invalid install progress: %d after %d (%q)", percent, lastPercent, phase)
+				}
+				lastPercent = percent
+			}
+			tx, err := installWithProgress(shellFixture{dir: dir}, bundled, "169.254.76.53", panel{1280, 480}, false, progress, apps[0])
+			if err == nil && lastPercent != 99 {
+				t.Fatalf("missing final readback milestone: %d", lastPercent)
+			}
 			if err != nil {
 				t.Fatal(err)
 			}

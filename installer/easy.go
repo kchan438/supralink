@@ -8,6 +8,7 @@ import (
 )
 
 type request struct {
+	progress                            func(int, string)
 	DownloadID                          string
 	Apps                                []string
 	Head, Gateway, Local, Fingerprint   string
@@ -22,6 +23,9 @@ type outcome struct {
 	State, Message, Head, Gateway, Local, Fingerprint string
 	Firmware                                          string `json:",omitempty"`
 	Display                                           string `json:",omitempty"`
+	AppHash, CoreHash                                 string
+	ReferenceMatches                                  []string
+	ReferenceConflict                                 bool
 	CompatibilityReport                               string `json:",omitempty"`
 	ReportURL                                         string `json:",omitempty"`
 	RelatedReportsURL                                 string `json:",omitempty"`
@@ -121,6 +125,9 @@ func perform(in request, build dashboardBuild) (response outcome) {
 	if in.Uninstall {
 		return removeShiftDeck(runner, selection)
 	}
+	if in.progress != nil {
+		in.progress(10, "Checking firmware and display")
+	}
 	result := inspect(runner, settings, checkGateway, selection...)
 	defer func() { response.attachReport(result, build) }()
 	if !result.Ready {
@@ -135,7 +142,7 @@ func perform(in request, build dashboardBuild) (response outcome) {
 		}
 		return outcome{State: "checked", Message: fmt.Sprintf("Compatibility check passed. Gateway %s is reachable. You can install SupraLink.", target.Gateway)}
 	}
-	backup, err := install(runner, build.source, target.Gateway, result.screen, false, selection...)
+	backup, err := installWithProgress(runner, build.source, target.Gateway, result.screen, false, in.progress, selection...)
 	if err != nil {
 		if backup != "" {
 			return fail(fmt.Errorf("%w. Head-unit transaction folder %s", err, backup))

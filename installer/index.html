@@ -1,91 +1,113 @@
 <!doctype html>
-<html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SupraLink Installer</title>
-<style>
-:root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;color:#f1f4f8;background:#101318}
-*{box-sizing:border-box}
-[hidden]{display:none!important}
-body{margin:0;padding:clamp(1rem,5vw,3.5rem) 1rem}
-main{max-width:43rem;margin:auto}
-header{margin-bottom:1.75rem}
-h1{font-size:clamp(1.9rem,5vw,2.7rem);letter-spacing:-.04em;line-height:1.1;margin:0 0 .7rem}
-p{margin:.3rem 0 1rem;color:#b6c2ce}
-fieldset{border:1px solid #343c48;padding:0 1rem .3rem;border-radius:.7rem;margin:0 0 1.1rem;min-width:0}
-legend{font-weight:650;padding:0 .4rem}
-.options label{display:flex;align-items:center;gap:.8rem;padding:.82rem .2rem;cursor:pointer;min-height:3.3rem}
-.options label+label{border-top:1px solid #343c48}
-input[type=checkbox],input[type=radio]{width:1.17rem;height:1.17rem;accent-color:#74b8ff}
-details{margin:0 0 1.25rem;border:1px solid #343c48;border-radius:.7rem;padding:.8rem 1rem}
-summary{cursor:pointer;font-weight:620}
-.fields{display:grid;gap:.65rem;margin-top:.8rem}
-.fields label{display:grid;gap:.25rem;color:#d3dbe5}
-input:not([type=checkbox]):not([type=radio]),select,textarea{width:100%;padding:.6rem .7rem;background:#1c232d;color:inherit;border:1px solid #434e5f;border-radius:.35rem;font:inherit}
-.row{display:flex;gap:.7rem;flex-wrap:wrap}
-button{font:inherit;font-weight:650;border-radius:.45rem;border:1px solid #465367;padding:.65rem 1rem;background:#1c232d;color:inherit;cursor:pointer}
-.primary{color:#071728;background:#83c2ff;border-color:#83c2ff}
-button:disabled{opacity:.5;cursor:default}
-:focus-visible{outline:2px solid #83c2ff;outline-offset:3px}
-dialog{width:min(32rem,calc(100% - 2rem));background:#18202a;border:1px solid #52647a;border-radius:.75rem;color:inherit;padding:1.4rem}
-dialog::backdrop{background:#090d13d9}
-code{display:block;overflow-wrap:anywhere;margin-bottom:1rem}
-#status{margin-top:1rem;overflow-wrap:anywhere;white-space:pre-wrap}
-#status[data-error=true]{color:#ffaaa3}
-.prepare{display:grid;gap:.65rem;padding:1rem;border-radius:.7rem;border:1px solid #343c48;background:#161c24}
-.prepare label{display:grid;gap:.3rem}.prepare details{margin:0}.prepare p{margin:0}.prepare output{display:block;overflow-wrap:anywhere;user-select:all;font-size:.88rem}
-.prepare .note,#chart-status,#offline-status{font-size:.88rem}
-h2{font-size:1.15rem;margin:0 0 .55rem}
-#vehicle-connection{margin-top:1.4rem}
-.steps{margin:.4rem 0 1rem;padding-left:1.65rem;color:#d3dbe5}
-.steps li{padding-left:.25rem;margin:.27rem 0}
-.steps li::marker{color:#9bc9ef;font-weight:650}
-.chart-row{display:flex;align-items:center;justify-content:space-between;gap:.5rem 1rem;flex-wrap:wrap;border-top:1px solid #343c48;padding-top:.8rem}
-.chart-row strong,.chart-row span{display:block}
-.chart-row span{color:#b6c2ce}
-.chart-row button{background:transparent;font-size:.88rem;padding:.35rem .7rem}
-#private-access,#saved-file{padding:0;border:0;font-size:.88rem}
-#private-access summary,#saved-file summary{color:#b6c2ce}
-#private-access label{margin:.6rem 0 .3rem}
-.vehicle-specs{width:100%;border-collapse:collapse;margin:0 0 1rem;text-align:left}
-.vehicle-specs th,.vehicle-specs td{padding:.45rem .4rem;border-bottom:1px solid #343c48;overflow-wrap:anywhere}
-.vehicle-specs thead th{font-size:.82rem;font-weight:500;color:#b6c2ce}
-.vehicle-specs tbody th{font-weight:550}
-#restart{border-left:3px solid #83c2ff;padding-left:1rem;margin:1rem 0}
-#status:empty{display:none}
-</style>
-<main>
-<header>
-<h1>SupraLink Installer</h1>
-<p>Dashboard installer for Toyota GR Supra</p></header>
-<section class="prepare" aria-label="Offline preparation">
-<label for="release"><strong>Dashboard release</strong></label>
-<select id="release"><option value="">Bundled dashboard</option></select>
-<div class="row"><button id="download" type="button" class="primary" disabled>Download for offline use</button>
-<button id="refresh" type="button">Refresh releases</button></div>
-<p class="note">Internet access is required to browse releases, download the selected installer, and update the compatibility chart.</p>
-<details id="private-access"><summary>Private GitHub repository access</summary><label>Read-only repository token<input id="github-token" type="password" autocomplete="off"></label><p class="note">Invited testers use this token to download from the private SupraLink repository. It stays in this session.</p></details>
-<details id="saved-file" hidden><summary>Saved installer file</summary><output id="archive-path"></output></details>
-<p id="offline-status" role="status"></p>
-<div class="chart-row"><div><strong>Compatibility chart</strong><span id="chart-status">Bundled chart</span></div>
-<button type="button" id="update-chart">Update chart</button></div>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>SupraLink Installer</title><style>
+body{margin:0;background:#101318}main{--bg:#101318;--panel:#181d24;--field:#202731;--line:#394451;--text:#eef3f8;--muted:#b6c2ce;--blue:#91caff;color-scheme:dark;background:var(--bg);color:var(--text);font:15px/1.48 "Segoe UI",system-ui,sans-serif;padding:clamp(14px,3vw,30px);}
+main *{box-sizing:border-box}
+main [hidden]{display:none!important}
+main .inner{max-width:1100px;margin:auto}
+main .workspace{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start;align-content:start;margin-top:18px}
+main .steps{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:1fr;gap:18px}
+main .step-heading{display:flex;align-items:center;gap:9px}
+main .step-number{display:inline-grid;place-items:center;flex:none;min-width:1.8em;height:1.8em;border-radius:50%;background:var(--field);color:var(--blue);font-size:14px;font-weight:700}
+main header{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:8px}
+main h2{font-size:clamp(24px,4vw,33px);line-height:1.15;letter-spacing:-.03em;margin:0;color:var(--text)}
+main h3{font-size:17px;color:var(--text);margin:0}
+main p,main ol{margin:0}
+main .minor,main small{color:var(--muted);font-size:13px}
+main .stack{display:grid;gap:9px}
+main .prep{min-width:0;align-content:start;gap:14px;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:18px}
+main label{display:grid;gap:5px}
+main .line{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+main .actions{display:flex;gap:8px;flex-wrap:wrap}
+main button,main select{font:inherit;color:var(--text);background:var(--field);padding:7px 11px;border:1px solid var(--line);border-radius:5px}
+main button{font-weight:600;cursor:pointer}
+main select{width:100%}
+main button.primary{background:var(--blue);color:#102134;border-color:var(--blue)}
+main button:disabled{opacity:.45;cursor:default}
+main button:focus-visible,main select:focus-visible,main summary:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+main summary{cursor:pointer;color:var(--muted);font-weight:600}
+main .prep details{border-top:1px solid var(--line);padding-block:12px 2px}
+main details>*:not(summary){margin-top:12px}
+main .prep details>summary{padding-block:3px}
+main .saved-path{display:block;overflow-wrap:anywhere;user-select:all;font:13px/1.5 Consolas,monospace}
+main .value-line{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:10px}
+main .value-line code{background:transparent;color:var(--text);padding:0;white-space:normal;user-select:all}
+main [data-copy]{font-size:13px;min-width:68px;padding:4px 8px}
+main [data-copy][data-copied]{color:#86e2a7}
+main .hash-field{display:grid;gap:7px;margin-top:16px}
+main .hash-field strong{font-size:13px}
+main .chart{border-top:1px solid var(--line);padding-top:10px}
+main .chart-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px}
+main .chart-result{font-size:13px;font-weight:600}
+main ol{padding-left:24px}
+main li{padding-left:3px;margin:3px 0}
+main li::marker{color:var(--blue);font-weight:600}
+main table{width:100%;border-collapse:collapse;text-align:left;font-size:14px;color:var(--text)}
+main th,main td{padding:6px 4px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+main thead th{font-size:12px;font-weight:500;color:var(--muted)}
+main .result{border-left:3px solid var(--blue);padding-left:12px}
+main .hash-result{display:flex;align-items:baseline;gap:.55em;font-weight:600;color:var(--muted)}
+main [data-state="pass"]{color:#86e2a7}
+main [data-state="fail"]{color:#ff9999}
+main .hash-icon{font-size:1.1em;font-weight:700}
+main .status:empty{display:none}
+main .ready{display:flex;align-items:baseline;gap:.55em;font-weight:600}
+main .hash{font:12px/1.45 monospace;overflow-wrap:anywhere;color:var(--muted)}
+main .repo-link{display:flex;justify-content:flex-end;margin-top:15px}
+main .repo-link a{color:var(--blue);text-underline-offset:3px}
+main dialog{box-sizing:border-box;width:min(420px,calc(100% - 32px));padding:22px;margin:auto;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 18px 55px #0006}
+main dialog::backdrop{background:rgb(5 8 12 / 72%)}
+main dialog .stack{gap:16px}
+main dialog .actions{justify-content:flex-end}
+main dialog input{width:100%;font:inherit;color:var(--text);background:var(--field);border:1px solid var(--line);border-radius:5px;padding:8px 10px}
+main .install-meter{display:block;width:100%;height:12px;accent-color:var(--blue)}
+main .install-meter:where([value="100"]){accent-color:#86e2a7}
+main .progress-label{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:8px}
+main .progress-label #percent{font-variant-numeric:tabular-nums}
+@media(max-width:739px){
+  main .workspace,main .steps{grid-template-columns:minmax(0,1fr)}
+}
+@media(pointer:coarse){main [data-copy]{min-height:44px}}
+main .prep details:not([open])::details-content{content-visibility:visible;visibility:hidden}
+main .fields{display:grid;gap:10px}
+main input{width:100%;min-width:0;font:inherit;color:var(--text);background:var(--field);border:1px solid var(--line);border-radius:5px;padding:7px 11px}
+main #connection:not([open])::details-content{content-visibility:hidden}
+main .note,main .message{overflow-wrap:anywhere;white-space:pre-wrap}
+main .additional{margin:12px 0 0}
+main .additional a{color:var(--blue)}
+main .stack p:empty{display:none}
+main .progress-label{margin-top:10px}
+dialog:not([open]){display:none}
+</style></head><body><main>
+<div class="inner">
+<header><h2>SupraLink Installer</h2></header>
+<div class="workspace">
+<div class="steps">
+<section class="prep stack release">
+<h3 class="step-heading"><span class="step-number">1</span> Dashboard release</h3>
+<select id="release" aria-label="Dashboard release"><option value="">Bundled dashboard</option></select>
+<div class="actions"><button id="download" class="primary" type="button">Download for offline use</button><button id="refresh" type="button">Refresh releases</button></div>
+<p class="minor">Internet access is required to browse releases, download the selected build, and update the compatibility chart.</p>
+<details id="repoAccess"><summary>Private GitHub repository access</summary><div class="minor"><label>Read-only GitHub token<input type="password" id="repoToken" autocomplete="off"></label> The token stays in this app session.</div></details>
+<details id="savedFile" open hidden><summary>Saved release file</summary>
+<div class="value-line"><code class="saved-path" id="filename"></code><button type="button" data-copy="filename" aria-label="Copy installer file path">Copy</button></div></details>
+<p class="ready" data-state="pass" id="ready" role="status" hidden><span aria-hidden="true">✓</span> Ready for offline use</p>
+<p class="status" role="status" id="downloadStatus"></p>
+<div class="line chart">
+  <div><strong>Compatibility chart</strong><br><small id="chart">Bundled chart</small></div>
+  <div class="chart-actions">
+    <button id="update" type="button">Update chart</button>
+    <span class="chart-result" id="chartResult" role="status" aria-atomic="true"><span id="chartIcon" aria-hidden="true"></span> <span id="chartMessage"></span></span>
+  </div>
+</div>
 </section>
-<form id="installer" aria-labelledby="vehicle-connection">
-<h2 id="vehicle-connection">Vehicle connection</h2>
-<ol class="steps">
-<li>Park the Supra and wake iDrive.</li>
-<li>Connect the laptop to the car using wired ENET.</li>
-<li>Select <strong>Check compatibility</strong> to read the head unit.</li>
-</ol>
-<table class="vehicle-specs" aria-label="Dashboard requirements and vehicle readings">
-<thead><tr><th scope="col">Head unit</th><th scope="col">Dashboard target</th><th scope="col">Your Supra</th></tr></thead>
-<tbody><tr><th scope="row">Firmware</th><td>NBTevo_T24081I</td><td id="vehicle-firmware">Awaiting check</td></tr>
-<tr><th scope="row">Display size</th><td>1280 × 480</td><td id="vehicle-display">Awaiting check</td></tr></tbody>
-</table>
-<details id="nbt-connection">
+<section class="prep stack vehicle"><h3 class="step-heading"><span class="step-number">2</span> Vehicle connection</h3>
+<ol><li>Park the Supra and wake iDrive.</li><li>Connect the laptop to the car using wired ENET.</li><li>Select <strong>Check compatibility</strong> to read the head unit.</li></ol>
+<table aria-label="Dashboard target and vehicle readings"><thead><tr><th>Head unit</th><th>Dashboard target</th><th>Your Supra</th></tr></thead>
+<tbody><tr><th scope="row">Firmware</th><td>NBTevo_T24081I</td><td id="firmware">Awaiting check</td></tr><tr><th scope="row">Display size</th><td>1280 × 480</td><td id="display">Awaiting check</td></tr></tbody></table>
+<details id="connection">
 <summary>Connection settings</summary>
 <div class="fields">
-<label>Adapter<select id="adapter"><option value="enet">Wired ENET</option></select></label>
+
 <label>Head unit IP<input id="head" placeholder="Discover automatically" inputmode="decimal" autocomplete="off"></label>
 <label>Diagnostic gateway IP<input id="gateway" placeholder="169.254.21.3" inputmode="decimal" autocomplete="off"></label>
 <label>Firmware<input id="version" placeholder="Automatic or enter the full NBTevo code" autocomplete="off"></label>
@@ -94,210 +116,253 @@ h2{font-size:1.15rem;margin:0 0 .55rem}
 <span id="key-result" role="status"></span>
 </div>
 </details>
-<div class="row"><button id="check" type="submit">Check compatibility</button><button id="install" class="primary" disabled>Install SupraLink</button><button id="quit" type="button">Quit</button></div>
-</form>
-<p id="status" role="status" aria-live="polite"></p>
-<section id="restart" hidden aria-labelledby="restart-heading">
-<h2 id="restart-heading">Restart iDrive and check SupraLink</h2>
-<ol class="steps">
-<li>While parked, press and hold the head unit’s volume knob until the display goes dark (about 30–45 seconds), then release it.</li>
-<li>If the display stays off, press the volume/power knob once to turn the head unit back on.</li>
-<li>Watch for the Supra startup animation and wait for the iDrive menu.</li>
-<li>Open <strong>My Vehicle → SupraLink</strong>. Check that the dashboard opens, the controller changes pages, and live readings appear.</li>
-</ol>
+<div class="actions"><button id="check" type="button" disabled>Check compatibility</button><button id="install" class="primary" type="button" disabled>Install SupraLink</button></div>
+<p class="hash-result" id="hashResult" role="status" hidden><span class="hash-icon" id="hashIcon" aria-hidden="true"></span><span id="match"></span></p>
+<p class="status message" id="vehicleStatus" role="status"></p>
+<details id="report" open hidden><summary>Compatibility report</summary>
+<p class="minor" id="reportRelease"></p>
+<div class="hash-field"><strong>AppFramework SHA-256</strong><div class="value-line"><code class="hash" id="appHash"></code><button type="button" data-copy="appHash" aria-label="Copy AppFramework SHA-256">Copy</button></div></div>
+<div class="hash-field"><strong>CoreFramework SHA-256</strong><div class="value-line"><code class="hash" id="coreHash"></code><button type="button" data-copy="coreHash" aria-label="Copy CoreFramework SHA-256">Copy</button></div></div>
+<p class="minor" id="validation"></p>
+<div id="firmwareLinks" class="actions additional" hidden><a id="existing" target="_blank" rel="noreferrer">Find matching reports</a><a id="newReport" target="_blank" rel="noreferrer">Prepare GitHub report</a></div>
+</details>
 </section>
-<label id="compatibility-report-field" hidden>Compatibility report<textarea id="compatibility-report" rows="7" readonly></textarea></label>
-<div id="firmware-report-links" hidden>
-<p>Review the firmware, display, build and hashes above. Opening a link shares these details with GitHub. Submit the issue when ready.</p>
-<div class="row"><a id="existing-reports" target="_blank" rel="noreferrer">Find matching reports</a>
-<a id="new-report" target="_blank" rel="noreferrer">Prepare GitHub report</a></div>
 </div>
-<dialog id="trust">
-<h2 id="dialog-title">Trust this head unit?</h2>
-<p id="peer"></p><code id="fingerprint"></code>
-<form method="dialog" class="fields">
-<div id="password-field" hidden><label>Head-unit service password<input id="service-password" type="password" autocomplete="off"></label></div>
-<div class="row"><button value="cancel" formnovalidate>Cancel</button><button class="primary" value="continue" id="continue">Trust and continue</button></div>
-</form>
+<section class="stack result" id="restart" hidden><h3 class="step-heading"><span class="step-number">3</span> Restart iDrive and check SupraLink</h3>
+<ol><li>While parked, hold the head unit’s volume knob until the display goes dark (about 30–45 seconds), then release it.</li><li>If the display stays off, press the volume/power knob once to turn the head unit back on.</li><li>Watch for the Supra startup animation and wait for the iDrive menu.</li><li>Open <strong>My Vehicle → SupraLink</strong>. Check that the dashboard opens, the controller changes pages, and live readings appear.</li></ol></section>
+
+</div>
+<div class="repo-link"><a href="https://github.com/kchan438/supralink" target="_blank" rel="noopener noreferrer">SupraLink on GitHub</a></div>
+<dialog id="operation" aria-labelledby="promptTitle">
+  <div class="stack"><h3 id="promptTitle"></h3><p class="note" id="promptDetail"></p>
+    <label id="credential" hidden>Head-unit service password<input id="password" type="password" autocomplete="off"></label>
+    <div id="meter" hidden><div class="progress-label"><span id="phase" role="status"></span><span id="percent" aria-hidden="true"></span></div>
+      <progress id="progress" class="install-meter" max="100" aria-label="Installation progress"></progress></div>
+    <div class="actions"><button type="button" id="cancel">Cancel</button><button type="button" class="primary" id="next">Continue</button></div>
+  </div>
 </dialog>
-</main>
+<div role="status" class="minor" id="copyNotice"></div>
+</div></main>
 <script>
-const byID = id => document.getElementById(id);
-const form = byID('installer'), status = byID('status'), dialog = byID('trust');
-const check = byID('check'), install = byID('install'), quit = byID('quit');
-const release = byID('release'), download = byID('download');
-let savedPackages = new Map(), remotePackages = new Set();
-let preparing = false;
-function canCheck() { return !release.value || savedPackages.has(release.value); }
-function available() {
-  const path = savedPackages.get(release.value);
-  byID('saved-file').hidden = !path;
-  byID('archive-path').textContent = path || '';
-  download.disabled = preparing || !remotePackages.has(release.value);
-  check.disabled = preparing || !canCheck();
-  install.disabled = preparing || !canCheck() || !readyToInstall;
+'use strict';
+const $ = id => document.getElementById(id);
+const release = $('release'), dialog = $('operation');
+let saved = new Map(), online = [], busy = false, checked = null;
+let promptAction = null, selectedByOwner = false;
+
+function displayStatus(id, text, state='') {
+  $(id).textContent = text;
+  $(id).dataset.state = state;
 }
-function renderLibrary(data, action) {
-  const before = release.value;
-  const online = data.Releases || [], saved = data.Saved || [];
-  savedPackages = new Map(saved.map(r => [r.ID,r.ArchivePath]));
-  remotePackages = new Set(online.map(r => r.ID));
-  const options = [new Option('Bundled dashboard', '')];
-  for (const r of [...online, ...saved.filter(r => !remotePackages.has(r.ID))]) {
-    options.push(new Option(r.Tag + (r.Beta ? ' · Beta' : '') + (savedPackages.has(r.ID) ? ' · Saved on this laptop' : ''), r.ID));
-  }
-  release.replaceChildren(...options);
-  const preferred = action === 'releases' ? online[0]?.ID || data.PreferredID : data.PreferredID;
-  release.value = options.some(o => o.value === before) && (before || action === 'chart') ? before : preferred || '';
-  byID('chart-status').textContent = data.Chart;
+function controls() {
+  const selected = release.value;
+  const file = saved.get(selected);
+  $('filename').textContent = file?.ArchivePath || '';
+  $('savedFile').hidden = !file;
+  $('ready').hidden = !file;
+  $('download').disabled = busy || !online.some(r=>r.ID===selected);
+  $('download').textContent = file ? 'Download again' : 'Download for offline use';
+  $('check').disabled = busy || (!!selected && !file);
+  $('install').disabled = busy || !checked;
+  for(const id of ['release','refresh','update','connection','repoAccess']) $(id).inert = busy;
+}
+function clearCheck() {
+  checked = null;
+  $('restart').hidden = $('hashResult').hidden = $('report').hidden = true;
+  $('firmware').textContent = $('display').textContent = 'Awaiting check';
+  displayStatus('vehicleStatus','');
+  controls();
+}
+async function post(action, data, accept='application/json') {
+  const response = await fetch(action,{method:'POST',headers:{'Content-Type':'application/json','Accept':accept},body:JSON.stringify(data)});
+  if(!response.ok) throw new Error('The local installer could not complete the request.');
+  return response;
+}
+function chartFeedback(text, error) {
+  $('chartResult').dataset.state = text ? (error?'fail':'pass') : '';
+  $('chartIcon').textContent = text ? (error?'✕':'✓') : '';
+  $('chartMessage').textContent = text;
 }
 async function prepare(action) {
-  if (preparing) return;
-  preparing = true;
-  clearCheck(); report('');
-  form.inert = true;
-  byID('refresh').disabled = byID('update-chart').disabled = release.disabled = true;
-  available();
-  const status = byID('offline-status');
-  status.textContent = {download:'Downloading and verifying the installer and compatibility chart…', chart:'Updating compatibility chart…', releases:'Checking GitHub Releases…'}[action] || '';
-  try {
-    const data = await post(action, {ID:release.value,Token:action==='offline'?'':byID('github-token').value});
-    if (!data.Chart) throw new Error(data.Message || 'Could not read the download library.');
-    renderLibrary(data,action);
-    status.textContent = data.Message || (release.value && savedPackages.has(release.value) ? 'Ready for offline use.' : '');
-  } catch(error) { status.textContent = error.message; }
-  finally {
-    preparing = false;
-    form.inert = false;
-    byID('refresh').disabled = byID('update-chart').disabled = release.disabled = false;
-    available();
-  }
-}
-release.addEventListener('change', () => {
-  clearCheck(); report(''); available();
-  byID('offline-status').textContent = savedPackages.has(release.value) ? 'Ready for offline use.' : '';
-});
-byID('refresh').addEventListener('click',()=>prepare('releases'));
-byID('update-chart').addEventListener('click',()=>prepare('chart'));
-download.addEventListener('click',()=>prepare('download'));
-let pending;
-let readyToInstall = false;
-function clearCheck() {
-  byID('restart').hidden = true;
-  byID('vehicle-firmware').textContent = 'Awaiting check';
-  byID('vehicle-display').textContent = 'Awaiting check';
-  readyToInstall = false;
-  install.disabled = true;
-  byID('compatibility-report-field').hidden = true;
-  byID('compatibility-report').value = '';
-  byID('firmware-report-links').hidden = true;
-  byID('existing-reports').removeAttribute('href');
-  byID('new-report').removeAttribute('href');
-}
-form.addEventListener('input', () => {
+  if(busy)return;
+  const before=release.value;
+  busy=true;
   clearCheck();
-  report('');
-});
-function report(message, error = false) {
-  status.textContent = message;
-  status.dataset.error = error;
+  displayStatus('downloadStatus',({releases:'Checking GitHub Releases…',download:'Downloading and checking the selected release…'})[action]||'');
+  if(action==='chart') {
+    chartFeedback('',false);
+    $('chartMessage').textContent='Updating…';
+  }
+  try {
+    const response=await post(action,{ID:before,Token:action==='offline'?'':$('repoToken').value});
+    const data=await response.json();
+    if(!data.Chart) throw new Error(data.Message||'Could not read the download library.');
+    saved=new Map((data.Saved||[]).map(r=>[r.ID,r]));
+    online=data.Releases||[];
+    const versions=[...online,...[...saved.values()].filter(r=>!online.some(o=>o.ID===r.ID))];
+    release.replaceChildren(new Option('Bundled dashboard',''),...versions.map(r=>new Option(r.Tag+(r.Beta?' · Beta':'')+(saved.has(r.ID)?' · Saved':''),r.ID)));
+    const preserve=before && versions.some(r=>r.ID===before);
+    const keepSelection=(preserve && (action!=='releases' || selectedByOwner)) || (action==='chart' && !before);
+    release.value=keepSelection ? before : (online[0]?.ID || data.PreferredID || '');
+    $('chart').textContent=data.Chart;
+    if(data.ChartError || data.ChartResult)chartFeedback(data.ChartError||data.ChartResult,!!data.ChartError);
+    if(action==='download' && saved.has(before))$('savedFile').open=true;
+    displayStatus('downloadStatus',action==='chart' || data.Message==='Release saved for offline use.'?'':data.Message||'');
+  } catch(e) {
+    if(action==='chart')chartFeedback(e.message,true);
+    else displayStatus('downloadStatus',e.message,'fail');
+  } finally {busy=false;controls()}
 }
-async function post(action, payload) {
-  const response = await fetch(action, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)});
-  if (!response.ok) throw new Error('The local installer stopped responding.');
-  return response.json();
+$('download').onclick=()=>prepare('download');
+$('update').onclick=()=>prepare('chart');
+$('refresh').onclick=()=>prepare('releases');
+release.onchange=()=>{selectedByOwner=true;displayStatus('downloadStatus','');clearCheck()};
+$('repoToken').onchange=()=>{if($('repoToken').value)prepare('releases')};
+$('connection').oninput=clearCheck;
+$('local-keys').onclick=async()=>{
+  $('local-keys').disabled=true;
+  try {const r=await (await post('local-keys',{})).json();$('key-result').textContent=r.Result||r.Message}
+  catch(e){$('key-result').textContent=e.message}
+  finally{$('local-keys').disabled=false}
+};
+function showReport(r) {
+  $('firmware').textContent=r.Firmware||'Unavailable';
+  $('display').textContent=r.Display||'Unavailable';
+  $('report').hidden=$('hashResult').hidden=!r.CompatibilityReport;
+  if(!r.CompatibilityReport)return;
+  const complete=!!(r.AppHash && r.CoreHash);
+  const match=complete && r.ReferenceMatches?.length && !r.ReferenceConflict;
+  const state=match?'pass':complete?'fail':'';
+  $('hashResult').dataset.state=state;
+  $('hashIcon').textContent=match?'✓':complete?'✕':'…';
+  $('match').textContent=match?'Both hashes match the '+r.ReferenceMatches.join(', ')+' reference pair.':
+    r.ReferenceConflict?'Hash mismatch for the reported firmware.':complete?'No matching reference pair.':'Incomplete fingerprint.';
+  $('reportRelease').textContent=[r.Firmware,r.Display,r.CompatibilityReport.match(/^SupraLink build: (.*)$/m)?.[1]].filter(Boolean).join(' · ');
+  for(const [id,value] of [['appHash',r.AppHash],['coreHash',r.CoreHash]]) {
+    $(id).textContent=value||'Unavailable';
+    document.querySelector('[data-copy="'+id+'"]').disabled=!value;
+  }
+  $('validation').textContent=r.CompatibilityReport.match(/^SupraLink in-car validation: .*$/m)?.[0]||'';
+  $('firmwareLinks').hidden=!(r.ReportURL && r.RelatedReportsURL);
+  if(!$('firmwareLinks').hidden){$('existing').href=r.RelatedReportsURL;$('newReport').href=r.ReportURL}
+  $('report').open=true;
+}
+for(const button of document.querySelectorAll('[data-copy]')) {
+  let timeout;
+  button.onclick=async()=>{
+    const source=$(button.dataset.copy);
+    try {await navigator.clipboard.writeText(source.textContent)}
+    catch {
+      const range=document.createRange(),selection=getSelection();
+      range.selectNodeContents(source);selection.removeAllRanges();selection.addRange(range);
+      if(!document.execCommand('copy')){ $('copyNotice').textContent='Text selected. Press Ctrl+C to copy.';return }
+      selection.removeAllRanges();
+    }
+    $('copyNotice').textContent='';
+    button.textContent='Copied';button.dataset.copied='';
+    clearTimeout(timeout);
+    timeout=setTimeout(()=>{button.textContent='Copy';delete button.dataset.copied},1600);
+  };
+}
+function showPrompt(title,detail,label,action,needsPassword=false) {
+  $('promptTitle').textContent=title;$('promptDetail').textContent=detail;
+  $('credential').hidden=!needsPassword;$('password').value='';
+  $('meter').hidden=true;$('cancel').hidden=false;$('next').hidden=false;
+  $('next').textContent=label;promptAction=action;
+  if(!dialog.open)dialog.showModal();
+  (needsPassword?$('password'):$('cancel')).focus();
+}
+function dismiss() {
+  promptAction=null;$('password').value='';
+  if(dialog.open)dialog.close();
+}
+$('next').onclick=()=>{if(promptAction)promptAction()};
+$('password').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();$('next').click()}};
+$('cancel').onclick=()=>{dismiss();busy=false;controls()};
+dialog.oncancel=e=>{e.preventDefault();if(!$('cancel').hidden)$('cancel').click()};
+function progress(value,phase) {
+  $('phase').textContent=phase;
+  $('percent').textContent=value+'%';
+  $('progress').value=value;
+}
+async function installResponse(request) {
+  const response=await post('install',request,'application/x-ndjson');
+  if(!response.headers.get('content-type')?.includes('application/x-ndjson'))return response.json();
+  const reader=response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer='';
+  try {
+    while(true){
+      const {value,done}=await reader.read();
+      if(done)break;
+      buffer+=value;
+      let end;
+      while((end=buffer.indexOf('\n'))>=0){
+        const event=JSON.parse(buffer.slice(0,end));buffer=buffer.slice(end+1);
+        if(event.Result)return event.Result;
+        progress(event.Percent,event.Phase);
+      }
+    }
+    throw new Error('The install connection closed before verification. Check the head unit before retrying.');
+  } finally {reader.releaseLock()}
 }
 async function run(request) {
-  clearCheck();
-  document.querySelector('.prepare').inert = true;
-  form.inert = true;
-  check.disabled = true;
-  install.disabled = true;
-  quit.disabled = true;
-  const progress = request.Uninstall ? 'Backing up and removing ShiftDeck…' :
-    request.CheckOnly ? 'Checking compatibility…' : 'Backing up and installing the selected menus…';
-  report(request.Head ? progress : 'Finding iDrive on the adapter…');
+  busy=true;controls();promptAction=null;
+  const installing=!request.CheckOnly;
+  if(installing){
+    $('promptTitle').textContent='Installing SupraLink';
+    $('promptDetail').textContent=release.selectedOptions[0].textContent;
+    $('credential').hidden=$('next').hidden=$('cancel').hidden=true;$('meter').hidden=false;
+    progress(0,'Connecting to the head unit');
+    if(!dialog.open)dialog.showModal();
+  }else {
+    dismiss();displayStatus('vehicleStatus','Checking compatibility…');
+  }
   try {
-    const result = await post('install', request);
-    if (result.State === 'trust' || result.State === 'password') {
-      const needsPassword = result.State === 'password';
-      pending = needsPassword ? {...request} :
-        {...request, Head: result.Head, Gateway: result.Gateway, Local: result.Local, Fingerprint: result.Fingerprint};
-      delete pending.ServicePassword;
-      byID('dialog-title').textContent = needsPassword ? 'Service login required' : 'Trust this head unit?';
-      byID('peer').textContent = needsPassword ? result.Message : pending.Head;
-      byID('fingerprint').textContent = pending.Fingerprint;
-      byID('password-field').hidden = !needsPassword;
-      byID('service-password').required = needsPassword;
-      byID('continue').textContent = needsPassword ? 'Sign in' : 'Trust and continue';
-      report('');
-      dialog.showModal();
-    } else {
-      byID('vehicle-firmware').textContent = result.Firmware || 'Unavailable';
-      byID('vehicle-display').textContent = result.Display || 'Unavailable';
-      byID('restart').hidden = result.State !== 'installed';
-      if (result.CompatibilityReport) {
-        byID('compatibility-report').value = result.CompatibilityReport;
-        byID('compatibility-report-field').hidden = false;
-      }
-      if (result.ReportURL && result.RelatedReportsURL) {
-        byID('existing-reports').href = result.RelatedReportsURL;
-        byID('new-report').href = result.ReportURL;
-        byID('firmware-report-links').hidden = false;
-      }
-      readyToInstall = result.State === 'checked';
-      report(result.Message, !['installed', 'checked', 'uninstalled'].includes(result.State));
+    const response = installing?installResponse(request):post('install',request).then(r=>r.json());
+    delete request.ServicePassword;
+    $('password').value='';
+    const r=await response;
+    if(r.State==='trust'){
+      const peer={...request,Head:r.Head,Local:r.Local,Gateway:r.Gateway,Fingerprint:r.Fingerprint};
+      showPrompt('Trust this head unit?',r.Head+' · '+r.Fingerprint,'Trust and continue',()=>run(peer));
+      return;
     }
-  } catch (error) {
-    report(error.message, true);
-  } finally {
-    document.querySelector('.prepare').inert = dialog.open;
-    form.inert = false;
-    available();
-    quit.disabled = false;
-  }
+    if(r.State==='password'){
+      showPrompt('Head unit password',r.Message,'Continue',()=>{
+        if(!$('password').value){$('password').focus();return}
+        run({...request,ServicePassword:$('password').value});
+      },true);
+      return;
+    }
+    checked=r.State==='checked'?{...request}:null;
+    $('restart').hidden=r.State!=='installed';
+    showReport(r);
+    const success=r.State==='checked'||r.State==='installed';
+    displayStatus('vehicleStatus',r.Message,success?'':'fail');
+    if(r.State==='installed'){
+      progress(100,'Installation complete');
+      await new Promise(resolve=>setTimeout(resolve,650));
+    }
+    dismiss();
+    if(r.State==='installed')$('restart').scrollIntoView({block:'nearest'});
+  } catch(e){checked=null;dismiss();displayStatus('vehicleStatus',e.message,'fail')}
+  finally {if(!promptAction){busy=false;controls()}}
 }
-byID('local-keys').addEventListener('click', async event => {
-  const button = event.currentTarget;
-  button.disabled = true;
-  try {
-    const result = await post('local-keys', {});
-    byID('key-result').textContent = result.Result || result.Message;
-  } catch (error) {
-    byID('key-result').textContent = error.message;
-  } finally {
-    button.disabled = false;
-  }
+$('check').onclick=()=>{
+  if(busy)return;
+  clearCheck();
+  run({Apps:['BoostDeck'],DownloadID:release.value,Head:$('head').value,Gateway:$('gateway').value,
+       Version:$('version').value,DisplayResolution:$('resolution').value,CheckOnly:true});
+};
+$('install').onclick=()=>{
+  if(!checked || busy)return;
+  const request={...checked,CheckOnly:false};
+  busy=true;controls();
+  showPrompt('Confirm installation','Back up the current dashboard and install '+release.selectedOptions[0].textContent+'?','Confirm installation',()=>{
+    showPrompt('Head unit password','Enter the service password, or leave it blank to use an authorized key on this laptop.','Install',()=>run({...request,ServicePassword:$('password').value}),true);
+  });
+};
+prepare('offline').then(()=>{
+  if(!saved.size && navigator.onLine)prepare('releases');
 });
-form.addEventListener('submit', event => {
-  event.preventDefault();
-  const checkOnly = event.submitter === check;
-  if (!checkOnly && !readyToInstall) return;
-  if (!checkOnly && !window.confirm('Back up the existing dashboard and install SupraLink?')) return;
-  run({Apps: ['BoostDeck'], DownloadID: release.value, Head: byID('head').value, Gateway: byID('gateway').value,
-       Version: byID('version').value, DisplayResolution: byID('resolution').value, CheckOnly: checkOnly});
-});
-dialog.addEventListener('close', () => {
-  document.querySelector('.prepare').inert = false;
-  const request = pending;
-  pending = null;
-  if (dialog.returnValue === 'continue' && request) {
-    if (!byID('password-field').hidden) request.ServicePassword = byID('service-password').value;
-    run(request);
-  }
-  byID('service-password').value = '';
-  dialog.returnValue = '';
-});
-quit.addEventListener('click', async () => {
-  try {
-    await post('quit', {});
-    clearCheck();
-    form.hidden = true;
-    report('Installer closed. You can close this tab.');
-  } catch (error) {
-    report(error.message, true);
-  }
-});
-prepare('offline');
-</script>
-</html>
+</script></body></html>
