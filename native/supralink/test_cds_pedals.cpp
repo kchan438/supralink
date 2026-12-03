@@ -1,5 +1,8 @@
 // Host service for the two native CDS delegates.
 #include <cassert>
+#include <atomic>
+#include <chrono>
+#include <thread>
 #include <cstdint>
 #include <map>
 #include <string>
@@ -68,10 +71,14 @@ static void test_acceleration() {
     assert(!motion.accepts(delivered)); // registration may seed its first notification from cache
     app.send("driving.acceleration",json);
     assert(motion.accepts(delivered));
+    const auto oldMotion=app.handlers.at("driving.acceleration");
     unsigned earlier=delivered;
     motion.disconnect(app);
     assert(app.handlers.empty() && !motion.accepts(earlier));
     motion.connect(app,100);
+    delivered=0;
+    bmw::PluginApp::deliver(oldMotion,json);
+    assert(delivered==0); // An old callback cannot borrow the new registration token.
     app.send("driving.acceleration",json);
     assert(!motion.accepts(earlier) && !motion.accepts(delivered));
     app.send("driving.acceleration",json);
@@ -97,8 +104,53 @@ static void test_acceleration() {
     }
 }
 
+static void test_acceleration_teardown() {
+    using Handler=bmw::PluginApp::CdsHandler;
+    bmw::PluginApp app;
+    struct Observer {
+        std::atomic<unsigned> calls{0};
+        std::atomic<bool> release{false},finished{false};
+    } observer;
+    Handler retained;
+    {
+        CdsAcceleration motion([](void *ctx,unsigned,const bmw::PluginApp::Wide&){
+            Observer& o=*static_cast<Observer*>(ctx);
+            if(o.calls.fetch_add(1)==0) {
+                while(!o.release.load()) std::this_thread::yield();
+                o.finished.store(true);
+            }
+        },&observer);
+        motion.connect(app,10);
+        retained=app.handlers.at("driving.acceleration");
+        std::thread delivering([&]{ app.deliver(retained,u"{}"); });
+        while(!observer.calls.load()) std::this_thread::yield();
+        std::thread removing([&]{
+            motion.disconnect(app);
+            assert(observer.finished.load()); // owner is safe to destroy on return
+        });
+        // Wait for removal to reject new calls while the first is still active.
+        const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(5);
+        for(;;) {
+            unsigned before=observer.calls.load();
+            app.deliver(retained,u"{}");
+            if(observer.calls.load()==before) break;
+            assert(std::chrono::steady_clock::now()<deadline);
+            std::this_thread::yield();
+        }
+        observer.release.store(true);
+        delivering.join(); removing.join();
+        // Destructor also retires an active registration independently.
+        motion.connect(app,20);
+        retained=app.handlers.at("driving.acceleration");
+    }
+    unsigned before=observer.calls.load();
+    app.deliver(retained,u"{}");
+    assert(observer.calls.load()==before);
+}
+
 int main() {
     test_acceleration();
+    test_acceleration_teardown();
     CdsPedals bars;
     bmw::PluginApp app;
     app.brake_available=false;
