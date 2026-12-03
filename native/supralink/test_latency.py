@@ -38,6 +38,11 @@ class PacedECU(socketserver.StreamRequestHandler):
                 reply[-1] = counters[single]
             return reply
 
+        def grouped_reading(addr, single):
+            if single == getattr(self.server, "group_unavailable", None):
+                return bytes.fromhex(single[2:] + "ffff")
+            return reading(addr, single)[1:]
+
         while header := self.rfile.read(6):
             size, _ = struct.unpack(">IH", header)
             req = self.rfile.read(size)
@@ -51,8 +56,10 @@ class PacedECU(socketserver.StreamRequestHandler):
                 if self.server.single_only:
                     reply = bytes.fromhex("7f2231")
                 else:
-                    reply = b"\x62" + b"".join(reading(addr, "22" + pid[i:i+4])[1:]
+                    reply = b"\x62" + b"".join(grouped_reading(addr, "22" + pid[i:i+4])
                                                 for i in range(2, len(pid), 4))
+            elif addr == 0x12 and pid == getattr(self.server, "single_nrc", None):
+                reply = bytes.fromhex("7f2231")
             else:
                 reply = reading(addr, pid)
             time.sleep(self.reply_delay(pid, did_count))
@@ -151,6 +158,32 @@ def check_group_costs(collector, server):
     print("PASS: Overview, Oil and G-meter adapt to sustained group costs and keep useful groups")
 
 
+def check_group_with_single_nrc(collector, server):
+    server.single_only = False
+    server.per_did = False
+    server.delay = .028
+    server.group_delay = .120
+    server.slow_once = set()
+    server.single_nrc = SIGNALS["oil"][1]
+    for group_only in (False, True):
+        server.group_unavailable = None if group_only else server.single_nrc
+        server.requests = []
+        names = ("rpm", "oil") if group_only else ("rpm",)
+        with subprocess.Popen([collector], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as child:
+            try:
+                _, acknowledged = measure(child, 5, names, seconds=2)
+                assert acknowledged and OIL_GROUP in server.requests
+                fast = {OIL_GROUP, SIGNALS["rpm"][1], SIGNALS["oil"][1]}
+                last_fast = next(req for req in reversed(server.requests) if req in fast)
+                if group_only:
+                    assert last_fast == OIL_GROUP, "timing fallback lost oil only available in grouped replies"
+                else:
+                    assert last_fast != OIL_GROUP, "an individual NRC prevented timing an otherwise costly group"
+            finally:
+                child.terminate()
+    print("PASS: completed refusals count toward polling cost, while groups preserve otherwise unavailable values")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("collector", type=Path)
@@ -176,6 +209,7 @@ if __name__ == "__main__":
         threading.Thread(target=server.serve_forever, daemon=True).start()
         if args.check_group_costs:
             check_group_costs(args.collector.resolve(), server)
+            check_group_with_single_nrc(args.collector.resolve(), server)
             raise SystemExit
         with subprocess.Popen([args.collector.resolve()], stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE, bufsize=0) as child:

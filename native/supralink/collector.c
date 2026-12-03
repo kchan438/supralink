@@ -11,6 +11,7 @@
 #include "guest_io.h"
 #ifdef SUPRALINK_INSTALLER_GATEWAY
 #include "installer_gateway.h"
+static const char *installer_host(char host[16]);
 #endif
 
 #define COUNT(a) (sizeof(a)/sizeof((a)[0]))
@@ -24,6 +25,9 @@ struct hsfz_probe {
     pthread_mutex_t lock;
     int usable, active, complete, result;
     const char *host;
+#ifdef SUPRALINK_INSTALLER_GATEWAY
+    char configured_host[16];
+#endif
     unsigned port;
 };
 
@@ -32,7 +36,11 @@ static void *probe_hsfz(void *context) {
     static const unsigned char request[]={0x22,0x48,0x07}, prefix[]={0x62,0x48,0x07};
     unsigned char rpm[5];
     unsigned negative;
-    int fd=diag_hsfz_connect(probe->host,probe->port);
+#ifdef SUPRALINK_INSTALLER_GATEWAY
+    /* The file may have been restored or corrected since MOST took over. */
+    probe->host=installer_host(probe->configured_host);
+#endif
+    int fd=probe->host ? diag_hsfz_connect(probe->host,probe->port) : -1;
     if(fd>=0 &&
        (diag_hsfz_exchange(fd,0x12,request,sizeof request,prefix,sizeof prefix,
                            rpm,sizeof rpm,DME_TIMEOUT_MS,&negative)!=(int)sizeof rpm ||
@@ -48,7 +56,7 @@ static void *probe_hsfz(void *context) {
 }
 
 static void start_probe(struct hsfz_probe *probe,const struct diag_link_cfg *cfg) {
-    if(!probe->usable || probe->active || !cfg->host) return;
+    if(!probe->usable || probe->active) return;
     probe->host=cfg->host;
     probe->port=cfg->port;
     probe->complete=0;
@@ -189,6 +197,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
     unsigned slow_groups=0,costly_pages=0;
     struct ignition_sweep ignition={0};
     uint64_t single_cost[CHANNELS]={0};
+    uint64_t single_values=0;
     uint64_t primed=0;
     uint64_t previous_read=0,penultimate_read=0;
     uint64_t started=bd_mono_ms(), last[COUNT(channels)]={0}, chassis_due=started;
@@ -202,6 +211,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
             if(probe_complete(probe)) {
                 int fd=finish_probe(probe);
                 if(fd>=0) {
+                    link->cfg.host=probe->host;
                     int restored=diag_link_restore_hsfz(link,fd);
                     if(restored) return restored;
                 }
@@ -324,23 +334,27 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                 if(group & BIT(BOOST)) separate+=single_cost[BOOST];
                 int measured=single_cost[RPM] && single_cost[PRESSURE] &&
                              (!(group & BIT(BOOST)) || single_cost[BOOST]);
-                if(measured && elapsed>=40 && 10*elapsed>=9*separate) {
+                uint64_t group_only_values=sample.valid & group & ~single_values;
+                if(measured && !group_only_values && elapsed>=40 && 10*elapsed>=9*separate) {
                     if(++slow_groups>=3) costly_pages |= page_bit;
                 } else slow_groups=0;
             } else {
                 sample.valid &= ~BIT(r->channel);
                 int n=query(link,r->target,r->service,r->id,data);
                 if(n<0) return COLLECT_RETRY;
-                if(n>0 && !on_most && r->target==0x12) {
-                    uint64_t elapsed=bd_mono_ms()-now;
-                    if(!elapsed) elapsed=1; /* sub-millisecond reply */
-                    uint64_t *cost=&single_cost[r->channel];
-                    *cost=*cost ? (3*(*cost)+elapsed+2)/4 : elapsed;
-                }
                 double v;
                 if(scalar_value(r,data,n,&v)) {
                     put(&sample,r->channel,v);
                     if(r->channel==SPEED) sample.speed_read=bd_mono_ms();
+                }
+                if(!on_most && (read_channels & fast_group(0))) {
+                    /* A negative reply still took a slot. Keep value coverage
+                     * separate so timing never removes a grouped-only gauge. */
+                    uint64_t elapsed=bd_mono_ms()-now;
+                    if(!elapsed) elapsed=1; /* sub-millisecond reply */
+                    uint64_t *cost=&single_cost[r->channel];
+                    *cost=*cost ? (3*(*cost)+elapsed+2)/4 : elapsed;
+                    single_values=(single_values & ~read_channels) | (sample.valid & read_channels);
                 }
                 if(r->channel>=CYL1 && r->channel<=CYL6)
                     record_cylinder(&ignition,&sample,r->channel,bd_mono_ms());
@@ -415,7 +429,7 @@ int main(int argc,char **argv) {
     diag_link_init(&link,&cfg);
     while(diag_running && getppid()==parent) {
 #ifdef SUPRALINK_INSTALLER_GATEWAY
-        if(!link.cfg.host) link.cfg.host=installer_host(host);
+        if(link.fd<0 && !link.on_most) link.cfg.host=installer_host(host);
 #endif
         if(diag_link_up(&link)) {
             trace_event("SupraLink telemetry connected\n");

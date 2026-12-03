@@ -268,6 +268,14 @@ int diag_link_restore_hsfz(struct diag_link *l, int fd) {
     /* Only this read-only loop can adopt a socket without a session lease. */
     if(!diag_running || !l->on_most || !l->cfg.host || l->cfg.session ||
        l->cfg.kind!=DIAG_LOOP || l->cfg.transport!=DIAG_AUTO_RECOVER) { close(fd); return 0; }
+    /* The candidate is nonblocking. A FIN or reset may have arrived after the
+     * probe received RPM. Leave any queued control frame for the next exchange. */
+    unsigned char next;
+    ssize_t received=recv(fd,&next,1,MSG_PEEK);
+    if(received==0 || (received<0 && errno!=EAGAIN && errno!=EWOULDBLOCK)) {
+        close(fd);
+        return 0;
+    }
     alarm(STOP_WATCHDOG_S);
     if(most_close()!=0) {
         close(fd);

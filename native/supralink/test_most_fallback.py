@@ -29,6 +29,24 @@ class SwitchableGateway(Handler):
             self.server.finished.wait(self.server.chassis_delay)
         return super().response(target, req, mode)
 
+    def serve_connection(self):
+        if self.server.probe_mode:
+            # The worker is already on MOST. Its first HSFZ message must be
+            # the RPM probe. Simulate a usable reading followed by a FIN or
+            # an ordinary HSFZ acknowledgement queued behind the reading.
+            rpm_request = bytes.fromhex("00 00 00 05 00 01 f4 12 22 48 07")
+            if self.rfile.read(len(rpm_request)) != rpm_request:
+                return
+            rpm_reply = bytes.fromhex("00 00 00 07 00 01 12 f4 62 48 07 27 10")
+            if self.server.probe_mode == "closed":
+                self.wfile.write(rpm_reply)
+                self.request.shutdown(socket.SHUT_WR)
+                self.server.delayed.put(time.monotonic_ns() // 1_000_000)
+                return
+            ack = bytes.fromhex("00 00 00 02 00 02 f4 12")
+            self.wfile.write(rpm_reply + ack)
+        super().serve_connection()
+
     def handle(self):
         with self.server.lock:
             if self.server.finished.is_set():
@@ -51,9 +69,10 @@ class TestGateway(Gateway):
 
 
 @contextmanager
-def gateway(silent=False, *, dme_delay=0, chassis_delay=0):
+def gateway(silent=False, *, dme_delay=0, chassis_delay=0, probe_mode=""):
     with tempfile.TemporaryDirectory() as tmp, TestGateway(("127.0.0.1", 46801), SwitchableGateway) as server:
         server.silent = silent
+        server.probe_mode = probe_mode
         server.dme_delay = dme_delay
         server.chassis_delay = chassis_delay
         server.delayed = queue.Queue()
@@ -202,12 +221,15 @@ def main(executable):
         wait_for(frames, lambda f: all(f[:4]) and f[4:]==(3,2,340,341,342,343,72,104,126,108))
     print("PASS: factory tire worker reads status, units and both wheel properties from the fake Vehicle service")
 
-    # Pace the mock so its 1024-request recording buffer covers the full 30 s retry.
-    with worker(executable, "up", delay_ms=50) as (frames, _):
+    # Both 30 s probes fit in the fake service's request history.
+    with worker(executable, "up", delay_ms=80) as (frames, _):
         wait_for(frames, dme_over_most)
-        with gateway():
+        with gateway(probe_mode="closed") as server:
+            began = server.delayed.get(timeout=40)
+            continuous_frames(frames, began, 1000, most_rpm)
+            server.probe_mode = "queued acknowledgement"
             wait_for(frames, full_hsfz, timeout=45)
-    print("PASS: cold start uses MOST for DME and returns to four HSFZ wheels when the gateway recovers")
+    print("PASS: MOST survives a closed candidate and hands over with queued HSFZ traffic intact")
 
     failed_recovery(executable)
     chassis_timeout(executable)

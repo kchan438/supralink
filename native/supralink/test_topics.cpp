@@ -72,7 +72,36 @@ static void check_meter() {
     assert(screen.next[110*topics::WIDTH+264]==screen.ink(3));
     screen.select(4,6500); assert(screen.page==4 && screen.direction==-1);
 }
+static void check_common_timing_ramp() {
+    snapshot s={};
+    ignition_sweep sweep={};
+    const unsigned offsets[]={0,8,23,42,61,90};
+    for(unsigned pass=0;pass<2;++pass) {
+        for(unsigned i=0;i<6;++i) {
+            const uint64_t now=1000+pass*100+offsets[i];
+            // Every cylinder follows the same timing curve at a given instant.
+            put(&s,CYL1+i,15+.2*(now-1000));
+            record_cylinder(&sweep,&s,CYL1+i,now);
+        }
+    }
+    assert(s.ignition.time==1190 && s.ignition.deviation[0]<-6 && s.ignition.deviation[5]>6);
+    topics::Values ramp(s,comparable_cylinders(&s,1190));
+    assert(screen.color(ramp,topics::IGN_FIRE_ANGLE_CYL_1)==1);
+    assert(screen.color(ramp,topics::IGN_FIRE_ANGLE_CYL_6)==1);
+
+    // A common change between simultaneous sweeps creates no sampling skew.
+    for(unsigned pass=0;pass<2;++pass) {
+        const uint64_t now=1250+pass*100;
+        for(unsigned i=0;i<6;++i) {
+            put(&s,CYL1+i,20+20*pass+(i==5?10:0));
+            record_cylinder(&sweep,&s,CYL1+i,now);
+        }
+        topics::Values simultaneous(s,comparable_cylinders(&s,now));
+        assert(screen.color(simultaneous,topics::IGN_FIRE_ANGLE_CYL_6)==(pass==0?1:4));
+    }
+}
 int main() {
+    check_common_timing_ramp();
     snapshot s={};
     put(&s,PRESSURE,70); put(&s,::RPM,5977); put(&s,OIL,105);
     put(&s,COOLANT,(201.-32)/1.8); put(&s,RADIATOR,(186.-32)/1.8);
