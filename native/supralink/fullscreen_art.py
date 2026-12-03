@@ -45,7 +45,9 @@ def add_view(app):
 
 
 def build(payload, dest):
-    state = ET.parse(payload/"BoostDeck.xml").find(".//hmiState[@id='100']")
+    tree = ET.parse(payload/"BoostDeck.xml")
+    state = tree.find(".//hmiState[@id='100']")
+    expanded = tree.find(".//hmiState[@id='102']")
     with dest.open("w") as out, ZipFile(payload/"BoostDeck_ALL_Images.zip") as images:
         specs = []
         offset = 0
@@ -65,6 +67,16 @@ def build(payload, dest):
             props = {int(p.get("id")): int(p.get("value")) for p in
                      img.findall("properties/property") if p.get("id") in ("20","21")}
             out.write("{%s,%d,%d},\n" % (img.get("model"),props[20]-24,props[21]-13))
+        out.write("};\n")
+        out.write("static const ButtonBounds buttonBounds[]={\n")
+        for button in state.findall("components/button"):
+            identifier = 2000 + int(button.get("id"))
+            full_button = expanded.find(f"components/button[@id='{identifier}']")
+            bounds = []
+            for widget in (button, full_button):
+                props = {p.get("id"): p.get("value") for p in widget.findall("properties/property")}
+                bounds.append(",".join(props[key] for key in ("20","21","9","10")))
+            out.write(f"{{{identifier},{{{bounds[0]}}},{{{bounds[1]}}}}},\n")
         out.write("};\n")
 
 

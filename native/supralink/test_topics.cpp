@@ -29,6 +29,23 @@ static void capture(const char* path,unsigned size) {
     FILE* f=fopen(path,"wb"); assert(f);
     assert(fwrite(screen.png,1,size,f)==size); assert(!fclose(f));
 }
+static void check_interrupted_slide(const snapshot& s) {
+    static topics::Screen rapid;
+    static unsigned char displayed[sizeof rapid.raw];
+    rapid.select(1,1000);
+    assert(rapid.render(s,true,1320));
+    rapid.select(2,1500);
+    assert(rapid.render(s,true,1550));
+    memcpy(displayed,rapid.raw,sizeof displayed);
+    rapid.select(3,1550);
+    // A second selection starts from the mixed frame drawn for the first one.
+    assert(!rapid.render(s,true,1549));
+    assert(!rapid.render(s,true,1550));
+    assert(!memcmp(displayed,rapid.raw,sizeof displayed));
+    assert(rapid.render(s,true,1583));
+    assert(memcmp(displayed,rapid.raw,sizeof displayed)!=0);
+    assert(rapid.render(s,true,1870) && !rapid.direction);
+}
 static void check_meter() {
     snapshot s={}; gm::View v={};
     v.lateral.set(.78); v.longitudinal.set(.46); v.rpm.set(5850); v.pressure.set(62.4);
@@ -63,16 +80,43 @@ int main() {
     put(&s,INTAKE,(148.-32)/1.8); put(&s,OUTSIDE,(72.-32)/1.8); put(&s,MANIFOLD,14.2);
     for(int j=0;j<6;++j) put(&s,CYL1+j,10.2+.2*j);
     put(&s,IGN_OUTPUT,11.2); put(&s,IGN_ACTUAL,10.8); put(&s,IGN_TARGET,12.1);
-    topics::Values v(s);
+    ignition_sweep sweep={};
+    for(unsigned i=0;i<6;++i) record_cylinder(&sweep,&s,CYL1+i,1000+i*10);
+    topics::Values v(s,comparable_cylinders(&s,1050));
     assert(fabs(v.r[topics::OIL_PRESSURE_MIN].value-59.839)<.0001);
     assert(fabs(v.r[topics::OIL_PRESSURE_MARGIN].value-10.161)<.0001);
     assert(fabs(v.r[topics::COOLANT_RADIATOR_DELTA].value*1.8-15)<.0001);
     assert(fabs(v.r[topics::HEAT_SOAK_DELTA].value*1.8-76)<.0001);
-    assert(fabs(v.median.value-10.7)<.0001);
+    assert(v.median.ok && fabs(v.median.value-10.7)<.0001);
+    {
+        snapshot step=s;
+        for(unsigned i=0;i<6;++i) {
+            put(&step,CYL1+i,24);
+            record_cylinder(&sweep,&step,CYL1+i,1100+i*10);
+            topics::Values readings(step,comparable_cylinders(&step,1100+i*10));
+            assert(readings.r[topics::IGN_FIRE_ANGLE_CYL_1+i].value==24);
+            assert(screen.color(readings,topics::IGN_FIRE_ANGLE_CYL_1+i)==1);
+        }
+        put(&step,CYL1,38);
+        for(unsigned pass=0;pass<2;++pass) {
+            for(unsigned i=0;i<6;++i)
+                record_cylinder(&sweep,&step,CYL1+i,1200+pass*100+i*10);
+            topics::Values readings(step,comparable_cylinders(&step,1250+pass*100));
+            assert(screen.color(readings,topics::IGN_FIRE_ANGLE_CYL_1)==(pass==0?1:4));
+        }
+        assert(!comparable_cylinders(&step,1700));
+        for(unsigned i=0;i<6;++i) record_cylinder(&sweep,&step,CYL1+i,2000+i*40);
+        assert(!comparable_cylinders(&step,2200));
+        step.valid&=~BIT(CYL1);
+        record_cylinder(&sweep,&step,CYL1,2300);
+        assert(!step.ignition.time);
+    }
     double load=35./35 + 6./45*20 + (1.-7./27)*15 + 70./130*15;
     assert(fabs(v.r[topics::COOLING_WORKLOAD_INDEX].value-load)<.0001);
     for(int page=1;page<5;++page) {
         uint64_t now=1000*page;
+        if(page==4)
+            for(unsigned i=0;i<6;++i) record_cylinder(&sweep,&s,CYL1+i,now+100+i*10);
         screen.select(page,now);
         screen.draw(s,true,now); assert(screen.direction==1);
         char path[40]; snprintf(path,sizeof path,"host-slide-%d.png",page);
@@ -85,10 +129,14 @@ int main() {
             put(&s,channel,s.value[channel]+3);
             assert(screen.draw(s,true,now+351));
             assert(!screen.draw(s,true,now+352));
+            if(page==4) {
+                assert(screen.draw(s,true,now+401)); // unchanged angles, comparison expired
+                assert(!screen.draw(s,true,now+402));
+            }
         }
     }
     snapshot missing={};
-    topics::Values stale(missing);
+    topics::Values stale(missing,0);
     assert(!stale.median.ok && !stale.r[topics::COOLING_WORKLOAD_INDEX].ok);
     capture("host-missing.png",screen.draw(missing,true,5000));
     screen.select(0,5100);
@@ -96,5 +144,6 @@ int main() {
     check_slide(s,5100,false);
     capture("host-home-overlay.png",screen.draw(s,true,5500));
     check_meter();
+    check_interrupted_slide(s);
     puts("PASS: five detail layouts, G-meter markers and data loss, pressure and cooling models, both slide directions");
 }

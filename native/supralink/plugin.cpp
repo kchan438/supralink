@@ -72,7 +72,7 @@ class SupraLink: public bmw::PluginApp {
     snapshot primary;
     int tireChild,tireInput;
     unsigned tireUsed;
-    uint64_t tireRetry;
+    uint64_t tireRetry,tireCompleteAt;
     factory_tires tirePending,factory;
     bool visible, have_peak;
     unsigned settings, generation, images[13];
@@ -90,11 +90,31 @@ class SupraLink: public bmw::PluginApp {
     unsigned visibleStates;
     uint64_t hideAt;
     expanded::FooterFocus footerFocus[2];
-    bool fullscreenChecked;
-    void syncFullscreenCheckbox() {
-        if(fullscreenChecked==fullscreen.active()) return;
-        fullscreenChecked=fullscreen.active();
+    bool fullscreenChecked, fullscreenGeometry;
+    void syncFullscreenMode() {
+        const bool active=fullscreen.active();
+        if((visibleStates&2) && fullscreenGeometry!=active) {
+            // State 102 can also display the standard RHMI layers after a
+            // Screen failure. Keep the input bounds aligned to that surface.
+            for(unsigned i=0;i<sizeof expanded::buttonBounds/sizeof *expanded::buttonBounds;++i) {
+                const expanded::ButtonBounds& button=expanded::buttonBounds[i];
+                const unsigned* bounds=active?button.fullscreen:button.standard;
+                for(unsigned j=0;j<sizeof expanded::boundsProperties/sizeof *expanded::boundsProperties;++j) {
+                    bmw::Parcel value;
+                    value.writeUInt32(bounds[j]);
+                    setProperty(button.id,expanded::boundsProperties[j],value);
+                }
+            }
+            fullscreenGeometry=active;
+        }
+        if(fullscreenChecked==active) return;
+        fullscreenChecked=active;
+        memset(previous_band,0xff,sizeof previous_band);
+        memset(images,0,sizeof images);
+        topics.force=true;
+        topics.hasFrame=false;
         updateModel(153u,fullscreenChecked);
+        if(!active) updateModel(151,bmw::ImageID(52000+topics.page));
     }
     void setTireOptions(bool expanded) {
         // ID6 also lists the parent state's Options while its child is open.
@@ -163,7 +183,7 @@ class SupraLink: public bmw::PluginApp {
     }
     void stopTires() {
         if(tireChild>0 && tireInput>=0) kill(tireChild,15);
-        closeTires();
+        closeTires(); tireCompleteAt=0;
     }
     void reap() {
         if(child>0 && waitpid(child,0,qnx_wait_nohang)==child) child=-1;
@@ -172,12 +192,20 @@ class SupraLink: public bmw::PluginApp {
         }
     }
     void serviceTires(uint64_t now) {
-        if(topics.page!=0 || hsfz_tire_source(&primary,now)) {
+        if(topics.page!=0) {
             if(tireInput>=0) stopTires();
             tireRetry=0;
             return;
         }
-        if(tireChild<=0 && now>=tireRetry) {
+        const bool complete=hsfz_tire_fields(&primary,now)==WHEEL_BITS;
+        if(complete) {
+            tireRetry=0;
+            if(tireInput<0) return;
+            if(!tireCompleteAt) tireCompleteAt=now;
+            // Keep the backup warm until the preferred source has settled.
+            if(now-tireCompleteAt>=FACTORY_TTL_MS) { stopTires(); return; }
+        } else tireCompleteAt=0;
+        if(!complete && tireChild<=0 && now>=tireRetry) {
             tireRetry=now+5000;
             int nullfd=open("/dev/null",2), ends[2];
             if(nullfd>=0) {
@@ -237,21 +265,22 @@ class SupraLink: public bmw::PluginApp {
     bool valid(unsigned ch) const { return (data.valid & BIT(ch))!=0; }
     void text(unsigned i,const char *s,unsigned band=5) {
         if(previous_band[i]==band && strcmp(previous_text[i],s)==0) return;
-        unsigned size=renderer.draw(i,s,band);
-        if(!size) return;
-        if(fullscreen.active()) {
+        if(fullscreenChecked) {
+            if(!renderer.rasterize(i,s,band)) return;
             const readout::Row &r=readout::rows[i];
             fullscreen.indexed(110+i,r.width,r.height,renderer.pixels,0,readout::colors[band]);
+        } else {
+            const unsigned size=renderer.draw(i,s,band);
+            if(!size) return;
+            updateModel(110+i,bmw::Image(renderer.png,size));
         }
-        const bmw::Image image(renderer.png,size);
-        updateModel(110+i,image);
         snprintf(previous_text[i],sizeof previous_text[i],"%s",s);
         previous_band[i]=band;
     }
     void image(unsigned i,unsigned resource) {
-        if(fullscreen.active()) fullscreen.image(70+i,resource);
         if(images[i]==resource) return;
-        updateModel(70+i,bmw::ImageID(resource));
+        if(fullscreenChecked) fullscreen.image(70+i,resource);
+        else updateModel(70+i,bmw::ImageID(resource));
         images[i]=resource;
     }
     bool fahrenheit(unsigned bit) const { return !(settings & (1u<<bit)); }
@@ -262,7 +291,7 @@ class SupraLink: public bmw::PluginApp {
         else snprintf(s,sizeof s,"--^%s",f?"F":"C");
         text(label,s,band);
     }
-    void refresh(uint64_t now) {
+    void drawFrame(uint64_t now) {
         char s[48];
         select_tire_source(&data,&primary,&factory,now);
         if(valid(BOOST)) {
@@ -272,12 +301,16 @@ class SupraLink: public bmw::PluginApp {
             gm::View view;
             const bool showMeter=topics.page==G_METER_PAGE;
             if(showMeter) meter.view(now,view);
-            unsigned size=topics.draw(data,fahrenheit(7+topics.page),now,showMeter?&view:0);
-            if(size) updateModel(150,bmw::Image(topics.png,size));
-            if(fullscreen.active() && size)
-                fullscreen.indexed(150,topics::WIDTH,topics::HEIGHT,topics.raw,topics::palette,0);
+            if(topics.render(data,fahrenheit(7+topics.page),now,showMeter?&view:0)) {
+                if(fullscreenChecked) {
+                    fullscreen.indexed(150,topics::WIDTH,topics::HEIGHT,topics.raw,topics::palette,0);
+                } else {
+                    const unsigned size=topics.encode();
+                    if(size) updateModel(150,bmw::Image(topics.png,size));
+                }
+            }
         }
-        if(topics.page && !topics.direction) { fullscreen.present(); syncFullscreenCheckbox(); return; }
+        if(topics.page && !topics.direction) return;
         text(0,s);
         if(have_peak) snprintf(s,sizeof s,"%.1f",peak);
         else snprintf(s,sizeof s,"--");
@@ -320,12 +353,16 @@ class SupraLink: public bmw::PluginApp {
             image(3+i,51400+(valid(OIL+i)?1+pos:0));
         }
         image(6,51600+((settings&1)?(valid(RPM)?lights(data.value[RPM],now):0):15));
-        fullscreen.present();
-        syncFullscreenCheckbox();
     }
-    static void pedalsChanged(void *owner) {
-        SupraLink *app=static_cast<SupraLink*>(owner);
-        if(app->visible && !app->topics.page) app->refresh(milliseconds());
+    void refresh(uint64_t now) {
+        if(!topics.page) pedals.consume();
+        drawFrame(now);
+        if(!fullscreenChecked) return;
+        fullscreen.present();
+        if(!fullscreen.active()) {
+            syncFullscreenMode();
+            drawFrame(now);
+        }
     }
     // The CDS service can deliver on a different thread. Carry the receipt
     // time and the exact decoded doubles to the dashboard dispatcher.
@@ -355,7 +392,6 @@ class SupraLink: public bmw::PluginApp {
         double values[2];
         memcpy(values,words,sizeof values);
         meter.acceleration(at,(flags&1)!=0,values[0],(flags&2)!=0,values[1]);
-        refresh(now);
         return true;
     }
     void receiveEngine(const snapshot& s,uint64_t now) {
@@ -370,14 +406,14 @@ class SupraLink: public bmw::PluginApp {
     }
     void schedule() {
         bmw::Parcel p; p.writeUInt32(poll_key); p.writeUInt32(generation);
-        bmw::Message m(0x40000003,p); post(m,visible?50:400);
+        bmw::Message m(0x40000003,p); post(m,visible?33:400);
     }
 public:
     SupraLink(bmw::IDispatcher& d,bmw::BasicString<char> n,unsigned a,unsigned b,bmw::RHMIInterfaceVersion v,
               const bmw::Bundle& cfg,const bmw::Bundle& res)
        : PluginApp(d,n,a,b,v,cfg,res),child(-1),input(-1),watcher(0),streamGeneration(0),watching(false),sentPage(0),sentGeneration(0),newGVisit(false),tireSettings(),focusedTireField(tires::NoField),tireState(0),used(0),pending(),primary(),
-         tireChild(-1),tireInput(-1),tireUsed(0),tireRetry(0),tirePending(),factory(),visible(false),have_peak(false),settings(1),
-         generation(0),images(),pedals(pedalsChanged,this),acceleration(accelerationChanged,this),meterSince(0),cdsFault(0),retry(0),peak(0),data(),visibleStates(0),hideAt(0),fullscreenChecked(false),previous_text(),previous_band(),disk() { control[0]=control[1]=-1; }
+         tireChild(-1),tireInput(-1),tireUsed(0),tireRetry(0),tireCompleteAt(0),tirePending(),factory(),visible(false),have_peak(false),settings(1),
+         generation(0),images(),pedals(),acceleration(accelerationChanged,this),meterSince(0),cdsFault(0),retry(0),peak(0),data(),visibleStates(0),hideAt(0),fullscreenChecked(false),fullscreenGeometry(true),previous_text(),previous_band(),disk() { control[0]=control[1]=-1; }
     ~SupraLink() { onFinalize(); }
     bool onFinalize() {
         pedals.disconnect(*this); acceleration.disconnect(*this);
@@ -396,14 +432,11 @@ public:
         if(shown) setTireOptions(State==102);
         uint64_t now=milliseconds();
         if(State==102) {
-            if(shown && fullscreen.open()) {
+            if(shown && !fullscreen.active() && fullscreen.open()) {
                 fullscreen.image(77,5100);
                 fullscreen.image(151,52000+topics.page);
-                memset(previous_band,0xff,sizeof previous_band);
-                topics.force=true;
-                topics.hasFrame=false;
             } else if(!shown) fullscreen.close();
-            syncFullscreenCheckbox();
+            syncFullscreenMode();
         }
         if(visibleStates) {
             hideAt=0;
@@ -412,6 +445,7 @@ public:
             }
             if(!visible) {
                 visible=true; retry=0; tireRetry=now+DIAGNOSTIC_TTL_MS;
+                ++generation; schedule();
                 if(!topics.page) pedals.connect(*this,now);
                 start(now);
             }
@@ -447,10 +481,9 @@ public:
         for(unsigned i=0;i<7;++i) setProperty(2320+i,3,bmw::Parcel(page==0));
         for(unsigned i=0;i<4;++i)
             setProperty(2360+i,3,bmw::Parcel(page==(i<2?int(i)+1:3)));
-        if(fullscreen.active()) fullscreen.image(151,52000+page);
-        updateModel(151,bmw::ImageID(52000+page));
+        if(fullscreenChecked) fullscreen.image(151,52000+page);
+        else updateModel(151,bmw::ImageID(52000+page));
         trace_event("SupraLink page changed\n");
-        refresh(milliseconds());
     }
     template<unsigned State,unsigned Page> bool focus(const bmw::Parcel& p) {
         bool gained=false;
@@ -468,8 +501,11 @@ public:
         }
         if(A>=8) { select(A==14?G_METER_PAGE:int(A)-8); return true; }
         if(A && topics.page) return true;
-        refresh(now);
-        if(A==7) { have_peak=valid(BOOST); if(have_peak) peak=data.value[BOOST]; }
+        if(A==7) {
+            select_tire_source(&data,&primary,&factory,now);
+            have_peak=valid(BOOST);
+            if(have_peak) peak=data.value[BOOST];
+        }
         else { settings^=1u<<A; save(); }
         refresh(now);
         return true;
@@ -636,7 +672,7 @@ public:
             if(visibleStates && topics.page==G_METER_PAGE) acceleration.connect(*this,now);
             start(now);
         }
-        bool received=false;
+        if(!ready) schedule();
         for(unsigned i=0;visible && input>=0 && i<16;++i) {
             pollfd f={input,1,0};
             if(poll(&f,1,0)<=0) break;
@@ -649,7 +685,6 @@ public:
                     if(!primary.time) trace_event("SupraLink display received telemetry\n");
                     receiveEngine(pending,now);
                     primary=pending;
-                    received=true;
                     if((primary.valid&BIT(BOOST)) && (!have_peak || primary.value[BOOST]>peak)) {
                         have_peak=true; peak=primary.value[BOOST];
                     }
@@ -664,17 +699,21 @@ public:
                     triggerEvent(2400+page); // native footer follows the swipe for the next knob turn
                 }
             }
-            if(!ready) serviceTires(now);
-            // Track peaks from every sample, then paint the newest reading once.
-            if(!ready || (received && primary.page==(unsigned)topics.page)) refresh(now);
+            if(!ready) {
+                serviceTires(now);
+                // Sample callbacks only ingest data. Keep paint pacing on the
+                // dispatcher timer even when telemetry arrives in bursts.
+                if(visibleStates) refresh(milliseconds());
+            }
             sendPage();
         }
         if(ready) {
             if(watching && g==streamGeneration) write(ack[1],"r",1);
-        } else schedule();
+        }
         return true;
     }
 };
 extern "C" {
+extern const char supraLinkSnapshotABI[] = SUPRALINK_SNAPSHOT_ABI;
 PluginAppInfo pluginAppInfo={1,"BoostDeck","owner-development",1,create_app<SupraLink>,destroy_app};
 }

@@ -37,11 +37,11 @@ struct PluginApp {
     void cdsAddPropertyChangedEventHandler(BasicString<char>& p,unsigned ms,const CdsHandler& h) {
         assert(ms==50 && !handlers.count(p.text)); handlers[p.text]=h;
     }
-    void send(const std::string& name,const std::u16string& json) {
+    static void deliver(CdsHandler h,const std::u16string& json) {
         std::basic_string<unsigned short> data(json.begin(),json.end());
-        auto h=handlers.at(name);
         assert(h.m_exec(h.m_obj,Wide(data.c_str())));
     }
+    void send(const std::string& name,const std::u16string& json) { deliver(handlers.at(name),json); }
     void cdsGetPropertyAsync(BasicString<char>& p,const CdsHandler& handler) {
         ++requests;
         assert(handler.m_exec==handlers.at(p.text).m_exec);
@@ -99,34 +99,46 @@ static void test_acceleration() {
 
 int main() {
     test_acceleration();
-    unsigned draws=0;
-    CdsPedals bars([](void *count){ ++*static_cast<unsigned*>(count); },&draws);
+    CdsPedals bars;
     bmw::PluginApp app;
     app.brake_available=false;
     bars.connect(app,1000);
+    assert(bars.percent(0)<0);
+    bars.consume();
     assert(app.requests==1 && bars.percent(0)==0 && bars.percent(1)<0);
     app.brake_available=true;
     bars.connect(app,3000);
+    bars.consume();
     assert(app.requests==2 && bars.percent(1)==0);
+    app.send("driving.acceleratorPedal",uR"({"acceleratorPedal":{"position":64}})");
     app.send("driving.acceleratorPedal",uR"({"position":94,"acceleratorPedal":{"ecoPosition":99,"position":32.5}})");
     app.send("driving.brakeContact",uR"({"brakeContact":6.25,"other":"温度"})");
     bars.connect(app,60000);
-    assert(draws==4);
+    assert(bars.percent(0)==0 && bars.percent(1)==0);
+    bars.consume();
     assert(app.requests==2 && bars.percent(0)==32.5 && bars.percent(1)==6.25);
     const char16_t* invalid[]={u"{}",uR"({"brakeContact":true})",uR"({"brakeContact":-1})",
         uR"({"brakeContact":101})",uR"({"brakeContact":23,"error":401})",
         uR"({"brakeContact":12,"brakeContact":22})",uR"({"brakeContact":4}x)"};
     for(auto json:invalid) {
         app.send("driving.brakeContact",json);
+        bars.consume();
         assert(bars.percent(1)<0 && bars.percent(0)==32.5);
     }
     app.send("driving.brakeContact",uR"({"brakeContact":1})");
+    bars.consume();
     assert(bars.percent(1)==1);
+    const auto oldBrake=app.handlers.at("driving.brakeContact");
+    app.send("driving.brakeContact",uR"({"brakeContact":33})");
     bars.disconnect(app);
     assert(app.handlers.empty() && bars.percent(0)<0 && bars.percent(1)<0);
     app.deliver_initial=false;
     bars.connect(app,60001);
     assert(app.requests==4 && bars.percent(0)<0 && bars.percent(1)<0);
+    bars.consume();
+    assert(bars.percent(1)<0); // A queued update from the previous visit stays invalid.
     app.send("driving.brakeContact",uR"({"brakeContact":100})");
+    bmw::PluginApp::deliver(oldBrake,uR"({"brakeContact":7})");
+    bars.consume();
     assert(bars.percent(1)==100);
 }

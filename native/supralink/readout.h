@@ -23,7 +23,7 @@ static unsigned char *chunk(unsigned char *p,const char *name,const unsigned cha
 }
 struct Renderer {
     unsigned char pixels[20000], png[21000];
-    unsigned draw(unsigned index,const char *text,unsigned band) {
+    unsigned rasterize(unsigned index,const char *text,unsigned band) {
         const Row& row=rows[index];
         const unsigned stride=row.width+1, length=stride*row.height;
         if(length>sizeof pixels || band>=sizeof colors/sizeof colors[0]) return 0;
@@ -44,6 +44,10 @@ struct Renderer {
                 memcpy(pixels+y*stride+1+x,masks+g.offset+y*g.width,g.width);
             x+=g.width;
         }
+        return length;
+    }
+    unsigned encode(unsigned index,unsigned length,unsigned band) {
+        const Row& row=rows[index];
         // An indexed PNG uses the same antialiased font mask for every temperature color.
         unsigned char header[13]={0}, palette[768],alpha[256];
         word(header,row.width); word(header+4,row.height); header[8]=8; header[9]=3;
@@ -62,6 +66,10 @@ struct Renderer {
         if(compress2(p+8,&capacity,pixels,length,1)!=0) return 0;
         p=chunk(p,"IDAT",p+8,capacity);
         return chunk(p,"IEND",0,0)-png;
+    }
+    unsigned draw(unsigned index,const char *text,unsigned band) {
+        const unsigned length=rasterize(index,text,band);
+        return length?encode(index,length,band):0;
     }
 };
 }

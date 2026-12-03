@@ -16,6 +16,16 @@ from test_replay import FRAME
 
 
 class SwitchableGateway(Handler):
+    def response(self, target, req, mode):
+        if target == 0x12 and self.server.dme_delay:
+            self.server.delayed.put(time.monotonic_ns() // 1_000_000)
+            self.server.finished.wait(self.server.dme_delay)
+            return None
+        if target == 0x29 and req == "22dc98" and self.server.chassis_delay:
+            self.server.delayed.put(time.monotonic_ns() // 1_000_000)
+            self.server.finished.wait(self.server.chassis_delay)
+        return super().response(target, req, mode)
+
     def handle(self):
         with self.server.lock:
             if self.server.finished.is_set():
@@ -38,9 +48,12 @@ class TestGateway(Gateway):
 
 
 @contextmanager
-def gateway(silent=False):
+def gateway(silent=False, *, dme_delay=0, chassis_delay=0):
     with tempfile.TemporaryDirectory() as tmp, TestGateway(("127.0.0.1", 46801), SwitchableGateway) as server:
         server.silent = silent
+        server.dme_delay = dme_delay
+        server.chassis_delay = chassis_delay
+        server.delayed = queue.Queue()
         server.clients = set()
         server.lock = threading.Lock()
         server.finished = threading.Event()
@@ -111,7 +124,7 @@ def wait_for(events, predicate, timeout=15):
         except queue.Empty:
             break
         if predicate(event):
-            return
+            return event
     raise AssertionError("Timed out waiting for " + predicate.__name__)
 
 
@@ -131,6 +144,41 @@ def dme_over_most(frame):
             and values[1] == 2500 and values[9] == 87)
 
 
+def continuous_frames(frames, began, duration_ms, has_telemetry):
+    previous = wait_for(frames, lambda frame: frame[0] >= began - 250)
+    assert previous[0] <= began and has_telemetry(previous), "Expected live DME telemetry before the probe"
+    while previous[0] < began + duration_ms:
+        frame = frames.get(timeout=3)
+        assert has_telemetry(frame), "DME telemetry changed or went away during the delayed exchange"
+        gap = frame[0] - previous[0]
+        assert gap <= 250, f"Delayed exchange interrupted the collector for {gap} ms"
+        previous = frame
+
+
+def failed_recovery(executable):
+    with worker(executable, "up", delay_ms=50) as (frames, _):
+        wait_for(frames, dme_over_most)
+        # The gateway can answer DSC identity requests, but DME never answers.
+        with gateway(dme_delay=1.2) as server:
+            began = server.delayed.get(timeout=40)
+            continuous_frames(frames, began, 1000, dme_over_most)
+    print("PASS: a DSC-only recovery candidate leaves working MOST telemetry uninterrupted")
+
+
+def chassis_timeout(executable):
+    with gateway(chassis_delay=.45) as server, worker(executable, "up") as (frames, _):
+        began = server.delayed.get(timeout=5)
+        # RPM is briefly unavailable in the first snapshot of a new socket.
+        # Every test-window snapshot must still be from HSFZ.
+        def hsfz(frame):
+            return not frame[1] & (1 << 1) or frame[3] == 5000
+
+        continuous_frames(frames, began, 2000, hsfz)
+        wait_for(frames, lambda frame: frame[1] & (1 << 1) and frame[3] == 5000, timeout=2)
+        assert server.delayed.empty(), "Chassis requests continued during cooldown"
+    print("PASS: a late chassis reply retires only its socket and backs off chassis requests")
+
+
 def main(executable):
     with worker(executable, "vehicle", ["--factory-tires"], struct.Struct("<4Q2I8H")) as (frames, _):
         wait_for(frames, lambda f: all(f[:4]) and f[4:]==(3,2,340,341,342,343,72,104,126,108))
@@ -142,6 +190,9 @@ def main(executable):
         with gateway():
             wait_for(frames, full_hsfz, timeout=45)
     print("PASS: cold start uses MOST for DME and returns to four HSFZ wheels when the gateway recovers")
+
+    failed_recovery(executable)
+    chassis_timeout(executable)
 
     for silent in (False, True):
         with worker(executable, "up") as (frames, _):

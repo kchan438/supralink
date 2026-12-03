@@ -29,6 +29,8 @@ public:
 
 struct Sprite { unsigned id,w,h,offset,length; };
 struct Placement { unsigned model,x,y; };
+struct ButtonBounds { unsigned id,standard[4],fullscreen[4]; };
+static const unsigned boundsProperties[]={20,21,9,10};
 #include "fullscreen_atlas.inc"
 
 struct Layer {

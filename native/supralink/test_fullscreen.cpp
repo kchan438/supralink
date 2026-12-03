@@ -63,6 +63,13 @@ extern "C" void *test_dlsym(void*,const char *s) {
     return 0;
 }
 int main() {
+    const expanded::ButtonBounds *meter=0;
+    for(unsigned i=0;i<sizeof expanded::buttonBounds/sizeof *expanded::buttonBounds;++i)
+        if(expanded::buttonBounds[i].id==2355) meter=expanded::buttonBounds+i;
+    assert(meter && expanded::boundsProperties[0]==20 && expanded::boundsProperties[1]==21);
+    assert(meter->standard[0]==823 && meter->standard[1]==422);
+    assert(meter->fullscreen[0]==873 && meter->fullscreen[1]==440);
+
     // The incoming state can report its default Overview focus on either
     // side of visibility. The first real move must select its tab.
     expanded::FooterFocus focus;
