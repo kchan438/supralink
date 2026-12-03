@@ -1,7 +1,12 @@
 name: SupraLink checks
 on:
   push:
+    branches: [main]
   pull_request:
+
+concurrency:
+  group: supralink-checks-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

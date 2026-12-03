@@ -14,6 +14,9 @@ import time
 from fixture import Gateway, Handler
 from test_replay import FRAME
 
+RPM = 1 << 1
+MOST_SOURCE = 1 << 8
+
 
 class SwitchableGateway(Handler):
     def response(self, target, req, mode):
@@ -92,7 +95,11 @@ def worker(executable, fake, args=(), frame=FRAME, delay_ms=0):
             while packet := child.stdout.read(frame.size):
                 if len(packet) != frame.size:
                     break
-                frames.put(frame.unpack(packet))
+                values = frame.unpack(packet)
+                if frame is FRAME:
+                    source_flags, = struct.unpack_from("<I", packet, 16)
+                    values = (*values, source_flags)
+                frames.put(values)
 
         def log_lines():
             for line in child.stderr:
@@ -139,19 +146,30 @@ def dme_over_most(frame):
     # also refuses oil pressure, which was valid before switching transports.
     chassis = 1 << 3 | 0xff << 10
     unavailable = chassis | 1 << 18
-    required = 1 << 1 | 1 << 9
-    return (valid & required == required and not valid & unavailable
+    required = RPM | 1 << 9
+    return (frame[-1] & MOST_SOURCE and valid & required == required and not valid & unavailable
             and values[1] == 2500 and values[9] == 87)
+
+
+def most_rpm(frame):
+    return frame[-1] & MOST_SOURCE and frame[1] & RPM and frame[3] == 2500
+
+
+def describe_frame(frame, began):
+    source = "MOST" if frame[-1] & MOST_SOURCE else "HSFZ"
+    rpm = frame[3] if frame[1] & RPM else "unavailable"
+    return f"t={frame[0] - began:+d} ms, {source}, RPM {rpm}, valid=0x{frame[1]:x}"
 
 
 def continuous_frames(frames, began, duration_ms, has_telemetry):
     previous = wait_for(frames, lambda frame: frame[0] >= began - 250)
-    assert previous[0] <= began and has_telemetry(previous), "Expected live DME telemetry before the probe"
+    assert previous[0] <= began and has_telemetry(previous), (
+        f"Expected live DME telemetry before the probe, got {describe_frame(previous, began)}")
     while previous[0] < began + duration_ms:
         frame = frames.get(timeout=3)
-        assert has_telemetry(frame), "DME telemetry changed or went away during the delayed exchange"
+        assert has_telemetry(frame), f"Unexpected DME telemetry during delayed exchange: {describe_frame(frame, began)}"
         gap = frame[0] - previous[0]
-        assert gap <= 250, f"Delayed exchange interrupted the collector for {gap} ms"
+        assert gap <= 250, f"Collector gap {gap} ms after {describe_frame(previous, began)}"
         previous = frame
 
 
@@ -161,7 +179,7 @@ def failed_recovery(executable):
         # The gateway can answer DSC identity requests, but DME never answers.
         with gateway(dme_delay=1.2) as server:
             began = server.delayed.get(timeout=40)
-            continuous_frames(frames, began, 1000, dme_over_most)
+            continuous_frames(frames, began, 1000, most_rpm)
     print("PASS: a DSC-only recovery candidate leaves working MOST telemetry uninterrupted")
 
 
@@ -171,10 +189,10 @@ def chassis_timeout(executable):
         # RPM is briefly unavailable in the first snapshot of a new socket.
         # Every test-window snapshot must still be from HSFZ.
         def hsfz(frame):
-            return not frame[1] & (1 << 1) or frame[3] == 5000
+            return not frame[-1] & MOST_SOURCE and (not frame[1] & RPM or frame[3] == 5000)
 
         continuous_frames(frames, began, 2000, hsfz)
-        wait_for(frames, lambda frame: frame[1] & (1 << 1) and frame[3] == 5000, timeout=2)
+        wait_for(frames, lambda frame: frame[1] & RPM and frame[3] == 5000, timeout=2)
         assert server.delayed.empty(), "Chassis requests continued during cooldown"
     print("PASS: a late chassis reply retires only its socket and backs off chassis requests")
 
