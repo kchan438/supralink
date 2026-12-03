@@ -1,0 +1,74 @@
+"""Read the T24081I dashboard payload used by both release packagers."""
+from hashlib import sha256
+from io import BytesIO
+import re
+import struct
+from xml.etree import ElementTree
+from zipfile import ZipFile
+
+
+DASHBOARD_FILES = (
+    "BoostDeck.manifest", "BoostDeck.xml", "BoostDeck_ALL_Images.zip",
+    "boostdeck-collector-qnx", "libBoostDeck.so",
+)
+
+
+def check_arm_elf(data, file_type, name):
+    if (len(data) < 52 or data[:6] != b"\x7fELF\x01\x01" or
+            struct.unpack_from("<HH", data, 16) != (file_type, 40)):
+        raise ValueError(f"Unexpected ELF type or architecture in {name}; expected a 32-bit little-endian ARM binary")
+
+
+# The last bundled collector/plugin pair predates explicit pipe ABI markers.
+LEGACY_SNAPSHOT_PAIR = (
+    "358269823841ef91a7d765487876e7988cbef89f385b983098f31a66f4186068",
+    "d6b9f37c1e475ec2952592d7c3cd2b33b6547e1d35ac11f5f5ecfa4c136acd2f",
+)
+SNAPSHOT_ABI = re.compile(rb"SupraLink snapshot ABI: ([1-9][0-9]*)[\n\x00]")
+
+
+def check_snapshot_pair(collector, dashboard):
+    worker_versions = set(SNAPSHOT_ABI.findall(collector))
+    plugin_versions = set(SNAPSHOT_ABI.findall(dashboard))
+    if len(worker_versions) == 1 and worker_versions == plugin_versions:
+        return
+    if not worker_versions and not plugin_versions:
+        if (sha256(collector).hexdigest(), sha256(dashboard).hexdigest()) == LEGACY_SNAPSHOT_PAIR:
+            return
+    raise ValueError("Snapshot ABI mismatch or unknown legacy pair. Rebuild the collector and plugin together.")
+
+
+def read_dashboard_payload(directory):
+    if not directory.is_dir() or {path.name for path in directory.iterdir()} != set(DASHBOARD_FILES):
+        raise ValueError(f"Expected the five native dashboard files in {directory}. Run tools/build-native.sh first.")
+    files = {name: (directory / name).read_bytes() for name in DASHBOARD_FILES}
+    collector = files["boostdeck-collector-qnx"]
+    check_arm_elf(collector, 2, "boostdeck-collector-qnx")
+    required = (b"/usr/lib/ldqnx.so.2\0", b"libsocket.so.3\0",
+                b"/var/opt/hmi/data/ID5/Plugins/BoostDeck/gateway-ip.txt\0",
+                b"DSYSMOSTServer\0", b"transport: MOST", b"supralink\0",
+                b"supralink-tires\0", b"--factory-tires\0")
+    if any(s not in collector for s in required) or b"ID6_FAKE_MOST" in collector:
+        raise ValueError("Expected the SupraLink vehicle collector with production MOST support")
+    if b"SupraLink G-meter polling collector v3" not in collector:
+        raise ValueError("Rebuild the SupraLink native collector with G-meter polling before packaging")
+
+    dashboard = files["libBoostDeck.so"]
+    check_arm_elf(dashboard, 3, "libBoostDeck.so")
+    check_snapshot_pair(collector, dashboard)
+    symbols = (b"--factory-tires\0", b"driving.acceleratorPedal\0",
+               b"driving.brakeContact\0", b"driving.acceleration\0", b"screen_post_window", b"WARMED UP PSI\0")
+    if any(symbol not in dashboard for symbol in symbols):
+        raise ValueError("Rebuild the SupraLink native dashboard before packaging")
+
+    manifest = ElementTree.fromstring(files["BoostDeck.manifest"])
+    if manifest.tag != "plugin" or manifest.findtext("name") != "BoostDeck":
+        raise ValueError("Expected the BoostDeck plugin manifest")
+    layout = ElementTree.fromstring(files["BoostDeck.xml"])
+    menu_labels = {widget.get("text") for widget in layout.iter()}
+    if not {"SupraLink on full screen", "Tire temperature", "Tire pressure"} <= menu_labels:
+        raise ValueError("Rebuild the SupraLink dashboard and its manual tire settings layout before packaging")
+    with ZipFile(BytesIO(files["BoostDeck_ALL_Images.zip"])) as images:
+        if "5100.png" not in images.namelist() or images.testzip() is not None:
+            raise ValueError("Invalid dashboard image database")
+    return files

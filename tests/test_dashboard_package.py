@@ -1,0 +1,72 @@
+"""Exercise the two release commands against isolated dashboard payloads."""
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+
+class DashboardPackageTest(unittest.TestCase):
+    commands = ("package-dashboard.py", "package-windows.py")
+
+    def setUp(self):
+        root = Path(__file__).resolve().parents[1]
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        workspace = Path(temp.name)
+        self.tools = workspace / "tools"
+        self.tools.mkdir()
+        for name in (*self.commands, "dashboard_payload.py"):
+            shutil.copy(root / "tools" / name, self.tools / name)
+        self.output = workspace / "build"
+        self.payload = workspace / "BoostDeck"
+        shutil.copytree(root / "installer/payload/BoostDeck", self.payload)
+
+    def package(self, command):
+        return subprocess.run(
+            [sys.executable, str(self.tools / command), "--payload", str(self.payload)],
+            capture_output=True, text=True,
+        )
+
+    def assertBothReject(self, message):
+        for command in self.commands:
+            with self.subTest(command=command):
+                result = self.package(command)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
+        self.assertFalse(list(self.output.glob("*.zip")))
+
+    def test_wrong_target_library_is_rejected(self):
+        # Change e_machine from ARM to x86-64 while keeping all feature markers.
+        with (self.payload / "libBoostDeck.so").open("r+b") as binary:
+            binary.seek(18)
+            binary.write(bytes((62, 0)))
+        self.assertBothReject("architecture in libBoostDeck.so")
+
+    def test_snapshot_pair_must_match(self):
+        # The checked-in legacy binaries are the starting point for these fixtures.
+        collector = self.payload / "boostdeck-collector-qnx"
+        dashboard = self.payload / "libBoostDeck.so"
+        original_worker, original_dashboard = collector.read_bytes(), dashboard.read_bytes()
+        # A normal bundled pair is accepted, including the original unmarked pair.
+        result = self.package("package-dashboard.py")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        (self.output / "SupraLink-Dashboard.zip").unlink()
+
+        # Use synthetic markers with distinct versions irrespective of the current bundled ABI.
+        original_worker = original_worker.replace(b"SupraLink snapshot ABI:", b"unused snapshot label:")
+        original_dashboard = original_dashboard.replace(b"SupraLink snapshot ABI:", b"unused snapshot label:")
+        marker = b"SupraLink snapshot ABI: "
+        collector.write_bytes(original_worker + marker + b"987\n")
+        dashboard.write_bytes(original_dashboard)
+        self.assertBothReject("Snapshot ABI mismatch")
+        dashboard.write_bytes(original_dashboard + marker + b"988\x00")
+        self.assertBothReject("Snapshot ABI mismatch")
+        dashboard.write_bytes(original_dashboard + marker + b"987\x00")
+        result = self.package("package-dashboard.py")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
