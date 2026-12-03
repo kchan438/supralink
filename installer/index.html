@@ -158,8 +158,9 @@ function displayStatus(id, text, state='') {
 function controls() {
   const selected = release.value;
   const file = saved.get(selected);
-  $('filename').textContent = file?.ArchivePath || '';
-  $('savedFile').hidden = !file;
+  const archivePath = file?.ArchivePath || '';
+  $('filename').textContent = archivePath;
+  $('savedFile').hidden = !archivePath;
   $('ready').hidden = !file;
   $('download').disabled = !!preparing || !online.some(r=>r.ID===selected);
   $('download').textContent = file ? 'Download again' : 'Download for offline use';

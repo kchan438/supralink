@@ -93,5 +93,46 @@ def test_release_ui():
         browser.close()
 
 
+def test_cached_payload_without_archive():
+    html = (Path(__file__).resolve().parents[2] / "installer/index.html").read_text()
+    url = "http://127.0.0.1:63147/app/"
+    library = {
+        "Chart": "Bundled chart",
+        "ChartDigest": "chart-a",
+        "Saved": [
+            {"ID": "1", "Tag": "prepared-only"},
+            {"ID": "2", "Tag": "with-archive", "ArchivePath": "/fixture/SupraLink-Dashboard.zip"},
+        ],
+        "Releases": [],
+        "PreferredID": "1",
+    }
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=os.getenv("SUPRALINK_TEST_CHROMIUM"))
+        page = browser.new_page()
+        page.route(url, lambda route: route.fulfill(body=html, content_type="text/html"))
+        page.route("**/app/offline", lambda route: route.fulfill(json=library))
+        checks = []
+
+        def check_vehicle(route):
+            checks.append(route.request.post_data_json)
+            route.fulfill(json={"State": "checked", "Message": "Compatibility check passed."})
+
+        page.route("**/app/install", check_vehicle)
+        page.goto(url)
+        expect(page.locator("#release")).to_have_value("1")
+        expect(page.locator("#ready")).to_be_visible()
+        expect(page.locator("#savedFile")).to_be_hidden()
+        page.locator("#check").click()
+        expect(page.locator("#install")).to_be_enabled()
+        assert checks[0]["DownloadID"] == "1"
+
+        page.locator("#release").select_option("2")
+        expect(page.locator("#ready")).to_be_visible()
+        expect(page.locator("#savedFile")).to_be_visible()
+        expect(page.locator("#filename")).to_have_text(library["Saved"][1]["ArchivePath"])
+        browser.close()
+
+
 if __name__ == "__main__":
     test_release_ui()
+    test_cached_payload_without_archive()

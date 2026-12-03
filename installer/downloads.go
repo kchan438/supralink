@@ -12,7 +12,6 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -27,6 +26,7 @@ import (
 const releaseArchive = "SupraLink-Installer-T24081I-Fullscreen-Windows.zip"
 const dashboardArchive = "SupraLink-Dashboard.zip"
 const githubRepoAPI = "https://api.github.com/repos/kchan438/supralink"
+const backupPrefix = ".previous-"
 
 var dashboardFiles = []string{"BoostDeck.manifest", "BoostDeck.xml", "BoostDeck_ALL_Images.zip", "boostdeck-collector-qnx", "libBoostDeck.so"}
 
@@ -41,13 +41,14 @@ type preparedRelease struct {
 }
 type offlineStore struct {
 	cache     sync.Mutex // Serializes cache repair, publication and verified snapshots.
+	chart     sync.Mutex
 	root, api string
 	client    *http.Client
 	releases  []releaseOption
 }
 type savedRelease struct {
 	releaseOption
-	ArchivePath string
+	ArchivePath string `json:",omitempty"`
 }
 
 type offlineView struct {
@@ -132,7 +133,9 @@ func (s *offlineStore) refreshReleases(ctx context.Context, token string) error 
 	}
 	// Keep GitHub's release order within the stable and prerelease groups.
 	sort.SliceStable(options, func(i, j int) bool { return !options[i].Beta && options[j].Beta })
+	s.cache.Lock()
 	s.releases = options
+	s.cache.Unlock()
 	return nil
 }
 
@@ -155,8 +158,8 @@ func (s *offlineStore) refreshChart(ctx context.Context, token string) error {
 	if _, err = parseCompatibilityRegistry(data); err != nil {
 		return err
 	}
-	s.cache.Lock()
-	defer s.cache.Unlock()
+	s.chart.Lock()
+	defer s.chart.Unlock()
 	if err = os.MkdirAll(s.root, 0700); err != nil {
 		return err
 	}
@@ -164,8 +167,10 @@ func (s *offlineStore) refreshChart(ctx context.Context, token string) error {
 }
 
 func (s *offlineStore) registry() (firmwareRegistry, string, string) {
+	s.chart.Lock()
+	defer s.chart.Unlock()
 	if info, err := os.Stat(s.chartPath()); err == nil && info.Size() <= 2<<20 {
-		if data, err := os.ReadFile(s.chartPath()); err == nil {
+		if data, err := readLocalFile(s.chartPath(), 2<<20); err == nil {
 			if r, err := parseCompatibilityRegistry(data); err == nil {
 				return r, "Saved " + info.ModTime().Local().Format("2006-01-02 15:04 MST"), digest(data)
 			}
@@ -180,8 +185,16 @@ func (s *offlineStore) saved(id string) (preparedRelease, string, error) {
 	if err != nil || n <= 0 || strconv.FormatInt(n, 10) != id {
 		return preparedRelease{}, "", errors.New("invalid download selection")
 	}
-	dir := filepath.Join(s.root, "releases", id)
-	data, err := os.ReadFile(filepath.Join(dir, "release.json"))
+	parent := filepath.Join(s.root, "releases")
+	dir := filepath.Join(parent, id)
+	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
+		// Publication can be interrupted after the old copy was moved aside.
+		backup := filepath.Join(parent, backupPrefix+id)
+		if err := os.Rename(backup, dir); err != nil {
+			dir = backup
+		}
+	}
+	data, err := readLocalFile(filepath.Join(dir, "release.json"), 64<<10)
 	var meta preparedRelease
 	if err != nil || json.Unmarshal(data, &meta) != nil || meta.Release.ID != id || !sha256Text.MatchString(meta.Release.Digest) {
 		return preparedRelease{}, "", errors.New("download this release before going offline")
@@ -190,36 +203,40 @@ func (s *offlineStore) saved(id string) (preparedRelease, string, error) {
 }
 
 func (s *offlineStore) view(message string) offlineView {
+	_, chart, chartDigest := s.registry()
 	s.cache.Lock()
 	defer s.cache.Unlock()
-	_, chart, chartDigest := s.registry()
 	v := offlineView{Releases: s.releases, Chart: chart, ChartDigest: chartDigest, Message: message}
 	var damaged []string
 	dirs, _ := os.ReadDir(filepath.Join(s.root, "releases"))
+	seen := make(map[string]bool, len(dirs))
 	var recent time.Time
 	for _, entry := range dirs {
-		if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
+		id := strings.TrimPrefix(entry.Name(), backupPrefix)
+		if !entry.IsDir() || strings.HasPrefix(id, ".") || seen[id] {
 			continue
 		}
-		meta, dir, err := s.saved(entry.Name())
+		seen[id] = true
+		meta, dir, err := s.saved(id)
 		if err != nil {
-			if n, e := strconv.ParseInt(entry.Name(), 10, 64); e == nil && n > 0 {
-				damaged = append(damaged, "release "+entry.Name())
+			if n, e := strconv.ParseInt(id, 10, 64); e == nil && n > 0 {
+				damaged = append(damaged, "release "+id)
 			}
 			continue
 		}
 
-		archive := filepath.Join(dir, meta.Release.archiveName())
-		if info, err := os.Stat(archive); err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
-			damaged = append(damaged, meta.Release.Tag)
-			continue
-		}
 		if _, err := readyPayload(dir, meta); err != nil {
 			damaged = append(damaged, meta.Release.Tag)
 			continue
 		}
+		// A verified payload installs on its own. Keep the original archive
+		// path optional when the archive has been moved or removed.
+		archive := filepath.Join(dir, meta.Release.archiveName())
+		if info, err := os.Stat(archive); err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
+			archive = ""
+		}
 		v.Saved = append(v.Saved, savedRelease{meta.Release, archive})
-		if info, err := os.Stat(filepath.Join(s.root, "releases", entry.Name(), "release.json")); err == nil && info.ModTime().After(recent) {
+		if info, err := os.Stat(filepath.Join(dir, "release.json")); err == nil && info.ModTime().After(recent) {
 			recent, v.PreferredID = info.ModTime(), meta.Release.ID
 		}
 	}
@@ -235,13 +252,13 @@ func (s *offlineStore) view(message string) offlineView {
 }
 
 func (s *offlineStore) build(id string) (dashboardBuild, error) {
-	s.cache.Lock()
-	defer s.cache.Unlock()
 	b := bundledBuild()
 	b.registry, _, _ = s.registry()
 	if id == "" {
 		return b, nil
 	}
+	s.cache.Lock()
+	defer s.cache.Unlock()
 	meta, dir, err := s.saved(id)
 	if err != nil {
 		return b, err
@@ -279,32 +296,17 @@ func readyPayload(dir string, meta preparedRelease) (fstest.MapFS, error) {
 	if digest(archive) != meta.Release.Digest {
 		return nil, errors.New("archive checksum mismatch")
 	}
-	z, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
+	recovered, err := readDashboardArchive(archive, missing)
 	if err != nil {
 		return nil, err
 	}
-	var legacy []byte
-	if _, err := fs.Stat(z, "SupraLink/payload"); errors.Is(err, fs.ErrNotExist) {
-		legacy, err = readZipFile(z, "SupraLink/x64/SupraLinkInstaller.exe", 64<<20)
-		if err != nil {
-			return nil, err
-		}
-	}
 	for _, name := range missing {
 		path := "payload/BoostDeck/" + name
-		var data []byte
-		if legacy == nil {
-			data, err = readZipFile(z, "SupraLink/"+path, 32<<20)
-		} else {
-			data, err = legacyEmbeddedFile(legacy, path)
-		}
-		if err != nil {
-			return nil, err
-		}
-		if len(data) == 0 || digest(data) != meta.Files[name] {
+		data := recovered[path].Data
+		if digest(data) != meta.Files[name] {
 			return nil, fmt.Errorf("checksum mismatch for %s", name)
 		}
-		files[path] = &fstest.MapFile{Data: data}
+		files[path] = recovered[path]
 	}
 	// Every replacement has passed its digest before we change any files. A
 	// partial repair leaves verified entries intact and can resume on next use.
@@ -419,11 +421,14 @@ func (s *offlineStore) reuseDownload(release releaseOption) bool {
 }
 
 func (s *offlineStore) download(ctx context.Context, id, token string) error {
+	s.cache.Lock()
 	index := slices.IndexFunc(s.releases, func(r releaseOption) bool { return r.ID == id })
 	if index < 0 {
+		s.cache.Unlock()
 		return errors.New("refresh releases and select a published version")
 	}
 	release := s.releases[index]
+	s.cache.Unlock()
 	if s.reuseDownload(release) {
 		return nil
 	}
@@ -434,7 +439,7 @@ func (s *offlineStore) download(ctx context.Context, id, token string) error {
 	if digest(archive) != release.Digest {
 		return errors.New("release archive SHA-256 differs from GitHub; retry the download")
 	}
-	z, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
+	payload, err := readDashboardArchive(archive, dashboardFiles)
 	if err != nil {
 		return err
 	}
@@ -451,33 +456,9 @@ func (s *offlineStore) download(ctx context.Context, id, token string) error {
 	if err = os.MkdirAll(dest, 0700); err != nil {
 		return err
 	}
-	// Earlier installers embed the dashboard in the executable. Use tagged files
-	// only when each file is byte-for-byte present in the verified release.
-	var legacyExe []byte
-	if _, err := fs.Stat(z, "SupraLink/payload"); errors.Is(err, fs.ErrNotExist) {
-		legacyExe, err = readZipFile(z, "SupraLink/x64/SupraLinkInstaller.exe", 64<<20)
-		if err != nil {
-			return err
-		}
-	}
 	meta := preparedRelease{Release: release, Files: map[string]string{}}
 	for _, name := range dashboardFiles {
-		path := "payload/BoostDeck/" + name
-		var data []byte
-		if legacyExe == nil {
-			data, err = readZipFile(z, "SupraLink/"+path, 32<<20)
-		} else {
-			data, err = s.get(ctx, "/contents/installer/"+path+"?ref="+url.QueryEscape(release.Tag), "application/vnd.github.raw", token, 32<<20)
-			if err == nil && !bytes.Contains(legacyExe, data) {
-				return fmt.Errorf("tagged %s differs from the published installer", name)
-			}
-		}
-		if err != nil {
-			return err
-		}
-		if len(data) == 0 {
-			return fmt.Errorf("empty dashboard file %s", name)
-		}
+		data := payload["payload/BoostDeck/"+name].Data
 		if err = os.WriteFile(filepath.Join(dest, name), data, 0600); err != nil {
 			return err
 		}
@@ -496,21 +477,62 @@ func (s *offlineStore) download(ctx context.Context, id, token string) error {
 	s.cache.Lock()
 	defer s.cache.Unlock()
 	final := filepath.Join(parent, release.ID)
+	old := filepath.Join(parent, backupPrefix+release.ID)
 	if err = os.Rename(dir, final); err == nil {
+		_ = os.RemoveAll(old)
 		return nil
 	}
-	if _, err := os.Stat(final); err != nil {
+	if _, statErr := os.Stat(final); statErr != nil {
 		return err
 	}
 	// Repair an existing damaged copy only after staging the full replacement.
-	old := dir + "-old"
+	if err = os.RemoveAll(old); err != nil {
+		return err
+	}
 	if err = os.Rename(final, old); err != nil {
 		return err
 	}
 	if err = os.Rename(dir, final); err != nil {
 		return errors.Join(err, os.Rename(old, final))
 	}
-	return os.RemoveAll(old)
+	_ = os.RemoveAll(old)
+	return nil
+}
+
+func readDashboardArchive(archive []byte, names []string) (fstest.MapFS, error) {
+	z, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
+	if err != nil {
+		return nil, err
+	}
+	var legacy []byte
+	if _, err := fs.Stat(z, "SupraLink/payload"); errors.Is(err, fs.ErrNotExist) {
+		// Early vehicle-specific releases used a different top-level folder.
+		legacy, err = readZipFile(z, "SupraLink/x64/SupraLinkInstaller.exe", 64<<20)
+		if errors.Is(err, fs.ErrNotExist) {
+			legacy, err = readZipFile(z, "SupraLink-T24081I/x64/SupraLinkInstaller.exe", 64<<20)
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	files := make(fstest.MapFS, len(names))
+	for _, name := range names {
+		path := "payload/BoostDeck/" + name
+		var data []byte
+		if legacy == nil {
+			data, err = readZipFile(z, "SupraLink/"+path, 32<<20)
+		} else {
+			data, err = legacyEmbeddedFile(legacy, path)
+		}
+		if err != nil {
+			return nil, err
+		}
+		if len(data) == 0 {
+			return nil, fmt.Errorf("empty dashboard file %s", name)
+		}
+		files[path] = &fstest.MapFile{Data: data}
+	}
+	return files, nil
 }
 
 func readZipFile(z *zip.Reader, name string, limit int64) ([]byte, error) {

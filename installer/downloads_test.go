@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestOfflineReleaseAndChart(t *testing.T) {
@@ -79,6 +80,11 @@ func TestOfflineReleaseAndChart(t *testing.T) {
 	// Simulate a new process with no network.
 	server.Close()
 	offline := offlineStore{root: store.root}
+	// The previous copy is usable if the installer closed between renames.
+	parent := filepath.Join(store.root, "releases")
+	if err := os.Rename(filepath.Join(parent, "1"), filepath.Join(parent, backupPrefix+"1")); err != nil {
+		t.Fatal(err)
+	}
 	view := offline.view("")
 	if view.ChartDigest != chartDigest || len(view.Saved) != 1 || filepath.Base(view.Saved[0].ArchivePath) != dashboardArchive || view.PreferredID != "1" || !strings.HasPrefix(view.Chart, "Saved ") {
 		t.Fatal(view)
@@ -98,6 +104,19 @@ func TestOfflineReleaseAndChart(t *testing.T) {
 		if err != nil || string(data) != "downloaded "+name {
 			t.Fatal(name, err)
 		}
+	}
+	archivePath := view.Saved[0].ArchivePath
+	if err := os.Remove(archivePath); err != nil {
+		t.Fatal(err)
+	}
+	if v := offline.view(""); len(v.Saved) != 1 || v.PreferredID != "1" || v.Saved[0].ArchivePath != "" || v.Message != "" {
+		t.Fatalf("verified payload without archive should stay ready: %+v", v)
+	}
+	if _, err := offline.build("1"); err != nil {
+		t.Fatal("verified payload without archive should install", err)
+	}
+	if err := os.WriteFile(archivePath, buf.Bytes(), 0600); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := offline.build("2"); err == nil {
 		t.Fatal("used partial release")
@@ -144,44 +163,30 @@ func TestOfflineReleaseAndChart(t *testing.T) {
 	}
 }
 
-func TestLegacyDownloadVerifiesTaggedDashboard(t *testing.T) {
+func TestLegacyDownloadExtractsVerifiedDashboard(t *testing.T) {
+	// The older Factory Tires layout adds T24081I to the ZIP's root directory.
 	var buf bytes.Buffer
 	z := zip.NewWriter(&buf)
-	w, err := z.Create("SupraLink/x64/SupraLinkInstaller.exe")
+	w, err := z.Create("SupraLink-T24081I/x64/SupraLinkInstaller.exe")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = w.Write(legacyFixture(t)); err != nil {
+	if _, err = w.Write(legacyFixture(t, dashboardFiles)); err != nil {
 		t.Fatal(err)
 	}
 	if err = z.Close(); err != nil {
 		t.Fatal(err)
 	}
-	changed := true
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/releases/assets/3" {
 			w.Write(buf.Bytes())
 			return
 		}
-		name := strings.TrimPrefix(r.URL.Path, "/contents/installer/payload/BoostDeck/")
-		if r.URL.Query().Get("ref") != "v3" {
-			t.Error("wrong tag")
-		}
-		if changed && name == dashboardFiles[2] {
-			fmt.Fprint(w, "mismatch")
-			return
-		}
-		fmt.Fprint(w, "released "+name)
+		t.Errorf("unexpected request while extracting legacy ZIP: %s", r.URL.Path)
+		http.NotFound(w, r)
 	}))
 	defer srv.Close()
 	store := offlineStore{root: t.TempDir(), api: srv.URL, client: srv.Client(), releases: []releaseOption{{ID: "3", Tag: "v3", Digest: digest(buf.Bytes())}}}
-	if err := store.download(context.Background(), "3", ""); err == nil {
-		t.Fatal("accepted mismatched tagged data")
-	}
-	if _, _, err := store.saved("3"); err == nil {
-		t.Fatal("partial cache visible")
-	}
-	changed = false
 	if err := store.download(context.Background(), "3", ""); err != nil {
 		t.Fatal(err)
 	}
@@ -210,8 +215,53 @@ func TestLegacyDownloadVerifiesTaggedDashboard(t *testing.T) {
 	}
 }
 
+func TestLegacyDownloadRejectsMissingFile(t *testing.T) {
+	var buf bytes.Buffer
+	z := zip.NewWriter(&buf)
+	w, err := z.Create("SupraLink/x64/SupraLinkInstaller.exe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = w.Write(legacyFixture(t, dashboardFiles[:len(dashboardFiles)-1])); err != nil {
+		t.Fatal(err)
+	}
+	if err = z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write(buf.Bytes())
+	}))
+	defer srv.Close()
+	store := offlineStore{root: t.TempDir(), api: srv.URL, client: srv.Client(), releases: []releaseOption{{ID: "3", Tag: "v3", Digest: digest(buf.Bytes())}}}
+	if err := store.download(context.Background(), "3", ""); err == nil || !strings.Contains(err.Error(), "libBoostDeck.so") {
+		t.Fatalf("missing embedded file: %v", err)
+	}
+	if view := store.view(""); len(view.Saved) != 0 {
+		t.Fatalf("partial cache visible: %+v", view)
+	}
+}
+
+func TestBundledBuildDoesNotWaitForSavedReleaseRepair(t *testing.T) {
+	store := offlineStore{root: t.TempDir()}
+	store.cache.Lock()
+	defer store.cache.Unlock()
+	done := make(chan error, 1)
+	go func() {
+		_, err := store.build("")
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("bundled build blocked by saved release cache")
+	}
+}
+
 // A tiny x64 PE/COFF image with the string records and bytes used by Go embed.FS.
-func legacyFixture(t *testing.T) []byte {
+func legacyFixture(t *testing.T, names []string) []byte {
 	t.Helper()
 	const sectionOffset = 512
 	const sectionSize = 2048
@@ -219,8 +269,8 @@ func legacyFixture(t *testing.T) []byte {
 	const base = 0x140000000
 	const sectionVA = base + rva
 	section := make([]byte, sectionSize)
-	next := 48 * len(dashboardFiles)
-	for i, name := range dashboardFiles {
+	next := 48 * len(names)
+	for i, name := range names {
 		path := "payload/BoostDeck/" + name
 		data := "released " + name
 		rec := section[i*48:]
