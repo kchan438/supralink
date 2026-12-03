@@ -31,6 +31,7 @@ const (
 )
 
 type vehicleInput struct {
+	registry                                                      *firmwareRegistry
 	Head, Gateway, Local, Version, Fingerprint, DisplayResolution string
 	ServicePassword                                               string
 	WiFi, Split                                                   bool
@@ -257,7 +258,11 @@ func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) 
 		result.screen = readPanel(display)
 	}
 	result.Display = result.screen.String()
-	if len(selection) > 0 && compatibilityRegistry.conflicts(result) {
+	registry := in.registry
+	if registry == nil {
+		registry = &compatibilityRegistry
+	}
+	if len(selection) > 0 && registry.conflicts(result) {
 		result.Result = "These framework hashes differ from the reference for " + result.Version + ". Repeat Check compatibility and report the pair if the result repeats."
 		return result
 	}

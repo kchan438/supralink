@@ -8,7 +8,7 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;padding:clamp(1rem,5vw,3.5rem) 1rem}
-main{max-width:39rem;margin:auto}
+main{max-width:43rem;margin:auto}
 header{margin-bottom:1.75rem}
 h1{font-size:clamp(1.9rem,5vw,2.7rem);letter-spacing:-.04em;line-height:1.1;margin:0 0 .7rem}
 p{margin:.3rem 0 1rem;color:#b6c2ce}
@@ -32,11 +32,28 @@ dialog::backdrop{background:#090d13d9}
 code{display:block;overflow-wrap:anywhere;margin-bottom:1rem}
 #status{margin-top:1rem;overflow-wrap:anywhere;white-space:pre-wrap}
 #status[data-error=true]{color:#ffaaa3}
+.prepare{display:grid;gap:.65rem;padding:1rem;border-radius:.7rem;border:1px solid #343c48;background:#161c24}
+.prepare label{display:grid;gap:.3rem}.prepare details{margin:0}.prepare p{margin:0}.prepare output{display:block;overflow-wrap:anywhere;user-select:all;font-size:.88rem}
+.prepare .note,#chart-status,#offline-status{font-size:.88rem}
+h2{font-size:1.15rem;margin:.95rem 0 .25rem}
 </style>
 <main>
 <header>
 <h1>SupraLink Installer</h1>
-<p>Park the car, wake iDrive, and connect over wired ENET.</p></header>
+<p>Dashboard installer for Toyota GR Supra</p></header>
+<section class="prepare" aria-label="Offline preparation">
+<label for="release"><strong>Dashboard release</strong></label>
+<select id="release"><option value="">Bundled dashboard</option></select>
+<div class="row"><button id="download" type="button" class="primary" disabled>Download for offline use</button>
+<button id="refresh" type="button">Refresh releases</button></div>
+<p class="note">Internet access is required to browse releases, download the selected installer, and update the compatibility chart.</p>
+<div class="row"><span id="chart-status">Compatibility chart · Bundled chart</span>
+<button type="button" id="update-chart">Update chart</button></div>
+<details><summary>GitHub access</summary><label>Read-only repository token<input id="github-token" type="password" autocomplete="off"></label><p class="note">For invited testers of the private repository. The token stays in this session.</p></details>
+<details id="saved-file" hidden><summary>Saved installer file</summary><output id="archive-path"></output></details>
+<p id="offline-status" role="status"></p></section>
+<h2>At the car</h2>
+<p>Park the Supra, wake iDrive, and connect over wired ENET.</p>
 <form id="installer">
 <p>SupraLink dashboard for NBTevo_T24081I, 1280 × 480.</p>
 <details id="nbt-connection">
@@ -74,6 +91,61 @@ code{display:block;overflow-wrap:anywhere;margin-bottom:1rem}
 const byID = id => document.getElementById(id);
 const form = byID('installer'), status = byID('status'), dialog = byID('trust');
 const check = byID('check'), install = byID('install'), quit = byID('quit');
+const release = byID('release'), download = byID('download');
+let savedPackages = new Map(), remotePackages = new Set();
+let preparing = false;
+function canCheck() { return !release.value || savedPackages.has(release.value); }
+function available() {
+  const path = savedPackages.get(release.value);
+  byID('saved-file').hidden = !path;
+  byID('archive-path').textContent = path || '';
+  download.disabled = preparing || !remotePackages.has(release.value);
+  check.disabled = preparing || !canCheck();
+  install.disabled = preparing || !canCheck() || !readyToInstall;
+}
+function renderLibrary(data, action) {
+  const before = release.value;
+  const online = data.Releases || [], saved = data.Saved || [];
+  savedPackages = new Map(saved.map(r => [r.ID,r.ArchivePath]));
+  remotePackages = new Set(online.map(r => r.ID));
+  const options = [new Option('Bundled dashboard', '')];
+  for (const r of [...online, ...saved.filter(r => !remotePackages.has(r.ID))]) {
+    options.push(new Option(r.Tag + (r.Beta ? ' · Beta' : '') + (savedPackages.has(r.ID) ? ' · Saved on this laptop' : ''), r.ID));
+  }
+  release.replaceChildren(...options);
+  const preferred = action === 'releases' ? online[0]?.ID || data.PreferredID : data.PreferredID;
+  release.value = options.some(o => o.value === before) && (before || action === 'chart') ? before : preferred || '';
+  byID('chart-status').textContent = 'Compatibility chart · ' + data.Chart;
+}
+async function prepare(action) {
+  if (preparing) return;
+  preparing = true;
+  clearCheck(); report('');
+  form.inert = true;
+  byID('refresh').disabled = byID('update-chart').disabled = release.disabled = true;
+  available();
+  const status = byID('offline-status');
+  status.textContent = {download:'Downloading and verifying the installer and compatibility chart…', chart:'Updating compatibility chart…', releases:'Checking GitHub Releases…'}[action] || '';
+  try {
+    const data = await post(action, {ID:release.value,Token:action==='offline'?'':byID('github-token').value});
+    if (!data.Chart) throw new Error(data.Message || 'Could not read the download library.');
+    renderLibrary(data,action);
+    status.textContent = data.Message || (release.value && savedPackages.has(release.value) ? 'Ready for offline use.' : '');
+  } catch(error) { status.textContent = error.message; }
+  finally {
+    preparing = false;
+    form.inert = false;
+    byID('refresh').disabled = byID('update-chart').disabled = release.disabled = false;
+    available();
+  }
+}
+release.addEventListener('change', () => {
+  clearCheck(); report(''); available();
+  byID('offline-status').textContent = savedPackages.has(release.value) ? 'Ready for offline use.' : '';
+});
+byID('refresh').addEventListener('click',()=>prepare('releases'));
+byID('update-chart').addEventListener('click',()=>prepare('chart'));
+download.addEventListener('click',()=>prepare('download'));
 let pending;
 let readyToInstall = false;
 function clearCheck() {
@@ -100,6 +172,7 @@ async function post(action, payload) {
 }
 async function run(request) {
   clearCheck();
+  document.querySelector('.prepare').inert = true;
   form.inert = true;
   check.disabled = true;
   install.disabled = true;
@@ -138,9 +211,9 @@ async function run(request) {
   } catch (error) {
     report(error.message, true);
   } finally {
+    document.querySelector('.prepare').inert = dialog.open;
     form.inert = false;
-    check.disabled = false;
-    install.disabled = !readyToInstall;
+    available();
     quit.disabled = false;
   }
 }
@@ -161,10 +234,11 @@ form.addEventListener('submit', event => {
   const checkOnly = event.submitter === check;
   if (!checkOnly && !readyToInstall) return;
   if (!checkOnly && !window.confirm('Back up the existing dashboard and install SupraLink?')) return;
-  run({Apps: ['BoostDeck'], Head: byID('head').value, Gateway: byID('gateway').value,
+  run({Apps: ['BoostDeck'], DownloadID: release.value, Head: byID('head').value, Gateway: byID('gateway').value,
        Version: byID('version').value, DisplayResolution: byID('resolution').value, CheckOnly: checkOnly});
 });
 dialog.addEventListener('close', () => {
+  document.querySelector('.prepare').inert = false;
   const request = pending;
   pending = null;
   if (dialog.returnValue === 'continue' && request) {
@@ -184,5 +258,6 @@ quit.addEventListener('click', async () => {
     report(error.message, true);
   }
 });
+prepare('offline');
 </script>
 </html>

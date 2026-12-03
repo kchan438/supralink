@@ -62,7 +62,7 @@ func TestReferenceRegistryKeepsFrameworkMatchesSeparateFromInstallApproval(t *te
 	}
 	report := compatibilityRegistry.report(inspection{
 		Version: target, screen: panel{1280, 480}, frameworks: actual,
-	})
+	}, dashboardRelease)
 	for _, want := range []string{actual.app, actual.core, alias, "SupraLink in-car validation: untested"} {
 		if !strings.Contains(report, want) {
 			t.Errorf("report missing %q: %s", want, report)
@@ -111,7 +111,7 @@ func TestSupraDashboardPreflightAndReporting(t *testing.T) {
 				t.Fatalf("%+v", result)
 			}
 			var out outcome
-			out.attachReport(result)
+			out.attachReport(result, bundledBuild())
 			if (out.ReportURL != "") != tc.canReport || (out.RelatedReportsURL != "") != tc.canReport {
 				t.Fatalf("unexpected report links %+v", out)
 			}
@@ -140,7 +140,7 @@ func TestParkedResultAppliesOnlyToTestedBuildPairAndDisplay(t *testing.T) {
 	registry := compatibilityRegistry
 	registry.SupraValidation = []supraValidation{row}
 	result := inspection{Version: version, screen: panel{1280, 480}, frameworks: pair}
-	if text := registry.report(result); !strings.Contains(text, row.Features) || !strings.Contains(text, row.Evidence) {
+	if text := registry.report(result, dashboardRelease); !strings.Contains(text, row.Features) || !strings.Contains(text, row.Evidence) {
 		t.Fatal(text)
 	}
 	for _, change := range []func(*supraValidation){
@@ -149,7 +149,7 @@ func TestParkedResultAppliesOnlyToTestedBuildPairAndDisplay(t *testing.T) {
 		changed := row
 		change(&changed)
 		registry.SupraValidation[0] = changed
-		if text := registry.report(result); strings.Contains(text, row.Features) {
+		if text := registry.report(result, dashboardRelease); strings.Contains(text, row.Features) {
 			t.Fatal(text)
 		}
 	}

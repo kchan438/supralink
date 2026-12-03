@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -47,7 +48,14 @@ func approvedFrameworkPair(actual frameworkPair) bool {
 //go:embed compatibility-registry.json
 var compatibilityData []byte
 
-var compatibilityRegistry = readCompatibilityRegistry(compatibilityData)
+var sha256Text = regexp.MustCompile("^[0-9a-f]{64}$")
+var compatibilityRegistry = func() firmwareRegistry {
+	registry, err := parseCompatibilityRegistry(compatibilityData)
+	if err != nil {
+		panic(err)
+	}
+	return registry
+}()
 
 // The packager identifies a tagged release or the exact local payload.
 var dashboardRelease string
@@ -70,16 +78,37 @@ type firmwareRegistry struct {
 	pairs           map[string]frameworkPair
 }
 
-func readCompatibilityRegistry(data []byte) firmwareRegistry {
+func parseCompatibilityRegistry(data []byte) (firmwareRegistry, error) {
 	var registry firmwareRegistry
 	if err := json.Unmarshal(data, &registry); err != nil {
-		panic(err)
+		return registry, err
 	}
-	if registry.SchemaVersion != 1 {
-		panic("unsupported firmware compatibility registry schema")
+	var refs map[string]struct{ App, Core string }
+	if registry.SchemaVersion != 1 || json.Unmarshal(registry.References, &refs) != nil || len(refs) == 0 || registry.SupraValidation == nil {
+		return registry, fmt.Errorf("invalid compatibility chart or unsupported schema")
 	}
-	registry.pairs, _ = readProfiles(registry.References)
-	return registry
+	registry.pairs = make(map[string]frameworkPair, len(refs))
+	for version, pair := range refs {
+		if firmwareName(version) != version || version == "" || !sha256Text.MatchString(pair.App) || !sha256Text.MatchString(pair.Core) {
+			return registry, fmt.Errorf("invalid firmware reference in compatibility chart")
+		}
+		registry.pairs[version] = frameworkPair{pair.App, pair.Core}
+	}
+	for _, row := range registry.SupraValidation {
+		if row.Firmware == "" || firmwareName(row.Firmware) != row.Firmware || row.Display == "" || row.Evidence == "" {
+			return registry, fmt.Errorf("incomplete Supra validation entry")
+		}
+		switch row.Status {
+		case "untested":
+		case "working", "partially working", "incompatible":
+			if row.Release == "" || !sha256Text.MatchString(row.App) || !sha256Text.MatchString(row.Core) {
+				return registry, fmt.Errorf("incomplete tested firmware entry")
+			}
+		default:
+			return registry, fmt.Errorf("unknown Supra validation status")
+		}
+	}
+	return registry, nil
 }
 
 func (registry firmwareRegistry) matchingReferences(actual frameworkPair) []string {
@@ -101,7 +130,7 @@ func (registry firmwareRegistry) conflicts(result inspection) bool {
 	return known && result.frameworks.app != "" && result.frameworks.core != "" && expected != result.frameworks
 }
 
-func (registry firmwareRegistry) report(result inspection) string {
+func (registry firmwareRegistry) report(result inspection, release string) string {
 	if result.Version == "" {
 		return ""
 	}
@@ -122,7 +151,7 @@ func (registry firmwareRegistry) report(result inspection) string {
 		if v.Firmware != result.Version || v.Display != result.screen.String() {
 			continue
 		}
-		if dashboardRelease != "" && v.Release == dashboardRelease && v.App != "" && v.Core != "" &&
+		if release != "" && v.Release == release && v.App != "" && v.Core != "" &&
 			(frameworkPair{v.App, v.Core}) == result.frameworks {
 			status = strings.TrimSpace(v.Status + " " + v.Features + " " + v.Evidence)
 			break
@@ -131,7 +160,6 @@ func (registry firmwareRegistry) report(result inspection) string {
 			status = "untested"
 		}
 	}
-	release := dashboardRelease
 	if release == "" {
 		release = "development build"
 	}
@@ -143,8 +171,8 @@ func (registry firmwareRegistry) report(result inspection) string {
 		result.Version, display, release, result.frameworks.app, result.frameworks.core, match, status)
 }
 
-func (response *outcome) attachReport(result inspection) {
-	response.CompatibilityReport = compatibilityRegistry.report(result)
+func (response *outcome) attachReport(result inspection, build dashboardBuild) {
+	response.CompatibilityReport = build.registry.report(result, build.release)
 	if result.Version == "" || result.frameworks.app == "" || result.frameworks.core == "" {
 		return
 	}
@@ -157,8 +185,8 @@ func (response *outcome) attachReport(result inspection) {
 	if result.Display != "" && result.screen != (panel{}) {
 		form.Set("display", result.Display)
 	}
-	if dashboardRelease != "" {
-		form.Set("supralink_build", dashboardRelease)
+	if build.release != "" {
+		form.Set("supralink_build", build.release)
 	}
 	response.ReportURL = issues + "/new?" + form.Encode()
 	response.RelatedReportsURL = issues + "?q=" + url.QueryEscape("is:issue in:body "+

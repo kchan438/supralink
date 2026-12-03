@@ -16,7 +16,7 @@ func TestSupraLinkDashboardOnly(t *testing.T) {
 	}
 	for _, in := range []request{{Apps: []string{"ID6FullBoostDeck"}}, {Apps: []string{"HudTest"}},
 		{Apps: []string{"BoostDeck"}, EntryNav: true}, {Apps: []string{"BoostDeck"}, Fullscreen: true}} {
-		if !strings.Contains(perform(in).Message, "only the SupraLink dashboard") {
+		if !strings.Contains(perform(in, bundledBuild()).Message, "only the SupraLink dashboard") {
 			t.Fatalf("did not reject unrelated installer request: %+v", in)
 		}
 	}

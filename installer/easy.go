@@ -3,10 +3,12 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"strings"
 )
 
 type request struct {
+	DownloadID                          string
 	Apps                                []string
 	Head, Gateway, Local, Fingerprint   string
 	ServicePassword                     string
@@ -57,7 +59,17 @@ func selectMenus(names []string, removal bool) ([]plugin, error) {
 	return selected, nil
 }
 
-func perform(in request) (response outcome) {
+type dashboardBuild struct {
+	release  string
+	source   fs.FS
+	registry firmwareRegistry
+}
+
+func bundledBuild() dashboardBuild {
+	return dashboardBuild{dashboardRelease, bundled, compatibilityRegistry}
+}
+
+func perform(in request, build dashboardBuild) (response outcome) {
 	fail := func(err error) outcome { return outcome{Message: err.Error()} }
 	if in.EntryNav || in.Fullscreen || in.Uninstall || len(in.Apps) != 1 || in.Apps[0] != "BoostDeck" {
 		return fail(errors.New("This installer supports only the SupraLink dashboard."))
@@ -82,7 +94,7 @@ func perform(in request) (response outcome) {
 		}
 		target = endpoint{Head: in.Head, Gateway: in.Gateway, Local: in.Local}
 	}
-	settings := vehicleInput{Head: target.Head, Gateway: target.Gateway, Local: target.Local,
+	settings := vehicleInput{registry: &build.registry, Head: target.Head, Gateway: target.Gateway, Local: target.Local,
 		Fingerprint: in.Fingerprint, WiFi: in.WiFi, Version: strings.TrimSpace(in.Version),
 		DisplayResolution: in.DisplayResolution, ServicePassword: in.ServicePassword}
 	client, socket, observed, err := sshConnect(settings)
@@ -108,7 +120,7 @@ func perform(in request) (response outcome) {
 		return removeShiftDeck(runner, selection)
 	}
 	result := inspect(runner, settings, checkGateway, selection...)
-	defer func() { response.attachReport(result) }()
+	defer func() { response.attachReport(result, build) }()
 	if !result.Ready {
 		return fail(errors.New(result.Result))
 	}
@@ -121,7 +133,7 @@ func perform(in request) (response outcome) {
 		}
 		return outcome{State: "checked", Message: fmt.Sprintf("Install preflight passed: %s (%s). Gateway: %s. Selected connectors are available.", result.Version, result.Display, target.Gateway)}
 	}
-	backup, err := install(runner, bundled, target.Gateway, result.screen, false, selection...)
+	backup, err := install(runner, build.source, target.Gateway, result.screen, false, selection...)
 	if err != nil {
 		if backup != "" {
 			return fail(fmt.Errorf("%w. Head-unit transaction folder %s", err, backup))

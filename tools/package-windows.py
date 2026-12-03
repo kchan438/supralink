@@ -80,9 +80,13 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run([go,'test','-v','-count=1','./...'],cwd=installer,env=test_env,check=True)
     for folder, arch, machine in architectures:
         exe = Path(tmp)/(folder+'.exe')
-        subprocess.run([go,'build','-trimpath','-ldflags',f'-X main.dashboardRelease={build_id}','-o',exe,'.'],cwd=installer,env=dict(env,GOOS='windows',GOARCH=arch),check=True)
+        subprocess.run([go,'build','-buildvcs=false','-trimpath','-ldflags',f'-X main.dashboardRelease={build_id}','-o',exe,'.'],cwd=installer,env=dict(env,GOOS='windows',GOARCH=arch),check=True)
         name = f'{folder}/SupraLinkInstaller.exe'
         files[name] = exe.read_bytes()
+# The desktop app stages these files directly when preparing a release offline.
+for name, data in payload.items():
+    if name.startswith('BoostDeck/'):
+        files['payload/' + name] = data
 files['SHA256SUMS.txt'] = ''.join(f'{sha256(data).hexdigest()}  {name}\n'
                                  for name, data in sorted(files.items())).encode()
 archive = out/'SupraLink-Installer-T24081I-Fullscreen-Windows.zip'
