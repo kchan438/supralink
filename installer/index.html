@@ -35,7 +35,24 @@ code{display:block;overflow-wrap:anywhere;margin-bottom:1rem}
 .prepare{display:grid;gap:.65rem;padding:1rem;border-radius:.7rem;border:1px solid #343c48;background:#161c24}
 .prepare label{display:grid;gap:.3rem}.prepare details{margin:0}.prepare p{margin:0}.prepare output{display:block;overflow-wrap:anywhere;user-select:all;font-size:.88rem}
 .prepare .note,#chart-status,#offline-status{font-size:.88rem}
-h2{font-size:1.15rem;margin:.95rem 0 .25rem}
+h2{font-size:1.15rem;margin:0 0 .55rem}
+#vehicle-connection{margin-top:1.4rem}
+.steps{margin:.4rem 0 1rem;padding-left:1.65rem;color:#d3dbe5}
+.steps li{padding-left:.25rem;margin:.27rem 0}
+.steps li::marker{color:#9bc9ef;font-weight:650}
+.chart-row{display:flex;align-items:center;justify-content:space-between;gap:.5rem 1rem;flex-wrap:wrap;border-top:1px solid #343c48;padding-top:.8rem}
+.chart-row strong,.chart-row span{display:block}
+.chart-row span{color:#b6c2ce}
+.chart-row button{background:transparent;font-size:.88rem;padding:.35rem .7rem}
+#private-access,#saved-file{padding:0;border:0;font-size:.88rem}
+#private-access summary,#saved-file summary{color:#b6c2ce}
+#private-access label{margin:.6rem 0 .3rem}
+.vehicle-specs{width:100%;border-collapse:collapse;margin:0 0 1rem;text-align:left}
+.vehicle-specs th,.vehicle-specs td{padding:.45rem .4rem;border-bottom:1px solid #343c48;overflow-wrap:anywhere}
+.vehicle-specs thead th{font-size:.82rem;font-weight:500;color:#b6c2ce}
+.vehicle-specs tbody th{font-weight:550}
+#restart{border-left:3px solid #83c2ff;padding-left:1rem;margin:1rem 0}
+#status:empty{display:none}
 </style>
 <main>
 <header>
@@ -47,15 +64,24 @@ h2{font-size:1.15rem;margin:.95rem 0 .25rem}
 <div class="row"><button id="download" type="button" class="primary" disabled>Download for offline use</button>
 <button id="refresh" type="button">Refresh releases</button></div>
 <p class="note">Internet access is required to browse releases, download the selected installer, and update the compatibility chart.</p>
-<div class="row"><span id="chart-status">Compatibility chart · Bundled chart</span>
-<button type="button" id="update-chart">Update chart</button></div>
-<details><summary>GitHub access</summary><label>Read-only repository token<input id="github-token" type="password" autocomplete="off"></label><p class="note">For invited testers of the private repository. The token stays in this session.</p></details>
+<details id="private-access"><summary>Private GitHub repository access</summary><label>Read-only repository token<input id="github-token" type="password" autocomplete="off"></label><p class="note">Invited testers use this token to download from the private SupraLink repository. It stays in this session.</p></details>
 <details id="saved-file" hidden><summary>Saved installer file</summary><output id="archive-path"></output></details>
-<p id="offline-status" role="status"></p></section>
-<h2>At the car</h2>
-<p>Park the Supra, wake iDrive, and connect over wired ENET.</p>
-<form id="installer">
-<p>SupraLink dashboard for NBTevo_T24081I, 1280 × 480.</p>
+<p id="offline-status" role="status"></p>
+<div class="chart-row"><div><strong>Compatibility chart</strong><span id="chart-status">Bundled chart</span></div>
+<button type="button" id="update-chart">Update chart</button></div>
+</section>
+<form id="installer" aria-labelledby="vehicle-connection">
+<h2 id="vehicle-connection">Vehicle connection</h2>
+<ol class="steps">
+<li>Park the Supra and wake iDrive.</li>
+<li>Connect the laptop to the car using wired ENET.</li>
+<li>Select <strong>Check compatibility</strong> to read the head unit.</li>
+</ol>
+<table class="vehicle-specs" aria-label="Dashboard requirements and vehicle readings">
+<thead><tr><th scope="col">Head unit</th><th scope="col">Dashboard target</th><th scope="col">Your Supra</th></tr></thead>
+<tbody><tr><th scope="row">Firmware</th><td>NBTevo_T24081I</td><td id="vehicle-firmware">Awaiting check</td></tr>
+<tr><th scope="row">Display size</th><td>1280 × 480</td><td id="vehicle-display">Awaiting check</td></tr></tbody>
+</table>
 <details id="nbt-connection">
 <summary>Connection settings</summary>
 <div class="fields">
@@ -70,8 +96,16 @@ h2{font-size:1.15rem;margin:.95rem 0 .25rem}
 </details>
 <div class="row"><button id="check" type="submit">Check compatibility</button><button id="install" class="primary" disabled>Install SupraLink</button><button id="quit" type="button">Quit</button></div>
 </form>
-<p class="hint">Display layout measurements by <a href="https://github.com/AndreasBoehm/idrive6-layout-preview" target="_blank" rel="noopener noreferrer">Andreas Boehm</a>.</p>
 <p id="status" role="status" aria-live="polite"></p>
+<section id="restart" hidden aria-labelledby="restart-heading">
+<h2 id="restart-heading">Restart iDrive and check SupraLink</h2>
+<ol class="steps">
+<li>While parked, press and hold the head unit’s volume knob until the display goes dark (about 30–45 seconds), then release it.</li>
+<li>If the display stays off, press the volume/power knob once to turn the head unit back on.</li>
+<li>Watch for the Supra startup animation and wait for the iDrive menu.</li>
+<li>Open <strong>My Vehicle → SupraLink</strong>. Check that the dashboard opens, the controller changes pages, and live readings appear.</li>
+</ol>
+</section>
 <label id="compatibility-report-field" hidden>Compatibility report<textarea id="compatibility-report" rows="7" readonly></textarea></label>
 <div id="firmware-report-links" hidden>
 <p>Review the firmware, display, build and hashes above. Opening a link shares these details with GitHub. Submit the issue when ready.</p>
@@ -115,7 +149,7 @@ function renderLibrary(data, action) {
   release.replaceChildren(...options);
   const preferred = action === 'releases' ? online[0]?.ID || data.PreferredID : data.PreferredID;
   release.value = options.some(o => o.value === before) && (before || action === 'chart') ? before : preferred || '';
-  byID('chart-status').textContent = 'Compatibility chart · ' + data.Chart;
+  byID('chart-status').textContent = data.Chart;
 }
 async function prepare(action) {
   if (preparing) return;
@@ -149,6 +183,9 @@ download.addEventListener('click',()=>prepare('download'));
 let pending;
 let readyToInstall = false;
 function clearCheck() {
+  byID('restart').hidden = true;
+  byID('vehicle-firmware').textContent = 'Awaiting check';
+  byID('vehicle-display').textContent = 'Awaiting check';
   readyToInstall = false;
   install.disabled = true;
   byID('compatibility-report-field').hidden = true;
@@ -196,6 +233,9 @@ async function run(request) {
       report('');
       dialog.showModal();
     } else {
+      byID('vehicle-firmware').textContent = result.Firmware || 'Unavailable';
+      byID('vehicle-display').textContent = result.Display || 'Unavailable';
+      byID('restart').hidden = result.State !== 'installed';
       if (result.CompatibilityReport) {
         byID('compatibility-report').value = result.CompatibilityReport;
         byID('compatibility-report-field').hidden = false;

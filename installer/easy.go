@@ -20,6 +20,8 @@ type request struct {
 
 type outcome struct {
 	State, Message, Head, Gateway, Local, Fingerprint string
+	Firmware                                          string `json:",omitempty"`
+	Display                                           string `json:",omitempty"`
 	CompatibilityReport                               string `json:",omitempty"`
 	ReportURL                                         string `json:",omitempty"`
 	RelatedReportsURL                                 string `json:",omitempty"`
@@ -131,7 +133,7 @@ func perform(in request, build dashboardBuild) (response outcome) {
 		if err := checkConnectors(runner, selection...); err != nil {
 			return fail(err)
 		}
-		return outcome{State: "checked", Message: fmt.Sprintf("Install preflight passed: %s (%s). Gateway: %s. Selected connectors are available.", result.Version, result.Display, target.Gateway)}
+		return outcome{State: "checked", Message: fmt.Sprintf("Compatibility check passed. Gateway %s is reachable. You can install SupraLink.", target.Gateway)}
 	}
 	backup, err := install(runner, build.source, target.Gateway, result.screen, false, selection...)
 	if err != nil {
@@ -141,8 +143,7 @@ func perform(in request, build dashboardBuild) (response outcome) {
 		return fail(err)
 	}
 	return outcome{State: "installed", Message: fmt.Sprintf(
-		"Selected menus installed and verified on %s (%s). Save the backup path. After a parked restart, check dashboard launch, display, controller navigation and live readings. Record the results in your firmware report. Backup: %s",
-		result.Version, result.Display, backup)}
+		"SupraLink installed. Save your backup path: %s", backup)}
 }
 
 func removeShiftDeck(runner remoteRunner, selection []plugin) outcome {

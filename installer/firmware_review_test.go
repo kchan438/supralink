@@ -112,6 +112,9 @@ func TestSupraDashboardPreflightAndReporting(t *testing.T) {
 			}
 			var out outcome
 			out.attachReport(result, bundledBuild())
+			if out.Firmware != tc.version || out.Display != result.Display {
+				t.Fatalf("vehicle details lost in response: %+v", out)
+			}
 			if (out.ReportURL != "") != tc.canReport || (out.RelatedReportsURL != "") != tc.canReport {
 				t.Fatalf("unexpected report links %+v", out)
 			}
