@@ -128,16 +128,11 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
     uint64_t primed=0,single_read_ms=0;
     uint64_t previous_read=0,penultimate_read=0;
     uint64_t started=bd_mono_ms(), last[COUNT(channels)]={0}, chassis_due=started;
-    uint64_t check_hsfz=started+30000;
     while(diag_running && getppid()==parent) {
         unsigned char data[64];
         uint64_t now=bd_mono_ms();
         diag_link_tick(link);
-        if(on_most && now>=check_hsfz) {
-            int restored=diag_link_restore_hsfz(link);
-            if(restored) return restored;
-            check_hsfz=bd_mono_ms()+30000;
-        }
+        if(!on_most && diag_link_try_most(link)) return 1;
         struct pollfd control={0,POLLIN,0};
         if(poll(&control,1,0)>0 && (control.revents&POLLIN)) {
             unsigned char selected;
@@ -302,7 +297,7 @@ int main(int argc,char **argv) {
     int parent=getppid();
     if(argc==2 && !strcmp(argv[1],"--factory-tires")) return run_factory_tires(parent);
     trace_event("SupraLink collector started\n");
-    struct diag_link_cfg cfg={NULL,6801,DIAG_AUTO_RECOVER,DIAG_LOOP,"supralink",0};
+    struct diag_link_cfg cfg={NULL,6801,DIAG_PREFER_MOST,DIAG_LOOP,"supralink",0};
 #if defined(SUPRALINK_INSTALLER_GATEWAY)
     char host[16];
 #elif defined(VEHICLE_GATEWAY_BYTES)
@@ -321,7 +316,6 @@ int main(int argc,char **argv) {
     struct page_subscription subscription={0,0};
     unsigned link_generation=0,disabled_groups=0;
     struct diag_link link;
-    int status=0;
     diag_link_signals();
     diag_link_init(&link,&cfg);
     while(diag_running && getppid()==parent) {
@@ -332,12 +326,11 @@ int main(int argc,char **argv) {
             trace_event("SupraLink telemetry connected\n");
             int result=collect(&link,parent,&subscription,++link_generation,&disabled_groups);
             if(result==0) break;
-            if(result==1) continue; /* switched to a verified HSFZ socket */
-            if(diag_link_lost(&link)) { status=1; break; }
+            if(result==1) continue; /* switched to a verified MOST tunnel */
             diag_link_drop(&link);
         }
         if(diag_running) poll(NULL,0,500);
     }
     diag_link_close(&link);
-    return status;
+    return 0;
 }
