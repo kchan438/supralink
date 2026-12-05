@@ -15,8 +15,6 @@ Download **SupraLink-Setup-Windows.exe** from [GitHub Releases](https://github.c
 
 For a dashboard-only release, run `python tools/package-dashboard.py --payload build/native/BoostDeck` and attach `build/SupraLink-Dashboard.zip` to the GitHub release. The installed app discovers that asset and also supports the older Windows installer ZIPs. When updating the desktop app itself, use NSIS 3.11 or newer and run `python tools/package-windows.py --payload build/native/BoostDeck --release TAG --setup`. Download the pinned Go modules on the build machine before the offline packaging step with `go -C installer mod download`.
 
-The [archived v0.7.18 installer](packages/SupraLink-Installer-v0.7.18-Windows.zip) predates the page-specific polling changes.
-
 ## Development
 
 - [Native dashboard and telemetry](native/supralink/README.md) covers signal definitions, display behavior, fixtures, and artwork generation.
@@ -25,8 +23,6 @@ The [archived v0.7.18 installer](packages/SupraLink-Installer-v0.7.18-Windows.zi
 - To compile fresh vehicle binaries using the NC-218 Clang/LLD recipe, set `STAGED_ROOT` to the staged T24081I runtime, and set `IDRIVE_QNX_CLANG` and `IDRIVE_QNX_LD` to the ARM-capable Clang and LLD executables. The local recipe reads `local-inputs/libc-imports.S` and the five QNX startup objects in `local-inputs/crt/`. Run `bash tools/build-native.sh`, then `python3 tools/package-windows.py --payload build/native/BoostDeck`. Framework libraries and QNX runtime inputs are local prerequisites.
 - The QNX SDP 6.5 build is also available in `native/supralink/build.sh`. Copy the three includes from `assets/generated/` to the native output directory, stage `BoostDeck.xml` and `BoostDeck_ALL_Images.zip` under its `BoostDeck/` directory and set `SUPRALINK_VEHICLE_GATEWAY=installer` for a vehicle worker.
 
-## Provenance
+## Credits and licenses
 
-Full-screen native files and the EntryNav2 engine come from the [v0.7.18 Windows release](https://github.com/inotbarnacle/iDriveDeck/releases/tag/installer-v0.7.18). The optional HUD comes from [hud-gauges.zip at the release commit](https://github.com/inotbarnacle/iDriveDeck/blob/8567abaadd1305965b3ad39e3222575cd49c507d/packages/hud-gauges.zip). Its archive SHA-256 is `6f6fe3c67ac1d6994d978579d31e1c9eb326f4a62212f78d0dd3d4b6a0aed938`. The USB updater trusts the upstream key. SupraLink uses the desktop installation path for fork updates.
-
-The native baseline comes from the local ID6 Apps worktree at `16119aa65fe3c8b0a0a7e71d80e000aac53efae1`, including its pending SupraLink changes. The Windows installer source comes from the local v0.7.6-based SupraLink kit. The original installer ZIP is preserved byte-for-byte. Upstream notices are in [LICENSE](LICENSE), [licenses](licenses/) and [windows/Licenses](windows/Licenses/).
+SupraLink builds on ID6 Apps and iDriveDeck. Some native components in this repository came from the [iDriveDeck v0.7.18 Windows release](https://github.com/inotbarnacle/iDriveDeck/releases/tag/installer-v0.7.18). See the [project license](LICENSE), [upstream licenses](licenses/), and [Windows third-party notices](windows/Licenses/).
