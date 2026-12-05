@@ -6,6 +6,7 @@
 #include "g_meter.h"
 #include "guest_io.h"
 #include "readout.h"
+#include "boost_arc.h"
 #include "topic_screen.h"
 #include "fullscreen.h"
 #include "tire_editor.h"
@@ -86,6 +87,8 @@ class SupraLink: public bmw::PluginApp {
     double peak;
     snapshot data;
     readout::Renderer renderer;
+    boost_arc::Renderer boostArc;
+    bool boostArcNeedsPublish;
     topics::Screen topics;
     expanded::View fullscreen;
     unsigned visibleStates;
@@ -96,6 +99,7 @@ class SupraLink: public bmw::PluginApp {
     void invalidateFrame() {
         memset(previous_band,0xff,sizeof previous_band);
         memset(images,0,sizeof images);
+        boostArcNeedsPublish=true;
         topics.force=true;
         topics.hasFrame=false;
     }
@@ -306,6 +310,18 @@ class SupraLink: public bmw::PluginApp {
         }
         images[i]=resource;
     }
+    void drawBoostArc() {
+        const int degree=valid(BOOST)?step(data.value[BOOST],-14.5038,29.0076,270):-1;
+        if(!boostArc.render(degree) && !boostArcNeedsPublish) return;
+        if(!fullscreenVisible) {
+            const unsigned size=boostArc.encode();
+            if(!size) { boostArcNeedsPublish=true; return; }
+            updateModel(70,bmw::Image(boostArc.png,size));
+        }
+        if(fullscreen.active())
+            fullscreen.indexed(70,boost_arc::WIDTH,boost_arc::HEIGHT,boostArc.raw,boost_arc::palette,0);
+        boostArcNeedsPublish=false;
+    }
     bool fahrenheit(unsigned bit) const { return !(settings & (1u<<bit)); }
     void temp(unsigned label,unsigned ch,unsigned bit,unsigned band=5) {
         char s[48];
@@ -360,8 +376,7 @@ class SupraLink: public bmw::PluginApp {
             image(9+i,51900+heat);
         }
         image(8,51800+(have_peak?1+step(peak,-14.5038,29.0076,90):0));
-        unsigned degree=step(data.value[BOOST],-14.5038,29.0076,270);
-        image(0,!valid(BOOST)?51000:degree%3?55000+degree:51001+degree/3);
+        drawBoostArc();
         for(unsigned i=0;i<2;++i) {
             double percent=pedals.percent(i);
             image(1+i,53000+i*300+(percent>=0 ? 1+step(percent,0,100,297) : 0));
@@ -440,7 +455,7 @@ public:
               const bmw::Bundle& cfg,const bmw::Bundle& res)
        : PluginApp(d,n,a,b,v,cfg,res),child(-1),input(-1),watcher(0),streamGeneration(0),watching(false),sentPage(0),sentGeneration(0),newGVisit(false),tireSettings(),focusedTireField(tires::NoField),tireState(0),used(0),pending(),primary(),
          tireChild(-1),tireInput(-1),tireUsed(0),tireRetry(0),tireCompleteAt(0),tirePending(),factory(),visible(false),have_peak(false),settings(1),
-         generation(0),images(),pedals(),acceleration(accelerationChanged,this),meterSince(0),cdsFault(0),retry(0),peak(0),data(),visibleStates(0),hideAt(0),fullscreenFocused(false),fullscreenVisible(false),fullscreenGeometry(true),fullscreenOptionsDirty(false),previous_text(),previous_band(),disk() { control[0]=control[1]=-1; }
+         generation(0),images(),pedals(),acceleration(accelerationChanged,this),meterSince(0),cdsFault(0),retry(0),peak(0),data(),boostArcNeedsPublish(true),visibleStates(0),hideAt(0),fullscreenFocused(false),fullscreenVisible(false),fullscreenGeometry(true),fullscreenOptionsDirty(false),previous_text(),previous_band(),disk() { control[0]=control[1]=-1; }
     ~SupraLink() { onFinalize(); }
     bool onFinalize() {
         pedals.disconnect(*this); acceleration.disconnect(*this);
@@ -822,5 +837,6 @@ public:
 };
 extern "C" {
 extern const char supraLinkSnapshotABI[] = SUPRALINK_SNAPSHOT_ABI;
+extern const char supraLinkBoostArcVersion[] = "SupraLink live boost arc v1";
 PluginAppInfo pluginAppInfo={1,"BoostDeck","owner-development",1,create_app<SupraLink>,destroy_app};
 }

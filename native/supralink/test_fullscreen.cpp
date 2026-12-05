@@ -8,6 +8,7 @@ extern "C" int uncompress(unsigned char*,unsigned long*,const unsigned char*,uns
 #define dlclose test_dlclose
 #define dlsym test_dlsym
 #include "fullscreen.h"
+#include "boost_arc.h"
 
 namespace {
 unsigned char frame[540][1440*4+16];
@@ -227,7 +228,7 @@ int main() {
     touch(100,5,500,240); touch(100,6,550,240);
     touch(102,6,560,240); touch(102,5,630,245); assert(v.swipePage(2)==2);
     touch(100,5,500,240); assert(v.swipePage(2)==2);
-    v.image(77,5100); v.image(151,52000); v.image(70,55001);
+    v.image(77,5100); v.image(151,52000);
     const unsigned char mask[]={0,255};
     v.indexed(110,1,1,mask,0,0x123456);
     // Front-left, front-right, rear-left and rear-right each receive separate
@@ -240,6 +241,8 @@ int main() {
     }
     v.indexed(129,1,1,mask,0,0xfafafa);
     v.present(20);
+    // The unlit dial track is visible even before the first boost sample.
+    assert(!std::memcmp(artPixel(197,47),"\x2d\x25\x0d\xff",4));
     assert(posts==1 && inLayer && layerVisible && !std::memcmp(artPixel(64,140),"\x56\x34\x12\xff",4));
     for(unsigned wheel=0;wheel<4;++wheel) {
         unsigned x=wheel%2?1000:714, y=215+103*(wheel/2);
@@ -263,7 +266,18 @@ int main() {
     assert(!reserved && !inLayer && !session);
     panelWidth=1280; panelHeight=480;
     assert(v.open());
+    v.image(77,5100);
+    boost_arc::Renderer arc;
+    arc.render(270);
+    v.indexed(70,boost_arc::WIDTH,boost_arc::HEIGHT,arc.raw,boost_arc::palette,0);
     v.image(151,52005); v.present(70);
+    // At maximum boost the top of the dial is blue. An invalid sample
+    // clears the overlay and reveals the track again on the same surface.
+    assert(!std::memcmp(artPixel(197,47),"\xfa\xa9\x00\xff",4));
+    arc.render(-1);
+    v.indexed(70,boost_arc::WIDTH,boost_arc::HEIGHT,arc.raw,boost_arc::palette,0);
+    v.present(72);
+    assert(!std::memcmp(artPixel(197,47),"\x2d\x25\x0d\xff",4));
     assert(!std::memcmp(artPixel(825,423),"\xff\xdf\x78\xff",4));
     assert(frame[panelHeight-1][panelWidth*4-1]==255);
     v.close();

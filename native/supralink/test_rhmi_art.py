@@ -11,6 +11,17 @@ from fullscreen_art import build
 
 
 class RhmiArtworkTest(unittest.TestCase):
+    def test_home_background_has_neutral_dial_without_position_frames(self):
+        archive = Path(__file__).resolve().parents[2] / "installer/payload/BoostDeck/BoostDeck_ALL_Images.zip"
+        with ZipFile(archive) as images:
+            background = Image.open(BytesIO(images.read("5100.png"))).convert("RGB")
+            # Bottom and left points on the 22-pixel track, in Home coordinates.
+            for xy in ((197, 353), (44, 200)):
+                self.assertEqual(background.getpixel(xy), (13, 37, 45))
+            ids = {int(Path(name).stem) for name in images.namelist()}
+            self.assertFalse(ids.intersection(range(51000, 51092)))
+            self.assertFalse(ids.intersection(range(55000, 55271)))
+
     def test_standard_and_fallback_art_layers_accept_pngs(self):
         xml = Path(__file__).resolve().parents[2] / "installer/payload/BoostDeck/BoostDeck.xml"
         app = ET.parse(xml).find("pluginApp")

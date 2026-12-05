@@ -45,6 +45,12 @@ class DashboardPackageTest(unittest.TestCase):
             binary.write(bytes((62, 0)))
         self.assertBothReject("architecture in libBoostDeck.so")
 
+    def test_stale_dial_plugin_cannot_ship_with_live_arc_artwork(self):
+        dashboard = self.payload / "libBoostDeck.so"
+        dashboard.write_bytes(dashboard.read_bytes().replace(
+            b"SupraLink live boost arc v1", b"SupraLink old boost lookup"))
+        self.assertBothReject("Rebuild the SupraLink native dashboard with live boost arc")
+
     def test_incomplete_image_database_is_rejected(self):
         archive = self.payload / "BoostDeck_ALL_Images.zip"
         with ZipFile(archive) as images:
@@ -54,14 +60,23 @@ class DashboardPackageTest(unittest.TestCase):
             images.writestr("5100.png", background)
         self.assertBothReject("Dashboard image database is missing")
 
+    def test_oversize_image_database_is_rejected(self):
+        archive = self.payload / "BoostDeck_ALL_Images.zip"
+        # ZIP allows a preamble; pad the intact artwork to the exact cutoff.
+        data = archive.read_bytes()
+        archive.write_bytes(bytes(1000 * 1024 - len(data)) + data)
+        with ZipFile(archive) as images:
+            self.assertIsNone(images.testzip())
+        self.assertBothReject("Dashboard image database must be below 1000 KiB")
+
     def test_missing_dynamic_frame_is_rejected(self):
         archive = self.payload / "BoostDeck_ALL_Images.zip"
         original = self.payload.parent / "original-images.zip"
         archive.rename(original)
-        # Both the intermediate boost arc and selected G-meter footer are
+        # Both the peak boost marker and selected G-meter footer are
         # referenced by native code only. Each variant omits exactly one PNG.
         with ZipFile(original) as source:
-            for frame in ("55001.png", "52005.png"):
+            for frame in ("51891.png", "52005.png"):
                 with self.subTest(frame=frame):
                     self.assertIn(frame, source.namelist())
                     with ZipFile(archive, "w") as images:

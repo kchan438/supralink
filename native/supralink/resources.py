@@ -15,23 +15,29 @@ from tire_menu import add_tire_menus
 W, H = 1172, 400
 BG, PANEL, EDGE, TRACK = "#000000", "#010303", "#175363", "#0D252D"
 
-def write_fine_boost_frames(archive):
-    # Reuse the packaged dial face so intermediate positions match its typography.
-    face = Image.open(BytesIO(archive.read("51000.png"))).convert("RGBA")
-    for degree in range(271):
-        if degree % 3 == 0:
-            continue
-        im = face.copy()
-        draw = ImageDraw.Draw(im)
-        end = 90 + degree
-        draw.arc((15, 4, 343, 332), min(180, end), max(180, end), fill=BLUE, width=22)
-        for angle in (180, end):
-            x = 179 + 153 * math.cos(math.radians(angle))
-            y = 168 + 153 * math.sin(math.radians(angle))
-            draw.ellipse((x-10, y-10, x+10, y+10), fill=BLUE)
-        frame = BytesIO()
-        im.save(frame, format="PNG")
-        archive.writestr(f"{55000+degree}.png", frame.getvalue())
+def dial_point(radius, degree):
+    angle = math.radians(degree)
+    return 179 + radius * math.cos(angle), 168 + radius * math.sin(angle)
+
+def neutral_dial(font):
+    face = Image.new("RGBA", (358, 337))
+    draw = ImageDraw.Draw(face)
+    def cap(point, radius, color):
+        x, y = point
+        draw.ellipse((x-radius, y-radius, x+radius, y+radius), fill=color)
+    draw.arc((15, 4, 343, 332), 90, 360, fill=TRACK, width=22)
+    for angle in (90, 360):
+        cap(dial_point(153, angle), 10, TRACK)
+    for angle in list(range(90, 181, 9)) + [225, 270, 315, 360]:
+        major = angle % 90 == 0
+        p, q = dial_point(110 if major else 122, angle), dial_point(134, angle)
+        width = 6 if major else 4
+        draw.line((p, q), fill=CAPTION, width=width)
+        for point in (p, q):
+            cap(point, width//2, CAPTION)
+    for v, tick in enumerate(("-1", "0", "1", "2")):
+        draw.text(dial_point(91, 90 + 90*v), tick, font=font, fill=CAPTION, anchor="mm")
+    return face
 
 def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temperature_profiles.json")):
     out.mkdir(parents=True, exist_ok=True)
@@ -121,6 +127,7 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
             d.text((left+(220 if right else 12),top+6),corner,font=fonts[16],fill=CAPTION,anchor="rt" if right else "lt")
             tx=left+(24 if right else 207)
             d.rounded_rectangle((tx-19,top+27,tx+19,top+89),radius=10,fill="#465561")
+        im.alpha_composite(neutral_dial(fonts[24]), (18, 32))
         store(z,5100,im); pic(7,0,0,W,H)
         for i,c in enumerate(("#465561",BLUE,GREEN,"#FF801E",RED)):
             tire=canvas((41,65))
@@ -129,36 +136,11 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
         for i in range(4):
             pic(9+i,701+238*(i%2)+(24 if i%2 else 207)-20,216+103*(i//2),41,65)
         for j in range(92):
-            im=canvas((358,337)); d=ImageDraw.Draw(im)
-            cx,cy=179,168
-            def polar(radius,deg):
-                a=math.radians(deg)
-                return (cx+radius*math.cos(a),cy+radius*math.sin(a))
-            def cap(point,r,color):
-                x,y=point
-                d.ellipse((x-r,y-r,x+r,y+r),fill=color)
-            rect=(cx-164,cy-164,cx+164,cy+164)
-            d.arc(rect,90,360,fill=TRACK,width=22)
-            for end in (90,360): cap(polar(153,end),10,TRACK)
+            marker=canvas((358,337))
             if j:
-                end=90+3*(j-1)
-                d.arc(rect,min(180,end),max(180,end),fill=BLUE,width=22)
-                for angle in (180,end): cap(polar(153,angle),10,BLUE)
-            for angle in list(range(90,181,9))+[225,270,315,360]:
-                major=angle%90==0
-                p,q=polar(110 if major else 122,angle),polar(134,angle)
-                width=6 if major else 4
-                d.line((p,q),fill=CAPTION,width=width)
-                for point in (p,q): cap(point,width//2,CAPTION)
-            for v,tick in enumerate(("-1","0","1","2")):
-                d.text(polar(91,90+90*v),tick,font=fonts[24],fill=CAPTION,anchor="mm")
-            store(z,51000+j,im)
-            marker=canvas(im.size)
-            if j:
-                x,y=polar(153,90+3*(j-1))
+                x,y=dial_point(153,90+3*(j-1))
                 ImageDraw.Draw(marker).ellipse((x-10,y-10,x+10,y+10),fill=AMBER)
             store(z,51800+j,marker)
-        write_fine_boost_frames(z)
         pic(0,18,32,358,337)
         pic(8,18,32,358,337)
         for idx,(color,x) in enumerate(((BLUE,449),(RED,426))):
