@@ -46,8 +46,6 @@ The simulated transport tests exercised fallback and recovery. Vehicle behavior 
 
 Check **Options → SupraLink on full screen**. Uncheck it or press iDrive **Back** to return to the standard dashboard. Both views share the selected page, preferences and diagnostic worker. Full-screen display and controller behavior on T24081I require a parked hardware check.
 
-Display layout measurements by [Andreas Boehm](https://github.com/AndreasBoehm/idrive6-layout-preview).
-
 ## Recording firmware validation
 
 Use **Check compatibility** on a parked GR Supra with NBTevo_T24081I and a 1280 × 480 display. Save the compatibility report with both SHA-256 values, the exact SupraLink build tested, model year and market. The iDriveDeck result identifies the framework pair. The SupraLink status records in-car validation separately.
