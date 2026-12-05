@@ -5,7 +5,16 @@
 #include <string.h>
 #include "dashboard.h"
 #include "readout.h"
+extern "C" int uncompress(unsigned char*,unsigned long*,const unsigned char*,unsigned long);
+static unsigned pageInflations;
+extern "C" int count_page_inflation(unsigned char *dst,unsigned long *length,
+                                    const unsigned char *src,unsigned long size) {
+    ++pageInflations;
+    return uncompress(dst,length,src,size);
+}
+#define uncompress count_page_inflation
 #include "topic_screen.h"
+#undef uncompress
 
 static topics::Screen screen;
 static void check_slide(const snapshot& s,uint64_t start,bool forward) {
@@ -48,6 +57,15 @@ static void check_interrupted_slide(const snapshot& s) {
 }
 static void check_rotary_frames(const snapshot& s) {
     static topics::Screen tabs;
+    // Fast forward detents followed by a reversal before the dispatcher can paint.
+    unsigned before=pageInflations;
+    tabs.select(1,950,topics::Immediate);
+    tabs.select(2,951,topics::Immediate);
+    tabs.select(3,952,topics::Immediate);
+    tabs.select(2,953,topics::Immediate);
+    assert(tabs.page==2 && !tabs.direction && pageInflations==before);
+    assert(tabs.render(s,true,954) && pageInflations==before+1);
+    assert(!tabs.direction);
     const int pages[]={1,2,3,4,5,4,3,2,1,0};
     for(unsigned i=0;i<sizeof pages/sizeof *pages;++i) {
         // Consecutive detents can be dispatched before the next timer tick.

@@ -3,7 +3,7 @@
 #include "dashboard.h"
 #include "guest_io.h"
 
-// Optional Screen surface owned exclusively by the full-screen child state.
+// Optional Screen surface owned by the focused dashboard in fullscreen mode.
 // The native HMI keeps controller focus and owns Back navigation.
 extern "C" {
 void *dlopen(const char*,int), *dlsym(void*,const char*);
@@ -12,25 +12,73 @@ void free(void*);
 }
 #include "fullscreen_layer.h"
 namespace expanded {
-inline unsigned footerState(unsigned visibleStates) {
-    if(visibleStates&2) return 102;
-    return (visibleStates&1)?100:0;
-}
-inline unsigned footerEvent(unsigned state,unsigned page) { return (state==102?2400:2500)+page; }
-
-// RHMI remembers the cursor separately for each state. Its initial selection
-// can arrive before visibility; moving that cursor again queues a selectAction.
+// RHMI can send the initial cursor before the dashboard becomes visible.
 class FooterFocus {
-    unsigned cursor;
-    bool visible;
+    unsigned cursor, expectedGain, expectedSelection, detentGain;
+    int focusPage;
+    bool active, cursorLost;
 public:
-    FooterFocus():cursor(0),visible(false) {}
-    void visibility(bool shown) { visible=shown; }
+    FooterFocus():cursor(0),expectedGain(0),expectedSelection(0),detentGain(0),focusPage(-1),active(false),cursorLost(false) {}
+    void visibility(bool enable) {
+        active=enable;
+        if(!enable) {
+            focusPage=-1; expectedGain=expectedSelection=detentGain=0; cursorLost=false;
+        }
+    }
+    bool enabled() const { return active; }
     bool needsFocus(unsigned page) const { return cursor!=page; }
-    void focusChanged(unsigned page,bool gained) { if(gained) cursor=page; }
-    bool selects(unsigned page) {
+    bool request(unsigned page) {
+        if(!active || !needsFocus(page)) return false;
+        detentGain=0;
+        expectedGain|=1u<<page;
+        expectedSelection|=1u<<page;
         cursor=page;
-        return visible;
+        cursorLost=false;
+        focusPage=-1;
+        return true;
+    }
+    bool focusChanged(unsigned page,bool gained) {
+        if(!active) return false;
+        if(!gained) {
+            if(page==cursor) cursorLost=true;
+            return false;
+        }
+        const unsigned bit=1u<<page;
+        const bool movedFromCursor=cursorLost && cursor!=page;
+        if((expectedGain|detentGain)&bit) {
+            // A late unsolicited gain on a requested tab is ambiguous. A
+            // matching loss on the current tab confirms a new focus-only move.
+            expectedGain&=~bit; detentGain&=~bit;
+            if(!movedFromCursor) return false;
+            expectedSelection&=~bit;
+        }
+        expectedSelection&=expectedGain;
+        cursor=page;
+        cursorLost=false;
+        focusPage=page;
+        return true;
+    }
+    bool selects(unsigned page) {
+        if(!active) return false;
+        const unsigned bit=1u<<page;
+        if(expectedSelection&bit) {
+            expectedSelection&=~bit;
+            if(!cursorLost || cursor==page) return false;
+        }
+        expectedSelection&=expectedGain;
+        if(focusPage!=int(page)) detentGain|=bit;
+        cursor=page;
+        cursorLost=false;
+        focusPage=-1;
+        return true;
+    }
+    int takeFocus() {
+        const int result=focusPage;
+        // A later selectAction is authoritative. Keep outstanding gain echoes
+        // across paint until they arrive or a native loss/gain confirms a move.
+        expectedSelection=0;
+        focusPage=-1; detentGain=0;
+        return result;
     }
 };
 
@@ -61,12 +109,12 @@ struct Layer {
 
 class View {
     enum { W=1172,H=446 };
-    enum { Position=35, Type=47, TouchId=73, InputControl=17,
+    enum { Pointer=6, Buttons=6, Position=35, Type=47, TouchId=73, InputControl=17,
            TouchDown=100, TouchMove=101, TouchUp=102 };
     void *lib,*context,*window,*event;
     DisplayLayer display;
-    int contacts,finger,startX,startY;
-    bool dirty;
+    int contacts,finger,startX,startY,startPage;
+    bool dirty,pointerHeld,seenTouch;
     int panel[2];
     unsigned short sourceX[1920];
     uint32_t row[W];
@@ -119,26 +167,41 @@ class View {
         return set(window,57,&insensitive)==0;
     }
 public:
-    View():lib(0),context(0),window(0),event(0),contacts(0),finger(-1),startX(0),startY(0),dirty(false) {}
+    View():lib(0),context(0),window(0),event(0),contacts(0),finger(-1),startX(0),startY(0),startPage(0),dirty(false),pointerHeld(false),seenTouch(false) {}
     bool active() const { return window!=0; }
     bool visible() const { return display.shown(); }
     int swipePage(int page) {
         // Only our visible window's queue. Leave time for telemetry on busy frames.
         for(int i=0;event && i<32;++i) {
             int type,id,point[2];
-            if(getEvent(context,event,0) || eventProperty(event,Type,&type)) { contacts=0; finger=-1; break; }
+            if(getEvent(context,event,0) || eventProperty(event,Type,&type)) { contacts=0; finger=-1; pointerHeld=false; break; }
             if(!type) break;
-            if(type==InputControl) { contacts=0; finger=-1; continue; }
-            if(type!=TouchDown && type!=TouchMove && type!=TouchUp) continue;
-            if(eventProperty(event,TouchId,&id) || eventProperty(event,Position,point)) {
-                contacts=0; finger=-1; continue;
+            if(type==InputControl) { contacts=0; finger=-1; pointerHeld=false; continue; }
+            if(type==Pointer) {
+                int buttons;
+                if(seenTouch || eventProperty(event,Buttons,&buttons)) continue;
+                const bool pressed=(buttons&1)!=0;
+                if(!pressed && !pointerHeld) continue;
+                type=pressed?(pointerHeld?TouchMove:TouchDown):TouchUp;
+                pointerHeld=pressed;
+                id=0;
+            } else {
+                if(type!=TouchDown && type!=TouchMove && type!=TouchUp) continue;
+                // Some drivers synthesize pointer events from the same contact.
+                if(!seenTouch) { contacts=0; finger=-1; pointerHeld=false; seenTouch=true; }
+                if(eventProperty(event,TouchId,&id)) { contacts=0; finger=-1; continue; }
             }
+            if(eventProperty(event,Position,point)) { contacts=0; finger=-1; continue; }
             if(type==TouchDown) {
                 if(++contacts>1) { finger=-1; continue; }
-                finger=id; startX=point[0]; startY=point[1];
+                finger=id; startX=point[0]; startY=point[1]; startPage=page;
             } else if(type==TouchUp && contacts>0) {
                 if(--contacts || finger!=id) continue;
                 finger=-1;
+                // Only a gesture in the dashboard body can slide it. Footer
+                // taps and their slight drags remain native button actions.
+                const int footerY=(400*panel[1]+H-1)/H;
+                if(page!=startPage || startY>=footerY || point[1]>=footerY) continue;
                 int dx=point[0]-startX, dy=point[1]-startY;
                 int distance=dx<0?-dx:dx, vertical=dy<0?-dy:dy;
                 if(distance>=40 && distance>vertical*2) {
@@ -152,7 +215,7 @@ public:
     void close() {
         display.close();
         if(event) dropEvent(event);
-        event=0; contacts=0; finger=-1;
+        event=0; contacts=0; finger=-1; pointerHeld=seenTouch=false;
         if(window) dropWindow(window);
         if(context) dropContext(context);
         if(lib) dlclose(lib);

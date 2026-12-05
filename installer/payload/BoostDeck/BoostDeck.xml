@@ -7,7 +7,7 @@
       </properties>
     </entryButton>
     <actions>
-      <raAction id="10" />
+      <hmiAction id="10" target="100" />
       <raAction id="40" />
       <raAction id="41" />
       <raAction id="42" />
@@ -23,30 +23,13 @@
       <raAction id="52" />
       <raAction id="53" />
       <raAction id="54" />
-      <combinedAction id="61" sync="true">
-        <actions>
-          <raAction id="63" />
-          <hmiAction id="67" target="102" />
-        </actions>
-      </combinedAction>
-      <combinedAction id="62" sync="true">
-        <actions>
-          <raAction id="66" />
-          <hmiAction id="68" target="100" />
-        </actions>
-      </combinedAction>
+      <raAction id="63" />
       <raAction id="2480" />
       <raAction id="2481" />
       <raAction id="2482" />
       <raAction id="2483" />
       <raAction id="2484" />
       <raAction id="2485" />
-      <raAction id="2490" />
-      <raAction id="2491" />
-      <raAction id="2492" />
-      <raAction id="2493" />
-      <raAction id="2494" />
-      <raAction id="2495" />
       <raAction id="4020" />
       <raAction id="4040" />
       <raAction id="4021" />
@@ -63,22 +46,6 @@
       <raAction id="4046" />
       <raAction id="4027" />
       <raAction id="4047" />
-      <raAction id="4028" />
-      <raAction id="4048" />
-      <raAction id="4029" />
-      <raAction id="4049" />
-      <raAction id="4030" />
-      <raAction id="4050" />
-      <raAction id="4031" />
-      <raAction id="4051" />
-      <raAction id="4032" />
-      <raAction id="4052" />
-      <raAction id="4033" />
-      <raAction id="4053" />
-      <raAction id="4034" />
-      <raAction id="4054" />
-      <raAction id="4035" />
-      <raAction id="4055" />
       <raAction id="3140" />
       <raAction id="3141" />
       <raAction id="3142" />
@@ -89,11 +56,6 @@
       <hmiAction id="3212" target="3202" />
       <hmiAction id="3213" target="3203" />
       <hmiAction id="3214" target="3204" />
-      <hmiAction id="3410" target="3400" />
-      <hmiAction id="3411" target="3401" />
-      <hmiAction id="3412" target="3402" />
-      <hmiAction id="3413" target="3403" />
-      <hmiAction id="3414" target="3404" />
     </actions>
     <models>
       <raImageModel id="77" />
@@ -141,14 +103,6 @@
       <raGaugeModel id="4005" increment="1" min="0" max="65534" value="32767" />
       <raGaugeModel id="4006" increment="1" min="0" max="65534" value="32767" />
       <raGaugeModel id="4007" increment="1" min="0" max="65534" value="32767" />
-      <raGaugeModel id="4008" increment="1" min="0" max="65534" value="32767" />
-      <raGaugeModel id="4009" increment="1" min="0" max="65534" value="32767" />
-      <raGaugeModel id="4010" increment="1" min="0" max="65534" value="32767" />
-      <raGaugeModel id="4011" increment="1" min="0" max="65534" value="32767" />
-      <raGaugeModel id="4012" increment="1" min="0" max="65534" value="32767" />
-      <raGaugeModel id="4013" increment="1" min="0" max="65534" value="32767" />
-      <raGaugeModel id="4014" increment="1" min="0" max="65534" value="32767" />
-      <raGaugeModel id="4015" increment="1" min="0" max="65534" value="32767" />
       <raBoolModel id="3110" />
       <raBoolModel id="3111" />
       <raBoolModel id="3112" />
@@ -158,23 +112,20 @@
       <raDataModel id="3153" modelType="Richtext" />
     </models>
     <events>
-      <focusEvent id="64" target="100" />
-      <focusEvent id="65" target="102" />
-      <focusEvent id="2400" target="2350" />
-      <focusEvent id="2401" target="2351" />
-      <focusEvent id="2402" target="2352" />
-      <focusEvent id="2403" target="2353" />
-      <focusEvent id="2404" target="2354" />
-      <focusEvent id="2405" target="2355" />
-    <focusEvent id="2500" target="350" /><focusEvent id="2501" target="351" /><focusEvent id="2502" target="352" /><focusEvent id="2503" target="353" /><focusEvent id="2504" target="354" /><focusEvent id="2505" target="355" /></events>
+      <focusEvent id="2500" target="350" />
+      <focusEvent id="2501" target="351" />
+      <focusEvent id="2502" target="352" />
+      <focusEvent id="2503" target="353" />
+      <focusEvent id="2504" target="354" />
+      <focusEvent id="2505" target="355" />
+    </events>
     <hmiStates>
       <hmiState id="100" text="SupraLink" disableCursorLink="true">
         <optionComponents>
           <button id="3220" text="Tire temperature" action="3210" />
           <button id="3222" text="Tire pressure" action="3212" />
           <button id="300" action="40" text="Toggle shift lights" />
-          <checkbox id="302" action="61" model="153" text="SupraLink on full screen" />
-          <checkbox id="303" action="62" model="153" text="SupraLink on full screen" />
+          <checkbox id="302" action="63" model="153" text="SupraLink on full screen" />
         </optionComponents>
         <components>
           <image id="217" model="77">
@@ -529,55 +480,55 @@
           </image>
           <button id="350" action="48" selectAction="2480" text=" ">
             <properties>
-              <property id="20" value="343" />
-              <property id="21" value="422" />
-              <property id="9" value="54" />
-              <property id="10" value="32" />
+              <property id="20" value="322" />
+              <property id="21" value="413" />
+              <property id="9" value="96" />
+              <property id="10" value="46" />
               <property id="25" value="1" />
             </properties>
           </button>
           <button id="351" action="49" selectAction="2481" text=" ">
             <properties>
-              <property id="20" value="439" />
-              <property id="21" value="422" />
-              <property id="9" value="54" />
-              <property id="10" value="32" />
+              <property id="20" value="418" />
+              <property id="21" value="413" />
+              <property id="9" value="96" />
+              <property id="10" value="46" />
               <property id="25" value="1" />
             </properties>
           </button>
           <button id="352" action="50" selectAction="2482" text=" ">
             <properties>
-              <property id="20" value="535" />
-              <property id="21" value="422" />
-              <property id="9" value="54" />
-              <property id="10" value="32" />
+              <property id="20" value="514" />
+              <property id="21" value="413" />
+              <property id="9" value="96" />
+              <property id="10" value="46" />
               <property id="25" value="1" />
             </properties>
           </button>
           <button id="353" action="51" selectAction="2483" text=" ">
             <properties>
-              <property id="20" value="631" />
-              <property id="21" value="422" />
-              <property id="9" value="54" />
-              <property id="10" value="32" />
+              <property id="20" value="610" />
+              <property id="21" value="413" />
+              <property id="9" value="96" />
+              <property id="10" value="46" />
               <property id="25" value="1" />
             </properties>
           </button>
           <button id="354" action="52" selectAction="2484" text=" ">
             <properties>
-              <property id="20" value="727" />
-              <property id="21" value="422" />
-              <property id="9" value="54" />
-              <property id="10" value="32" />
+              <property id="20" value="706" />
+              <property id="21" value="413" />
+              <property id="9" value="96" />
+              <property id="10" value="46" />
               <property id="25" value="1" />
             </properties>
           </button>
           <button id="355" action="54" selectAction="2485" text=" ">
             <properties>
-              <property id="20" value="823" />
-              <property id="21" value="422" />
-              <property id="9" value="54" />
-              <property id="10" value="32" />
+              <property id="20" value="802" />
+              <property id="21" value="413" />
+              <property id="9" value="96" />
+              <property id="10" value="46" />
               <property id="25" value="1" />
             </properties>
           </button>
@@ -686,523 +637,6 @@
           </button>
         </components>
       </hmiState>
-      <hmiState id="102" text="SupraLink" disableCursorLink="true" parentId="100">
-        <optionComponents>
-          <button id="3420" text="Tire temperature" action="3410" />
-          <button id="3422" text="Tire pressure" action="3412" />
-          <checkbox id="2302" action="61" model="153" text="SupraLink on full screen" />
-          <checkbox id="2303" action="62" model="153" text="SupraLink on full screen" />
-        </optionComponents>
-        <components>
-          <image id="2217" model="77">
-            <properties>
-              <property id="20" value="24" />
-              <property id="21" value="13" />
-              <property id="9" value="1172" />
-              <property id="10" value="400" />
-              <property id="2" value="false" />
-              <property id="3" value="true" />
-            </properties>
-          </image>
-          <image id="2219" model="79">
-            <properties>
-              <property id="20" value="912" />
-              <property id="21" value="229" />
-              <property id="9" value="41" />
-              <property id="10" value="65" />
-              <property id="2" value="false" />
-              <property id="3" value="true" />
-            </properties>
-          </image>
-          <image id="2220" model="80">
-            <properties>
-              <property id="20" value="967" />
-              <property id="21" value="229" />
-              <property id="9" value="41" />
-              <property id="10" value="65" />
-              <property id="2" value="false" />
-              <property id="3" value="true" />
-            </properties>
-          </image>
-          <image id="2221" model="81">
-            <properties>
-              <property id="20" value="912" />
-              <property id="21" value="332" />
-              <property id="9" value="41" />
-              <property id="10" value="65" />
-              <property id="2" value="false" />
-              <property id="3" value="true" />
-            </properties>
-          </image>
-          <image id="2222" model="82">
-            <properties>
-              <property id="20" value="967" />
-              <property id="21" value="332" />
-              <property id="9" value="41" />
-              <property id="10" value="65" />
-              <property id="2" value="false" />
-              <property id="3" value="true" />
-            </properties>
-          </image>
-          <image id="2210" model="70">
-            <properties>
-              <property id="20" value="42" />
-              <property id="21" value="45" />
-              <property id="9" value="358" />
-              <property id="10" value="337" />
-              <property id="2" value="false" />
-              <property id="3" value="true" />
-            </properties>
-          </image>
-          <image id="2218" model="78">
-            <properties>
-              <property id="20" value="42" />
-              <property id="21" value="45" />
-              <property id="9" value="358" />
-              <property id="10" value="337" />
-              <property id="2" value="false" />
-              <property id="3" value="true" />
-            </properties>
-          </image>
-          <image id="2211" model="71">
-            <properties>
-              <property id="20" value="473" />
-              <property id="21" value="69" />
-              <property id="9" value="12" />
-              <property id="10" value="298" />
-              <property id="2" value="false" />
-              <property id="3" value="true" />
-            </properties>
-          </image>
-          <image id="2212" model="72">
-            <properties>
-              <property id="20" value="450" />
-              <property id="21" value="69" />
-              <property id="9" value="12" />
-              <property id="10" value="298" />
-              <property id="2" value="false" />
-              <property id="3" value="true" />
-            </properties>
-          </image>
-          <image id="2213" model="73">
-            <properties>
-              <property id="20" value="971" />
-              <property id="21" value="39" />
-              <property id="9" value="213" />
-              <property id="10" value="20" />
-              <property id="2" value="false" />
-              <property id="3" value="true" />
-            </properties>
-          </image>
-          <image id="2214" model="74">
-            <properties>
-              <property id="20" value="971" />
-              <property id="21" value="95" />
-              <property id="9" value="213" />
-              <property id="10" value="20" />
-              <property id="2" value="false" />
-              <property id="3" value="true" />
-            </properties>
-          </image>
-          <image id="2215" model="75">
-            <properties>
-              <property id="20" value="971" />
-              <property id="21" value="151" />
-              <property id="9" value="213" />
-              <property id="10" value="20" />
-              <property id="2" value="false" />
-              <property id="3" value="true" />
-            </properties>
-          </image>
-          <image id="2216" model="76">
-            <properties>
-              <property id="20" value="24" />
-              <property id="21" value="13" />
-              <property id="9" value="1172" />
-              <property id="10" value="12" />
-              <property id="2" value="false" />
-              <property id="3" value="true" />
-            </properties>
-          </image>
-          <image id="2240" model="110">
-            <properties>
-              <property id="20" value="88" />
-              <property id="21" value="153" />
-              <property id="9" value="266" />
-              <property id="10" value="73" />
-              <property id="2" value="false" />
-              <property id="3" value="true" />
-            </properties>
-          </image>
-          <image id="2241" model="111">
-            <properties>
-              <property id="20" value="291" />
-              <property id="21" value="55" />
-              <property id="9" value="126" />
-              <property id="10" value="40" />
-              <property id="2" value="false" />
-              <property id="3" value="true" />
-            </properties>
-          </image>
-          <image id="2242" model="112">
-            <properties>
-              <property id="20" value="504" />
-              <property id="21" value="63" />
-              <property id="9" value="214" />
-              <property id="10" value="56" />
-              <property id="2" value="false" />
-              <property id="3" value="true" />
-            </properties>
-          </image>
-          <image id="2243" model="113">
-            <properties>
-              <property id="20" value="504" />
-              <property id="21" value="251" />
-              <property id="9" value="214" />
-              <property id="10" value="56" />
-              <property id="2" value="false" />
-              <property id="3" value="true" />
-            </properties>
-          </image>
-          <image id="2244" model="114">
-            <properties>
-              <property id="20" value="504" />
-              <property id="21" value="345" />
-              <property id="9" value="214" />
-              <property id="10" value="56" />
-              <property id="2" value="false" />
-              <property id="3" value="true" />
-            </properties>
-          </image>
-          <image id="2245" model="115">
-            <properties>
-              <property id="20" value="813" />
-              <property id="21" value="37" />
-              <property id="9" value="150" />
-              <property id="10" value="44" />
-              <property id="2" value="false" />
-              <property id="3" value="true" />
-            </properties>
-          </image>
-          <image id="2246" model="116">
-            <properties>
-              <property id="20" value="813" />
-              <property id="21" value="93" />
-              <property id="9" value="150" />
-              <property id="10" value="44" />
-              <property id="2" value="false" />
-              <property id="3" value="true" />
-            </properties>
-          </image>
-          <image id="2247" model="117">
-            <properties>
-              <property id="20" value="813" />
-              <property id="21" value="149" />
-              <property id="9" value="150" />
-              <property id="10" value="44" />
-              <property id="2" value="false" />
-              <property id="3" value="true" />
-            </properties>
-          </image>
-          <image id="2248" model="118">
-            <properties>
-              <property id="20" value="738" />
-              <property id="21" value="228" />
-              <property id="9" value="158" />
-              <property id="10" value="37" />
-              <property id="2" value="false" />
-              <property id="3" value="true" />
-            </properties>
-          </image>
-          <image id="2249" model="119">
-            <properties>
-              <property id="20" value="738" />
-              <property id="21" value="265" />
-              <property id="9" value="158" />
-              <property id="10" value="32" />
-              <property id="2" value="false" />
-              <property id="3" value="true" />
-            </properties>
-          </image>
-          <image id="2250" model="120">
-            <properties>
-              <property id="20" value="1024" />
-              <property id="21" value="228" />
-              <property id="9" value="158" />
-              <property id="10" value="37" />
-              <property id="2" value="false" />
-              <property id="3" value="true" />
-            </properties>
-          </image>
-          <image id="2251" model="121">
-            <properties>
-              <property id="20" value="1024" />
-              <property id="21" value="265" />
-              <property id="9" value="158" />
-              <property id="10" value="32" />
-              <property id="2" value="false" />
-              <property id="3" value="true" />
-            </properties>
-          </image>
-          <image id="2252" model="122">
-            <properties>
-              <property id="20" value="738" />
-              <property id="21" value="331" />
-              <property id="9" value="158" />
-              <property id="10" value="37" />
-              <property id="2" value="false" />
-              <property id="3" value="true" />
-            </properties>
-          </image>
-          <image id="2253" model="123">
-            <properties>
-              <property id="20" value="738" />
-              <property id="21" value="368" />
-              <property id="9" value="158" />
-              <property id="10" value="32" />
-              <property id="2" value="false" />
-              <property id="3" value="true" />
-            </properties>
-          </image>
-          <image id="2254" model="124">
-            <properties>
-              <property id="20" value="1024" />
-              <property id="21" value="331" />
-              <property id="9" value="158" />
-              <property id="10" value="37" />
-              <property id="2" value="false" />
-              <property id="3" value="true" />
-            </properties>
-          </image>
-          <image id="2255" model="125">
-            <properties>
-              <property id="20" value="1024" />
-              <property id="21" value="368" />
-              <property id="9" value="158" />
-              <property id="10" value="32" />
-              <property id="2" value="false" />
-              <property id="3" value="true" />
-            </properties>
-          </image>
-          <image id="2256" model="126">
-            <properties>
-              <property id="20" value="440" />
-              <property id="21" value="40" />
-              <property id="9" value="56" />
-              <property id="10" value="22" />
-              <property id="2" value="false" />
-              <property id="3" value="true" />
-            </properties>
-          </image>
-          <image id="2257" model="127">
-            <properties>
-              <property id="20" value="504" />
-              <property id="21" value="157" />
-              <property id="9" value="214" />
-              <property id="10" value="56" />
-              <property id="2" value="false" />
-              <property id="3" value="true" />
-            </properties>
-          </image>
-          <image id="2258" model="128">
-            <properties>
-              <property id="20" value="440" />
-              <property id="21" value="372" />
-              <property id="9" value="56" />
-              <property id="10" value="22" />
-              <property id="2" value="false" />
-              <property id="3" value="true" />
-            </properties>
-          </image>
-          <image id="2259" model="129">
-            <properties>
-              <property id="20" value="842" />
-              <property id="21" value="204" />
-              <property id="9" value="112" />
-              <property id="10" value="22" />
-              <property id="2" value="false" />
-              <property id="3" value="true" />
-            </properties>
-          </image>
-          <image id="2280" model="150">
-            <properties>
-              <property id="20" value="24" />
-              <property id="21" value="13" />
-              <property id="9" value="1172" />
-              <property id="10" value="400" />
-              <property id="2" value="false" />
-              <property id="3" value="true" />
-            </properties>
-          </image>
-          <image id="2281" model="151">
-            <properties>
-              <property id="20" value="24" />
-              <property id="21" value="413" />
-              <property id="9" value="1172" />
-              <property id="10" value="46" />
-              <property id="2" value="false" />
-              <property id="3" value="true" />
-            </properties>
-          </image>
-          <button id="2350" action="48" selectAction="2490" text=" ">
-            <properties>
-              <property id="20" value="348" />
-              <property id="21" value="440" />
-              <property id="9" value="59" />
-              <property id="10" value="34" />
-              <property id="25" value="1" />
-            </properties>
-          </button>
-          <button id="2351" action="49" selectAction="2491" text=" ">
-            <properties>
-              <property id="20" value="453" />
-              <property id="21" value="440" />
-              <property id="9" value="59" />
-              <property id="10" value="34" />
-              <property id="25" value="1" />
-            </properties>
-          </button>
-          <button id="2352" action="50" selectAction="2492" text=" ">
-            <properties>
-              <property id="20" value="558" />
-              <property id="21" value="440" />
-              <property id="9" value="59" />
-              <property id="10" value="34" />
-              <property id="25" value="1" />
-            </properties>
-          </button>
-          <button id="2353" action="51" selectAction="2493" text=" ">
-            <properties>
-              <property id="20" value="663" />
-              <property id="21" value="440" />
-              <property id="9" value="59" />
-              <property id="10" value="34" />
-              <property id="25" value="1" />
-            </properties>
-          </button>
-          <button id="2354" action="52" selectAction="2494" text=" ">
-            <properties>
-              <property id="20" value="768" />
-              <property id="21" value="440" />
-              <property id="9" value="59" />
-              <property id="10" value="34" />
-              <property id="25" value="1" />
-            </properties>
-          </button>
-          <button id="2355" action="54" selectAction="2495" text=" ">
-            <properties>
-              <property id="20" value="873" />
-              <property id="21" value="440" />
-              <property id="9" value="59" />
-              <property id="10" value="34" />
-              <property id="25" value="1" />
-            </properties>
-          </button>
-          <button id="2320" action="47" text=" ">
-            <properties>
-              <property id="20" value="0" />
-              <property id="21" value="22" />
-              <property id="9" value="445" />
-              <property id="10" value="398" />
-              <property id="2" value="false" />
-            </properties>
-          </button>
-          <button id="2321" action="41" text=" ">
-            <properties>
-              <property id="20" value="524" />
-              <property id="21" value="224" />
-              <property id="9" value="234" />
-              <property id="10" value="97" />
-              <property id="2" value="false" />
-            </properties>
-          </button>
-          <button id="2322" action="42" text=" ">
-            <properties>
-              <property id="20" value="524" />
-              <property id="21" value="325" />
-              <property id="9" value="234" />
-              <property id="10" value="97" />
-              <property id="2" value="false" />
-            </properties>
-          </button>
-          <button id="2323" action="43" text=" ">
-            <properties>
-              <property id="20" value="766" />
-              <property id="21" value="22" />
-              <property id="9" value="514" />
-              <property id="10" value="56" />
-              <property id="2" value="false" />
-            </properties>
-          </button>
-          <button id="2324" action="44" text=" ">
-            <properties>
-              <property id="20" value="766" />
-              <property id="21" value="82" />
-              <property id="9" value="514" />
-              <property id="10" value="56" />
-              <property id="2" value="false" />
-            </properties>
-          </button>
-          <button id="2325" action="45" text=" ">
-            <properties>
-              <property id="20" value="766" />
-              <property id="21" value="142" />
-              <property id="9" value="514" />
-              <property id="10" value="56" />
-              <property id="2" value="false" />
-            </properties>
-          </button>
-          <button id="2326" action="46" text=" ">
-            <properties>
-              <property id="20" value="766" />
-              <property id="21" value="204" />
-              <property id="9" value="514" />
-              <property id="10" value="217" />
-              <property id="2" value="false" />
-            </properties>
-          </button>
-          <button id="2360" action="53" text=" ">
-            <properties>
-              <property id="20" value="749" />
-              <property id="21" value="8" />
-              <property id="9" value="518" />
-              <property id="10" value="203" />
-              <property id="2" value="false" />
-              <property id="3" value="false" />
-            </properties>
-          </button>
-          <button id="2361" action="53" text=" ">
-            <properties>
-              <property id="20" value="13" />
-              <property id="21" value="8" />
-              <property id="9" value="672" />
-              <property id="10" value="415" />
-              <property id="2" value="false" />
-              <property id="3" value="false" />
-            </properties>
-          </button>
-          <button id="2362" action="53" text=" ">
-            <properties>
-              <property id="20" value="13" />
-              <property id="21" value="8" />
-              <property id="9" value="1254" />
-              <property id="10" value="242" />
-              <property id="2" value="false" />
-              <property id="3" value="false" />
-            </properties>
-          </button>
-          <button id="2363" action="53" text=" ">
-            <properties>
-              <property id="20" value="13" />
-              <property id="21" value="259" />
-              <property id="9" value="619" />
-              <property id="10" value="163" />
-              <property id="2" value="false" />
-              <property id="3" value="false" />
-            </properties>
-          </button>
-        </components>
-      </hmiState>
       <hmiState id="3200" parentId="100" text="Tire temperature">
         <components>
           <label id="3230" model="3150" />
@@ -1242,47 +676,6 @@
           <gauge id="3246" text="Low" model="4006" changeAction="4026" action="4046" />
           <gauge id="3247" text="High" model="4007" changeAction="4027" action="4047" />
           <button id="3256" action="3144" text="Clear range" />
-        </components>
-      </hmiState>
-      <hmiState id="3400" parentId="102" text="Tire temperature">
-        <components>
-          <label id="3430" model="3150" />
-          <gauge id="3440" text="Cold" model="4008" changeAction="4028" action="4048" />
-          <button id="3421" text="Warm" action="3411" />
-          <gauge id="3441" text="Hot" model="4009" changeAction="4029" action="4049" />
-        </components>
-      </hmiState>
-      <hmiState id="3401" parentId="3400" text="Warm range">
-        <components>
-          <label id="3431" model="3150" />
-          <gauge id="3442" text="Warm starts" model="4010" changeAction="4030" action="4050" />
-          <gauge id="3443" text="Hot starts" model="4011" changeAction="4031" action="4051" />
-        </components>
-      </hmiState>
-      <hmiState id="3402" parentId="102" text="Tire pressure">
-        <components>
-          <label id="3432" model="3151" />
-          <radiobutton id="3450" model="3110" action="3140" text="Off" />
-          <radiobutton id="3451" model="3111" action="3141" text="Cold" />
-          <radiobutton id="3452" model="3112" action="3142" text="Warmed up" />
-          <button id="3423" text="Front axle" action="3413" />
-          <button id="3424" text="Rear axle" action="3414" />
-        </components>
-      </hmiState>
-      <hmiState id="3403" parentId="3402" text="Front axle">
-        <components>
-          <label id="3433" model="3152" />
-          <gauge id="3444" text="Low" model="4012" changeAction="4032" action="4052" />
-          <gauge id="3445" text="High" model="4013" changeAction="4033" action="4053" />
-          <button id="3455" action="3143" text="Clear range" />
-        </components>
-      </hmiState>
-      <hmiState id="3404" parentId="3402" text="Rear axle">
-        <components>
-          <label id="3434" model="3153" />
-          <gauge id="3446" text="Low" model="4014" changeAction="4034" action="4054" />
-          <gauge id="3447" text="High" model="4015" changeAction="4035" action="4055" />
-          <button id="3456" action="3144" text="Clear range" />
         </components>
       </hmiState>
     </hmiStates>

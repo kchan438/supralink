@@ -2,21 +2,21 @@
 
 SupraLink uses the existing BoostDeck app slot. The archive contains the native app, display resources and telemetry worker. The menu entry and dashboard title are **SupraLink**.
 
-The six pages are Overview, Oil, Cooling, Intake, Ignition and G-meter. Each detent of the iDrive knob selects the adjacent page without a slide animation. A horizontal swipe in fullscreen slides the next or previous page into view. The Oil, Cooling, Intake and Ignition pages use the same card geometry as supra-can. The artwork contains static labels and icons. The ARM plugin draws the numeric values, markers, bars and ignition deviations from CDS pedal callbacks and diagnostic snapshots.
+The six pages are Overview, Oil, Cooling, Intake, Ignition and G-meter. Page changes are immediate. The body and blue footer highlight paint the latest selected page together, including when the knob reverses during a rapid turn. The Oil, Cooling, Intake and Ignition pages use the same card geometry as supra-can. The artwork contains static labels and icons. The ARM plugin draws the numeric values, markers, bars and ignition deviations from CDS pedal callbacks and diagnostic snapshots.
 
 G-meter reads both axes from the head unit and shares the Oil page polling for pressure and RPM. The dot shows the current sample, the diamonds mark the highest combined G in each quadrant, and the white ticks show the highest one-second sustained G in each direction. Forward acceleration plots below center. A sustained turn begins at 0.30 lateral g for one second and ends below 0.20 g or on reversal. The last-turn card shows its minimum sampled pressure in PSI. RPM comes from that reply or the preceding 50 ms within the turn. Missing pressure coverage leaves the minimum blank. Records last for the app session.
 
 The oil minimum and cooling workload are calculated references from supra-can. Ignition displays each raw angle as it arrives. The deviation strips use the median of a complete six-cylinder sweep spanning at most 125 ms. That comparison expires after 250 ms. An outlier must exceed the estimated timing drift within the sweep by at least 3° and recur on the same side of the median in two consecutive sweeps. Turn the iDrive knob in the footer or tap a tab to change pages. The blue bar displays the driver's accelerator percentage from `driving.acceleratorPedal` → `acceleratorPedal.position`. The red bar displays the numeric `driving.brakeContact` → `brakeContact` percentage. The red number sits above the bars and the blue number below. A valid zero displays 0%. An unavailable, invalid or out-of-scale value displays a slash and a dash label.
 
-Fullscreen also listens for single-finger horizontal swipes delivered to its QNX Screen window. Swipe left for the next page and right for the previous page. The selected tab requests iDrive focus so the knob can continue from that page. The window passes touches through to the factory controls. The host tests exercise Screen events. Physical touch routing and focus on T24081I still need a parked check: swipe from Overview to Oil, turn the knob one tab to Coolant, swipe back to Oil, then tap Overview and check the temperature tile still changes units.
+The standard dashboard accepts native footer presses, rotary selection actions and gained-focus events. Each native tap target covers the full footer height and the space halfway to each adjacent icon. In fullscreen the dashboard also recognizes horizontal touch or pressed-pointer drags delivered to its QNX Screen window. When Screen delivers the gesture, a left drag in the dashboard body selects the next page and a right drag selects the previous one. Footer taps stay with the native buttons. Parked T24081I checks are needed to establish which events the physical CID actually delivers in each mode and how quickly the knob tracks the driver's hand.
 
-Choose **Options → SupraLink on full screen** to set the view used on future launches from **My Vehicle → SupraLink**. Clear the checkbox to start in standard view. Using Back leaves the saved choice in place.
+Choose **Options → SupraLink on full screen** to set the view used on future launches from **My Vehicle → SupraLink**. Back from either dashboard view exits directly to My Vehicle. The checkbox and next launch use the same saved preference. Clear the checkbox to return to standard view.
 
 Open **My Vehicle → SupraLink** and select **Home**. The head unit subscribes locally and requests the current values when the dashboard becomes visible. It requests a 50 ms notification interval. A held pedal retains its last reported value until a change, error, or session end. The brake property's usable resolution on this Supra needs a parked check. [CDS catalog](https://bimmergestalt.github.io/BMWConnectedAnalysis/cds/)
 
 The collector issues one read at a time for the selected page and publishes each reply. A pipe-readiness notification wakes the HMI dispatcher, which records boost peaks from each snapshot. While the dashboard is visible, a 33 ms timer draws the latest readings and advances animations, shift lights and stale-data indicators. The timer also drains the pipe if the watcher is unavailable. Fullscreen draws directly to QNX Screen. The standard view encodes PNGs for RHMI. The live boost arc has 271 positions (~0.16 PSI per step). The collector switches to readings for the selected page after the current diagnostic exchange completes.
 
-Tap the boost dial to set the peak to the current valid reading. Each temperature tile has its own unit setting. Tapping the four-tire panel changes all four temperatures together. Tire pressure stays in PSI. The shift strip starts enabled. **Options → Toggle shift lights** hides or shows it. It starts lighting within 2,000 RPM of the 6,500 RPM target and flashes at 2 Hz at or above that target. Unit and shift-light preferences are saved in the writable BoostDeck plugin directory.
+Tap the boost dial to set the peak to the current valid reading. A reading that rounds to 0.0 PSI at the displayed precision clears the peak and its dial marker. A later nonzero reading starts a new peak. Each temperature tile has its own unit setting. Tapping the four-tire panel changes all four temperatures together. Tire pressure stays in PSI. The shift strip starts enabled. **Options → Toggle shift lights** hides or shows it. It starts lighting within 2,000 RPM of the 6,500 RPM target and flashes at 2 Hz at or above that target. Unit and shift-light preferences are saved in the writable BoostDeck plugin directory.
 
 | Page | Active inputs and target intervals |
 |---|---|
@@ -24,11 +24,11 @@ Tap the boost dial to set the peak to the current valid reading. Each temperatur
 | Oil | RPM 20 ms, oil pressure on the same grouped reply or every 50 ms individually, oil temperature 1 s |
 | Coolant | Coolant and radiator temperatures, pump target/actual/current and vehicle speed 1 s |
 | Air | Manifold pressure 33 ms, intake temperature 1 s, outside temperature 2 s |
-| Ignition | Six cylinder angles and three ignition summary angles, each targeting 100 ms |
+| Ignition | Six cylinder angles together every 20 ms when HSFZ supports efficient grouped reads. With individual reads, the collector finishes all six in sequence. The three summary angles target 100 ms and share the available bandwidth. |
 
 Shared inputs are collected once. The factory tire worker and pedal subscriptions are active only on Overview. SupraLink stops the diagnostic worker when hidden.
 
-On HSFZ, the collector publishes the first fast readings individually before trying a multi-DID read on Overview, Oil or G-meter. It checks the entire returned list of identifiers and lengths before publishing any values from it. A rejected or incomplete group switches that page to individual reads. A group with no exclusive readings switches back after three consecutive replies each take at least 40 ms and at least 90% of the combined measured time for its individual reads. Completed negative replies count toward the measured time. The worker reevaluates timing on a new connection. MOST uses individual reads throughout. On a busy link the target intervals can stretch, especially for Overview oil pressure, AFR and the wheel readings.
+On HSFZ, the collector publishes the first fast readings individually before trying a multi-DID read on Overview, Oil, Ignition or G-meter. It checks the entire returned list of identifiers and lengths before publishing any values from it. A rejected or malformed group switches that page to individual reads. A group with no exclusive readings switches back after three consecutive replies each take at least 40 ms and at least 90% of the combined measured time for its individual reads. The ignition page also falls back when three consecutive groups lose an angle available individually. A missing angle or a group exchange longer than 125 ms withholds the six-way comparison. Completed negative replies count toward the measured time. The worker reevaluates timing on a new connection. MOST uses individual reads throughout. On a busy link the target intervals can stretch, especially for Overview oil pressure, AFR and the wheel readings.
 
 With 10 ms simulated HSFZ replies, the following 95th-percentile gaps were measured between changed values at the collector pipe. Each gauge was observed for six seconds after warmup. Grouped and individual exchanges took the same time in this comparison.
 
@@ -38,6 +38,14 @@ With 10 ms simulated HSFZ replies, the following 95th-percentile gaps were measu
 | Overview boost / shift-light RPM | 55 ms | 22 ms | 45 ms |
 | Oil-page RPM | 52 ms | 22 ms | 31 ms |
 | Air manifold pressure | 51 ms | 34 ms | 34 ms |
+
+The offline cylinder benchmark measured fresh publications for each cylinder and elapsed time from the first request to the last reply in a six-cylinder sweep. Each pair below compares `326738204cc3` with the revised scheduler at the same simulated ECU delay. Values are 95th percentiles in milliseconds.
+
+| ECU fixture | Per-cylinder interval, before → after | Six-cylinder sweep, before → after |
+|---|---:|---:|
+| Grouped reads accepted, 10 ms reply | 101–102 → 21 | 68.9 → 10.2 |
+| Individual reads only, 10 ms reply | 101 → 82–83 | 68.9 → 61.7 |
+| Individual reads only, 20 ms reply | 183 → 183 | 121.5 → 121.9 |
 
 At 20 ms per individual reply, a separate trial detected all 300 simulated crossings of 6,500 RPM. The 95th-percentile delay from crossing to the first matching collector snapshot went from 85 to 81 ms. Overview oil pressure averaged 5.2 Hz, up from 1.9 Hz. The 95th-percentile gap grew from 0.33 to 0.63 seconds for AFR and from about 1.4 to 2.9 seconds for each wheel. Actual DME group support, sensor sample age and head-unit presentation time require a vehicle measurement.
 
@@ -88,6 +96,12 @@ The signal reference is `kchan438/supra-can` at `351aeee`. The HSFZ tester addre
 The collector checks the response ECU, tester address, service, identifier and payload length. It sends read requests only. The emulator fixture supplies synthetic values. Figures from a replay do not establish compatibility with a particular car.
 
 ## T24081I parked display check
+
+In the Supra, the owner confirmed that the graphics returned on `326738204cc3` and observed visibly faster polling. No in-car timing was measured. The owner also observed missed footer taps and intermittent Options-as-Back behavior in both display modes.
+
+Offline, the 1280 × 480 host framebuffer kept the active blue icon aligned with the page during forward turns and reversals. Both swipe directions passed with QNX touch and pointer events. On the F32 emulator, the Options button opened the native menu in both modes. One Back press from fullscreen exited to My Vehicle, and relaunch restored fullscreen. Clearing the setting restored standard mode. The actual checkbox mark was indistinct in this profile.
+
+An F32 native CID comparison used the same horizontal body drags from Oil on the original five-page `cdbeac2` dashboard and this branch’s six-page navigation. On both, a left drag stayed on Oil and a right drag returned to My Vehicle. On the revised dashboard, one native footer tap selected Coolant and a forward/reverse detent pair selected Intake then Coolant. The F32 HMI scene used for these input checks was 800 × 480. With the fullscreen surface visible on F32, a left CID drag also stayed on Coolant and a right drag opened My Vehicle. Physical CID body swiping in either Supra display mode remains unresolved. Check middle-of-page swipes separately from single icon taps and hardware Back in each display mode.
 
 On commit `ac99f30`, the parked T24081I displayed Home's numbers but omitted the gauge artwork and footer icons. Turning the knob did not switch pages in the standard view. Selecting fullscreen left the previous dashboard visible with frozen values even though the cursor could move.
 

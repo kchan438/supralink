@@ -3,6 +3,7 @@
 #include <cstring>
 #include <zlib.h>
 #include "boost_arc.h"
+#include "boost_peak.h"
 
 static boost_arc::Renderer arc;
 static unsigned char prior[sizeof arc.raw];
@@ -42,6 +43,24 @@ static void check_png() {
     assert(offset==size && gotPalette && gotTransparency && gotIDAT);
 }
 int main() {
+    BoostPeak peak;
+    const double zeros[]={0.0,-0.0,-0.049999,0.049999};
+    for(unsigned i=0;i<sizeof zeros/sizeof zeros[0];++i) {
+        peak.observe(14.3);
+        assert(peak.value==14.3);
+        peak.reset(true,zeros[i]);
+        assert(!peak.value);
+        peak.observe(zeros[i]);
+        assert(!peak.value);
+        assert(!std::signbit(BoostPeak::displayPsi(zeros[i])));
+        peak.observe(0.05);
+        peak.observe(-0.2);
+        assert(peak.value==0.05);
+    }
+    peak.reset(true,-0.05);
+    assert(peak.value==-0.05);
+    peak.reset(false,14.3);
+    assert(!peak.value);
     // Missing data clears the entire overlay, including the zero-pressure dot.
     assert(arc.render(-1));
     assert(!memcmp(arc.raw,prior,sizeof prior));

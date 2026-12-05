@@ -16,12 +16,12 @@ struct Backplate { const unsigned char* data; unsigned size; };
 namespace topics {
 struct Screen {
     unsigned char back[PIXELS], next[PIXELS], prior[PIXELS], raw[PIXELS+HEIGHT], png[PIXELS+4096];
-    int page, direction;
+    int page, direction, backgroundPage;
     uint64_t began;
     snapshot painted;
     unsigned long lastHash, meterHash;
     bool hasFrame, force;
-    Screen():page(0),direction(0),began(0),painted(),lastHash(0),meterHash(0),hasFrame(false),force(true) {
+    Screen():page(0),direction(0),backgroundPage(0),began(0),painted(),lastHash(0),meterHash(0),hasFrame(false),force(true) {
         memset(next,0,PIXELS); memset(back,0,PIXELS);
     }
     void select(int target,uint64_t now,PageMotion motion=Slide) {
@@ -36,9 +36,6 @@ struct Screen {
             direction=target>page?1:-1;
         }
         page=target; began=now; force=true;
-        unsigned long size=PIXELS;
-        if(page==0 || uncompress(back,&size,art[page].data,art[page].size)!=0 || size!=PIXELS)
-            memset(back,0,PIXELS);
     }
     static unsigned ink(int band,int shade=16) { return 145+16*band+shade-1; }
     void rect(int x,int y,int w,int h,int color) {
@@ -158,6 +155,14 @@ struct Screen {
             meterHash=hash;
         }
         if(!force && !direction && !changed) return false;
+        if(backgroundPage!=page) {
+            // Read the latest selected page once even if several detents arrived
+            // between presentations.
+            unsigned long size=PIXELS;
+            if(!page || uncompress(back,&size,art[page].data,art[page].size)!=0 || size!=PIXELS)
+                memset(back,0,PIXELS);
+            backgroundPage=page;
+        }
         if(force || changed) {
             memcpy(next,back,PIXELS);
             if(page==G_METER_PAGE) {

@@ -29,10 +29,10 @@ sys.path.insert(0, str(native))
 from footer_layout import BUTTON_WIDTH, ICON_SIZE, button_left
 
 pages = [
-    ("home", "Home", "home"), ("oil-safety", "Oil pressure", "oil"),
-    ("cooling-workload", "Engine coolant", "cooling"),
-    ("live-data", "Intake / outside air", "air"),
-    ("ignition", "Cylinder ignition angles", "ignition"),
+    ("home", "Home", "home"), ("oil-safety", "Oil Pressure", "oil"),
+    ("cooling-workload", "Engine Coolant", "cooling"),
+    ("live-data", "Intake / Outside Air", "air"),
+    ("ignition", "Cylinder Ignition Angles", "ignition"),
 ]
 viewport = QRect(204, 76, 1172, 400)
 sample = dict(OIL_PRESSURE=70, OIL_TEMP=105, RPM=5977, COOLANT_TEMP=(201-32)/1.8,

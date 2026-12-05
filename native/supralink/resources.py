@@ -8,7 +8,7 @@ from xml.etree import ElementTree as ET
 from zipfile import ZipFile, ZIP_DEFLATED
 from PIL import Image, ImageDraw, ImageFont
 from topic_art import ART, export as export_topics
-from footer_layout import BUTTON_WIDTH, TAB_ACTIONS, button_left
+from footer_layout import BUTTON_GAP, BUTTON_WIDTH, TAB_ACTIONS, button_left
 from readout_art import AMBER, BLUE, CAPTION, GREEN, LAYOUT, RED, WHITE, export_atlas
 from tire_menu import add_tire_menus
 
@@ -47,7 +47,7 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
     entry = ET.SubElement(app,"entryButton",id="1",action="10",previewModel="154")
     ET.SubElement(ET.SubElement(entry,"properties"),"property",id="23",value="2")
     actions = ET.SubElement(app,"actions")
-    ET.SubElement(actions,"raAction",id="10")
+    ET.SubElement(actions,"hmiAction",id="10",target="100")
     for i in range(15):
         ET.SubElement(actions,"raAction",id=str(40+i))
     models = ET.SubElement(app,"models")
@@ -181,9 +181,10 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
     ET.SubElement(models,"raImageModel",id="151")
     component("image",281,0,400,W,46,model="151")
     for i, action in enumerate(TAB_ACTIONS):
-        # The unlinked J29 list cursor offsets its vertical position by 7 px.
-        # Leave space above it while keeping the native touch and focus target.
-        props=component("button",350+i,button_left(i,len(TAB_ACTIONS),W)+5,409,BUTTON_WIDTH-10,32,
+        # Give each icon the full space halfway to its neighbors, including the
+        # top and bottom of the selected tab's visible background.
+        left = button_left(i, len(TAB_ACTIONS), W) - BUTTON_GAP // 2
+        props=component("button",350+i,left,400,BUTTON_WIDTH+BUTTON_GAP,46,
                         action=str(action),selectAction=str(action),text=" ")
         ET.SubElement(props,"property",id="25",value="1")
     # Buttons provide native controller/touch actions above the display layers.

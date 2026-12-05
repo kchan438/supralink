@@ -26,16 +26,14 @@ class RhmiArtworkTest(unittest.TestCase):
         xml = Path(__file__).resolve().parents[2] / "installer/payload/BoostDeck/BoostDeck.xml"
         app = ET.parse(xml).find("pluginApp")
         image_models = {m.get("id") for m in app.findall("models/raImageModel")}
-        for state in ("100", "102"):
-            layers = app.findall(f"hmiStates/hmiState[@id='{state}']/components/image")
-            self.assertTrue(layers)
-            self.assertEqual({w.get("model") for w in layers} - image_models, set())
+        layers = app.findall("hmiStates/hmiState[@id='100']/components/image")
+        self.assertTrue(layers)
+        self.assertEqual({w.get("model") for w in layers} - image_models, set())
 
     def test_packed_sprite_is_a_decodable_png_including_transparency(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / "BoostDeck.xml").write_text('<pluginApp><hmiState id="100"/>'
-                                               '<hmiState id="102"/></pluginApp>')
+            (root / "BoostDeck.xml").write_text('<pluginApp><hmiState id="100"/></pluginApp>')
             original = Image.new("RGBA", (3, 2))
             original.putdata([(15*i, 4*i, 8*i, 50*i) for i in range(6)])
             data = BytesIO()

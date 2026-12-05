@@ -7,8 +7,10 @@
 #include "guest_io.h"
 #include "readout.h"
 #include "boost_arc.h"
+#include "boost_peak.h"
 #include "topic_screen.h"
 #include "fullscreen.h"
+#include "dashboard_preferences.h"
 #include "tire_editor.h"
 
 namespace bmw {
@@ -39,10 +41,12 @@ namespace {
 const char profilePreference[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/tire-profile";
 const unsigned poll_key=0x53554c4b;
 const unsigned sample_key=0x53554c53;
+const unsigned page_frame_key=0x53554c50;
 const unsigned acceleration_key=0x53554c47;
 const int qnx_wait_nohang=0x0040;
 char collectorPath[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/boostdeck-collector-qnx";
 char collectorLibs[]="LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib";
+const char prefsTemporary[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/supralink.prefs.tmp";
 const char prefs[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/supralink.prefs";
 uint64_t milliseconds() {
     timespec32 t;
@@ -75,27 +79,27 @@ class SupraLink: public bmw::PluginApp {
     unsigned tireUsed;
     uint64_t tireRetry,tireCompleteAt;
     factory_tires tirePending,factory;
-    bool visible, have_peak;
+    bool visible;
     enum { FooterImage=13 };
-    unsigned settings, generation, images[FooterImage+1];
+    DashboardPreferences preferences;
+    unsigned generation, images[FooterImage+1];
     CdsPedals pedals;
     CdsAcceleration acceleration;
     gm::Model meter;
     uint64_t meterSince;
     unsigned cdsFault;
     uint64_t retry;
-    double peak;
+    BoostPeak peak;
     snapshot data;
     readout::Renderer renderer;
     boost_arc::Renderer boostArc;
     bool boostArcNeedsPublish;
     topics::Screen topics;
     expanded::View fullscreen;
-    unsigned visibleStates;
+    bool dashboardVisible, pageFramePending;
     uint64_t hideAt;
-    expanded::FooterFocus footerFocus[2];
-    enum { FullscreenPreference = 1u << 11 };
-    bool fullscreenFocused, fullscreenVisible, fullscreenGeometry, fullscreenOptionsDirty;
+    expanded::FooterFocus footerFocus;
+    bool dashboardFocused, dashboardFocusKnown, fullscreenVisible, fullscreenGeometry;
     void invalidateFrame() {
         memset(previous_band,0xff,sizeof previous_band);
         memset(images,0,sizeof images);
@@ -105,8 +109,8 @@ class SupraLink: public bmw::PluginApp {
     }
     void syncFullscreenMode() {
         const bool active=fullscreen.visible();
-        if((visibleStates&2) && fullscreenGeometry!=active) {
-            // State 102 can also display the standard RHMI layers after a
+        if(dashboardVisible && dashboardFocused && fullscreenGeometry!=active) {
+            // The dashboard also displays the standard RHMI layers after a
             // Screen failure. Keep the input bounds aligned to that surface.
             for(unsigned i=0;i<sizeof expanded::buttonBounds/sizeof *expanded::buttonBounds;++i) {
                 const expanded::ButtonBounds& button=expanded::buttonBounds[i];
@@ -123,41 +127,9 @@ class SupraLink: public bmw::PluginApp {
         fullscreenVisible=active;
         invalidateFrame();
     }
-    bool prefersFullscreen() const { return (settings & FullscreenPreference)!=0; }
-    bool openPreferredView(const bmw::Parcel&) {
-        triggerEvent(prefersFullscreen() ? 65u : 64u);
-        return true;
-    }
-    void updateFullscreenOptions(bool expanded) {
-        const bool preferred=prefersFullscreen();
-        // iDrive dismisses Options through a native action with a fixed target.
-        // Show the action for the next choice, including after a temporary Back.
-        setProperty(302,3,bmw::Parcel(!expanded && !preferred));
-        setProperty(303,3,bmw::Parcel(!expanded && preferred));
-        setProperty(2302,3,bmw::Parcel(expanded && !preferred));
-        setProperty(2303,3,bmw::Parcel(expanded && preferred));
-        fullscreenOptionsDirty=false;
-    }
-    void updateDashboardOptions(bool expanded) {
-        // ID6 also lists the parent state's Options while its child is open.
-        const bmw::Parcel standard(!expanded), full(expanded);
-        setProperty(3220,3,standard); setProperty(3420,3,full);
-        setProperty(3222,3,standard); setProperty(3422,3,full);
-        updateFullscreenOptions(expanded);
-    }
     char previous_text[sizeof readout::rows / sizeof readout::rows[0]][32];
     unsigned previous_band[sizeof readout::rows / sizeof readout::rows[0]];
-    struct Preferences { unsigned bits; int legacyTravel[2]; } disk;
-    bool save() {
-        const char tmp[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/supralink.prefs.tmp";
-        void *f=fopen(tmp,"wb");
-        if(f) {
-            disk.bits=settings;
-            bool ok=fwrite(&disk,sizeof disk,1,f)==1;
-            return fclose(f)==0 && ok && rename(tmp,prefs)==0;
-        }
-        return false;
-    }
+    bool save() { return preferences.save(prefs,prefsTemporary); }
     // Only the dispatcher reads snapshots and updates models. Post one ready
     // event, then wait for its acknowledgement before rearming the pipe.
     static void* watchInput(void *context) {
@@ -322,7 +294,7 @@ class SupraLink: public bmw::PluginApp {
             fullscreen.indexed(70,boost_arc::WIDTH,boost_arc::HEIGHT,boostArc.raw,boost_arc::palette,0);
         boostArcNeedsPublish=false;
     }
-    bool fahrenheit(unsigned bit) const { return !(settings & (1u<<bit)); }
+    bool fahrenheit(unsigned bit) const { return !(preferences.bits & (1u<<bit)); }
     void temp(unsigned label,unsigned ch,unsigned bit,unsigned band=5) {
         char s[48];
         const bool f=fahrenheit(bit);
@@ -336,7 +308,7 @@ class SupraLink: public bmw::PluginApp {
         image(FooterImage,52000+topics.page);
         select_tire_source(&data,&primary,&factory,now);
         if(valid(BOOST)) {
-            snprintf(s,sizeof s,"%.1f",data.value[BOOST]);
+            snprintf(s,sizeof s,"%.1f",BoostPeak::displayPsi(data.value[BOOST]));
         } else snprintf(s,sizeof s,"--");
         if(visible) {
             gm::View view;
@@ -352,9 +324,9 @@ class SupraLink: public bmw::PluginApp {
                 }
             }
         }
-        if(topics.page && !topics.direction) return;
+        if(topics.page) return;
         text(0,s);
-        if(have_peak) snprintf(s,sizeof s,"%.1f",peak);
+        if(peak.value) snprintf(s,sizeof s,"%.1f",peak.value);
         else snprintf(s,sizeof s,"--");
         text(1,s,3);
         if(valid(AFR)) snprintf(s,sizeof s,"%.1f",data.value[AFR]);
@@ -375,7 +347,7 @@ class SupraLink: public bmw::PluginApp {
             temp(9+2*i,ch+1,6,heat);
             image(9+i,51900+heat);
         }
-        image(8,51800+(have_peak?1+step(peak,-14.5038,29.0076,90):0));
+        image(8,51800+(peak.value?1+step(peak.value,-14.5038,29.0076,90):0));
         drawBoostArc();
         for(unsigned i=0;i<2;++i) {
             double percent=pedals.percent(i);
@@ -393,12 +365,12 @@ class SupraLink: public bmw::PluginApp {
             unsigned pos=v<80?step(v,20,80,9):v<=hot?9+step(v,80,hot,22):31+step(v,hot,hot+15,9);
             image(3+i,51400+(valid(OIL+i)?1+pos:0));
         }
-        image(6,51600+((settings&1)?(valid(RPM)?lights(data.value[RPM],now):0):15));
+        image(6,51600+((preferences.bits&1)?(valid(RPM)?lights(data.value[RPM],now):0):15));
     }
     void refresh(uint64_t now) {
-        // Options takes focus without hiding state 102. Leave the factory menu
+        // Options takes focus without hiding the dashboard. Leave the factory menu
         // and its fullscreen checkbox alone until the dashboard regains focus.
-        if((visibleStates&2) && !fullscreenFocused) return;
+        if(dashboardFocusKnown && !dashboardFocused) return;
         if(!topics.page) pedals.consume();
         drawFrame(now);
         const bool wasFullscreen=fullscreenVisible;
@@ -428,7 +400,7 @@ class SupraLink: public bmw::PluginApp {
         unsigned token,high,low,flags,words[4];
         if(!p.readUInt32(token) || !p.readUInt32(high) || !p.readUInt32(low) || !p.readUInt32(flags)) return true;
         for(unsigned i=0;i<4;++i) if(!p.readUInt32(words[i])) return true;
-        if(!visibleStates || topics.page!=G_METER_PAGE || !acceleration.accepts(token)) return true;
+        if(!dashboardVisible || topics.page!=G_METER_PAGE || !acceleration.accepts(token)) return true;
         const uint64_t at=((uint64_t)high<<32)|low, now=milliseconds();
         if(at<meterSince || !factory_fresh(at,now,gm::GapMs)) return true;
         double values[2];
@@ -437,7 +409,7 @@ class SupraLink: public bmw::PluginApp {
         return true;
     }
     void receiveEngine(const snapshot& s,uint64_t now) {
-        if(!visibleStates || topics.page!=G_METER_PAGE || newGVisit || s.page!=G_METER_PAGE ||
+        if(!dashboardVisible || topics.page!=G_METER_PAGE || newGVisit || s.page!=G_METER_PAGE ||
            s.page_generation!=sentGeneration || sentPage!=G_METER_PAGE || s.time<meterSince) return;
         if(primary.link_generation && s.link_generation!=primary.link_generation) {
             meter.interrupt(); meterSince=s.time;
@@ -454,25 +426,27 @@ public:
     SupraLink(bmw::IDispatcher& d,bmw::BasicString<char> n,unsigned a,unsigned b,bmw::RHMIInterfaceVersion v,
               const bmw::Bundle& cfg,const bmw::Bundle& res)
        : PluginApp(d,n,a,b,v,cfg,res),child(-1),input(-1),watcher(0),streamGeneration(0),watching(false),sentPage(0),sentGeneration(0),newGVisit(false),tireSettings(),focusedTireField(tires::NoField),tireState(0),used(0),pending(),primary(),
-         tireChild(-1),tireInput(-1),tireUsed(0),tireRetry(0),tireCompleteAt(0),tirePending(),factory(),visible(false),have_peak(false),settings(1),
-         generation(0),images(),pedals(),acceleration(accelerationChanged,this),meterSince(0),cdsFault(0),retry(0),peak(0),data(),boostArcNeedsPublish(true),visibleStates(0),hideAt(0),fullscreenFocused(false),fullscreenVisible(false),fullscreenGeometry(true),fullscreenOptionsDirty(false),previous_text(),previous_band(),disk() { control[0]=control[1]=-1; }
+         tireChild(-1),tireInput(-1),tireUsed(0),tireRetry(0),tireCompleteAt(0),tirePending(),factory(),visible(false),preferences(),
+         generation(0),images(),pedals(),acceleration(accelerationChanged,this),meterSince(0),cdsFault(0),retry(0),peak(),data(),boostArcNeedsPublish(true),dashboardVisible(false),pageFramePending(false),hideAt(0),dashboardFocused(false),dashboardFocusKnown(false),fullscreenVisible(false),fullscreenGeometry(false),previous_text(),previous_band() { control[0]=control[1]=-1; }
     ~SupraLink() { onFinalize(); }
     bool onFinalize() {
         pedals.disconnect(*this); acceleration.disconnect(*this);
-        fullscreen.close(); visibleStates=0; fullscreenFocused=false; hideAt=0;
+        pageFramePending=false; fullscreen.close(); dashboardVisible=false; dashboardFocused=false; dashboardFocusKnown=false; hideAt=0;
         visible=false; ++generation; stopChild(); stopTires(); reap();
 
         return true;
     }
-    void focusPage(unsigned state) {
+    void focusPage() {
+        if(!footerFocus.request(topics.page)) return;
         bmw::Parcel target;
-        target.writeUInt32((state==102?2350u:350u)+topics.page);
-        triggerEvent(expanded::footerEvent(state,topics.page),target);
+        target.writeUInt32(350u+topics.page);
+        triggerEvent(2500u+topics.page,target);
+        queuePageFrame();
     }
     void updateFullscreenWindow() {
-        if(!(visibleStates&2) || !fullscreenFocused) {
+        if(!preferences.showFullscreen(dashboardVisible,dashboardFocused)) {
             fullscreen.close();
-            if(!(visibleStates&2)) syncFullscreenMode();
+            syncFullscreenMode();
         } else if(!fullscreen.active()) {
             // A previous window's image IDs still match, but the new window
             // needs all its layers, including the current footer and readings.
@@ -486,44 +460,34 @@ public:
         }
     }
     typedef bmw::Map<unsigned,bmw::Variant> EventMap;
-    template<unsigned State> bool dashboardFocus(const EventMap& args) {
+    bool dashboardFocus(const EventMap& args) {
         const bmw::Variant *v=args.find(4); // RHMI FOCUS, boolean focused
         if(!v || !v->m_impl || v->m_impl->type()!=bmw::VariantTag<bool>::value) return true;
         const bool focused=static_cast<const bmw::Variant::ObjectContainer<bool>*>(v->m_impl)->m_val;
-        if(focused && fullscreenOptionsDirty && expanded::footerState(visibleStates)==State)
-            updateFullscreenOptions(State==102);
-        if(State!=102 || focused==fullscreenFocused) return true;
-        fullscreenFocused=focused;
-        if(visibleStates&2) {
+        if(dashboardFocusKnown && focused==dashboardFocused) return true;
+        dashboardFocusKnown=true;
+        dashboardFocused=focused;
+        footerFocus.visibility(dashboardVisible && focused);
+        if(dashboardVisible) {
             updateFullscreenWindow();
             if(focused) refresh(milliseconds());
         }
         return true;
     }
-    template<unsigned State> bool visibility(const bmw::Parcel& p) {
+    bool visibility(const bmw::Parcel& p) {
         bool shown;
         if(!p.readBool(shown)) return true;
-        const unsigned previousFooter=expanded::footerState(visibleStates);
-        unsigned bit=State==102?2:1;
-        bool wasShown=visibleStates!=0;
-        if(shown) visibleStates|=bit; else visibleStates&=~bit;
-        const unsigned currentFooter=expanded::footerState(visibleStates);
-        if(previousFooter!=currentFooter) {
-            if(previousFooter) footerFocus[previousFooter==102].visibility(false);
-            if(currentFooter) {
-                expanded::FooterFocus &footer=footerFocus[currentFooter==102];
-                footer.visibility(true);
-                invalidateFrame();
-                if(footer.needsFocus(topics.page)) focusPage(currentFooter);
-                updateDashboardOptions(currentFooter==102);
-            }
+        const bool wasShown=dashboardVisible;
+        dashboardVisible=shown;
+        footerFocus.visibility(shown && (!dashboardFocusKnown || dashboardFocused));
+        if(shown && !wasShown) {
+            invalidateFrame();
+            if(footerFocus.needsFocus(topics.page)) focusPage();
         }
+        if(!shown) { dashboardFocusKnown=false; dashboardFocused=false; }
+        updateFullscreenWindow();
         uint64_t now=milliseconds();
-        if(State==102) {
-            if(!shown) fullscreenFocused=false;
-            updateFullscreenWindow();
-        }
-        if(visibleStates) {
+        if(dashboardVisible) {
             hideAt=0;
             if(!wasShown && topics.page==G_METER_PAGE) {
                 meterSince=now; newGVisit=true; acceleration.connect(*this,now);
@@ -540,82 +504,93 @@ public:
             if(wasShown && topics.page==G_METER_PAGE) {
                 acceleration.disconnect(*this); meter.interrupt();
             }
-            // Adjacent hide/show events share the existing collector. Genuine
-            // navigation away stops it on the next housekeeping ticks.
+            // A brief hide/show shares the collector. Leaving the dashboard
+            // stops it on the next housekeeping ticks.
             hideAt=now+200;
         }
         return true;
     }
-    void select(int page,topics::PageMotion motion=topics::Slide) {
+    void queuePageFrame() {
+        if(pageFramePending) return;
+        pageFramePending=true;
+        bmw::Parcel paint;
+        paint.writeUInt32(page_frame_key);
+        bmw::Message message(0x40000003,paint);
+        post(message);
+    }
+    void select(int page) {
         if(page==topics.page) return;
+        const int previous=topics.page;
         uint64_t now=milliseconds();
         if(topics.page==G_METER_PAGE) {
             acceleration.disconnect(*this); meter.interrupt();
         }
-        topics.select(page,now,motion);
+        topics.select(page,now,topics::Immediate);
         newGVisit=page==G_METER_PAGE;
-        if(newGVisit && visibleStates) {
+        if(newGVisit && dashboardVisible) {
             meterSince=now; acceleration.connect(*this,now);
         }
         if(page) { pedals.disconnect(*this); stopTires(); }
         else pedals.connect(*this,milliseconds());
         sendPage();
-        if(motion==topics::Immediate) refresh(now);
-        else image(FooterImage,52000+page);
-        for(unsigned i=0;i<7;++i) setProperty(320+i,3,bmw::Parcel(page==0));
-        for(unsigned i=0;i<4;++i)
-            setProperty(360+i,3,bmw::Parcel(page==(i<2?int(i)+1:3)));
-        for(unsigned i=0;i<7;++i) setProperty(2320+i,3,bmw::Parcel(page==0));
-        for(unsigned i=0;i<4;++i)
-            setProperty(2360+i,3,bmw::Parcel(page==(i<2?int(i)+1:3)));
+        // Selection callbacks share the RHMI dispatcher. Queue one immediate
+        // presentation behind already delivered detents; the footer and body
+        // then paint the same latest selection, including a reversal.
+        queuePageFrame();
+        if((previous==0)!=(page==0))
+            for(unsigned i=0;i<7;++i) setProperty(320+i,3,bmw::Parcel(page==0));
+        for(unsigned i=0;i<4;++i) {
+            const int owner=i<2?int(i)+1:3;
+            if(previous==owner || page==owner) setProperty(360+i,3,bmw::Parcel(page==owner));
+        }
         trace_event("SupraLink page changed\n");
     }
-    template<unsigned State,unsigned Page> bool focus(const bmw::Parcel& p) {
+    template<unsigned Page> bool focus(const bmw::Parcel& p) {
         bool gained=false;
-        if(p.readBool(gained)) footerFocus[State==102].focusChanged(Page,gained);
+        if(p.readBool(gained) && footerFocus.focusChanged(Page,gained)) queuePageFrame();
         return true;
     }
-    template<unsigned State,unsigned Page> bool rotarySelect(const bmw::Parcel&) {
+    template<unsigned Page> bool rotarySelect(const bmw::Parcel&) {
         // RHMI invokes selectAction on a detent, without a gained/lost flag.
-        if(footerFocus[State==102].selects(Page)) select(Page,topics::Immediate);
+        if(footerFocus.selects(Page)) select(Page);
         return true;
     }
     template<unsigned A> bool action(const bmw::Parcel&) {
         uint64_t now=milliseconds();
+        if(A && !footerFocus.enabled()) return true;
         if(A==13) {
             if(topics.page>0 && topics.page<=3) {
-                settings^=1u<<(7+topics.page); save(); topics.force=true; refresh(now);
+                preferences.bits^=1u<<(7+topics.page); save(); topics.force=true; refresh(now);
             }
             return true;
         }
-        if(A>=8) { select(A==14?G_METER_PAGE:int(A)-8); return true; }
+        if(A>=8) {
+            const unsigned page=A==14?G_METER_PAGE:A-8;
+            footerFocus.takeFocus();
+            select(page);
+            focusPage();
+            return true;
+        }
         if(A && topics.page) return true;
         if(A==7) {
             select_tire_source(&data,&primary,&factory,now);
-            have_peak=valid(BOOST);
-            if(have_peak) peak=data.value[BOOST];
+            peak.reset(valid(BOOST),data.value[BOOST]);
         }
-        else { settings^=1u<<A; save(); }
+        else { preferences.bits^=1u<<A; save(); }
         refresh(now);
         return true;
     }
-    template<bool Enabled> bool setFullscreenPreference(const bmw::Parcel&) {
-        if(prefersFullscreen()==Enabled) return true;
-        const unsigned previous=settings;
-        if(Enabled) settings|=FullscreenPreference; else settings&=~FullscreenPreference;
-        if(!save()) {
-            settings=previous;
-            updateModel(153u,prefersFullscreen());
+    bool toggleFullscreen(const bmw::Parcel&) {
+        const bool saved=preferences.toggleFullscreen(prefs,prefsTemporary);
+        updateModel(153u,preferences.fullscreen());
+        if(!saved) {
             trace_event("SupraLink could not save fullscreen preference\n");
             return false;
         }
-        // Hiding the selected checkbox here can cancel the native navigation
-        // that follows this callback. Refresh the choices on focus or entry.
-        fullscreenOptionsDirty=true;
-        updateModel(153u,Enabled);
+        updateFullscreenWindow();
+        if(dashboardVisible && dashboardFocused) refresh(milliseconds());
         return true;
     }
-    // Both native Options trees have the same local page ordering (tire_menu.py).
     enum TirePage { Temperature, WarmRange, Pressure, FrontRange, RearRange };
     unsigned tirePage() const { return tireState % 100; }
     void tireSummary(const tires::Settings& s,bool failed=false) {
@@ -705,66 +680,43 @@ public:
     }
     bool onInit() {
         tireSettings=tires::load(profilePreference);
-        void *f=fopen(prefs,"rb");
-        if(f) {
-            unsigned n=fread(&disk,1,sizeof disk,f);
-            char extra;
-            if((n==sizeof disk.bits || n==sizeof disk) && !fread(&extra,1,1,f) && disk.bits<(FullscreenPreference<<1)) {
-                settings=disk.bits;
-            }
-            fclose(f);
-        }
-        updateModel(153u,prefersFullscreen());
+        preferences.load(prefs);
+        updateModel(153u,preferences.fullscreen());
         typedef bmw::Delegate<bool,const EventMap&> MapHandler;
         MapHandler focusHandler;
         focusHandler.m_obj=this;
-        focusHandler.m_exec=&MapHandler::execImpl<SupraLink,&SupraLink::dashboardFocus<100> >;
+        focusHandler.m_exec=&MapHandler::execImpl<SupraLink,&SupraLink::dashboardFocus>;
         addHandlerWithMap(100,1,focusHandler);
-        focusHandler.m_exec=&MapHandler::execImpl<SupraLink,&SupraLink::dashboardFocus<102> >;
-        addHandlerWithMap(102,1,focusHandler);
         typedef bmw::Delegate<bool,const bmw::Parcel&> Handler;
         Handler h; h.m_obj=this;
-        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::openPreferredView>;
-        addHandler(10,h);
-        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::setFullscreenPreference<true> >;
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::toggleFullscreen>;
         addHandler(63,h);
-        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::setFullscreenPreference<false> >;
-        addHandler(66,h);
-        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::visibility<100> >;
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::visibility>;
         addHandler(100,11,h);
-        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::visibility<102> >;
-        addHandler(102,11,h);
 #define REGISTER(bit) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::action<bit> >; addHandler(40+bit,h)
         REGISTER(0); REGISTER(1); REGISTER(2); REGISTER(3); REGISTER(4); REGISTER(5); REGISTER(6); REGISTER(7);
         REGISTER(8); REGISTER(9); REGISTER(10); REGISTER(11); REGISTER(12); REGISTER(13); REGISTER(14);
 #undef REGISTER
 #define TIRE_STATE(id) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::tireVisibility<id> >; addHandler(id,11,h)
         TIRE_STATE(3200); TIRE_STATE(3201); TIRE_STATE(3202); TIRE_STATE(3203); TIRE_STATE(3204);
-        TIRE_STATE(3400); TIRE_STATE(3401); TIRE_STATE(3402); TIRE_STATE(3403); TIRE_STATE(3404);
 #undef TIRE_STATE
 #define TIRE_GAUGE(slot,field) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::tireGauge<slot,field,false> >; addHandler(4020+slot,h); \
                                h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::tireGauge<slot,field,true> >; addHandler(4040+slot,h)
-#define TIRE_VIEW(offset) TIRE_GAUGE(offset,0); TIRE_GAUGE(offset+1,1); TIRE_GAUGE(offset+2,0); TIRE_GAUGE(offset+3,1); \
-                          TIRE_GAUGE(offset+4,2); TIRE_GAUGE(offset+5,3); TIRE_GAUGE(offset+6,4); TIRE_GAUGE(offset+7,5)
-        TIRE_VIEW(0); TIRE_VIEW(8);
-#undef TIRE_VIEW
+        TIRE_GAUGE(0,0); TIRE_GAUGE(1,1); TIRE_GAUGE(2,0); TIRE_GAUGE(3,1);
+        TIRE_GAUGE(4,2); TIRE_GAUGE(5,3); TIRE_GAUGE(6,4); TIRE_GAUGE(7,5);
 #undef TIRE_GAUGE
 #define TIRE_FOCUS(slot,field) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::tireFocus<field> >; \
-                               addHandler(3240+slot,1,h); addHandler(3440+slot,1,h)
+                               addHandler(3240+slot,1,h)
         TIRE_FOCUS(0,0); TIRE_FOCUS(1,1); TIRE_FOCUS(2,0); TIRE_FOCUS(3,1);
         TIRE_FOCUS(4,2); TIRE_FOCUS(5,3); TIRE_FOCUS(6,4); TIRE_FOCUS(7,5);
 #undef TIRE_FOCUS
 #define TIRE_CHOICE(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::tireChoice<i> >; addHandler(3140+i,h)
         TIRE_CHOICE(0); TIRE_CHOICE(1); TIRE_CHOICE(2); TIRE_CHOICE(3); TIRE_CHOICE(4);
 #undef TIRE_CHOICE
-#define FOCUS(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::focus<100,i> >; addHandler(350+i,1,h)
+#define FOCUS(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::focus<i> >; addHandler(350+i,1,h)
         FOCUS(0); FOCUS(1); FOCUS(2); FOCUS(3); FOCUS(4); FOCUS(5);
-#define FULL_FOCUS(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::focus<102,i> >; addHandler(2350+i,1,h)
-        FULL_FOCUS(0); FULL_FOCUS(1); FULL_FOCUS(2); FULL_FOCUS(3); FULL_FOCUS(4); FULL_FOCUS(5);
-#undef FULL_FOCUS
 #undef FOCUS
-#define ROTARY(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::rotarySelect<100,i> >; addHandler(2480+i,h); \
-                  h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::rotarySelect<102,i> >; addHandler(2490+i,h)
+#define ROTARY(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::rotarySelect<i> >; addHandler(2480+i,h)
         ROTARY(0); ROTARY(1); ROTARY(2); ROTARY(3); ROTARY(4); ROTARY(5);
 #undef ROTARY
         ++generation; schedule(); return true;
@@ -774,6 +726,13 @@ public:
         return PluginApp::onError(code,detail);
     }
     bool invokeDataUpdate(unsigned key,const bmw::Parcel& p) {
+        if(key==page_frame_key) {
+            const int focused=footerFocus.takeFocus();
+            if(focused>=0) select(focused);
+            pageFramePending=false;
+            if(footerFocus.enabled()) refresh(milliseconds());
+            return true;
+        }
         if(key==acceleration_key) return receiveAcceleration(p);
         bool ready=key==sample_key;
         if(!ready && key!=poll_key) return PluginApp::invokeDataUpdate(key,p);
@@ -781,17 +740,17 @@ public:
         if(!p.readUInt32(g) || g!=(ready?streamGeneration:generation)) return true;
         reap();
         uint64_t now=milliseconds();
-        if(hideAt && !visibleStates && now>=hideAt) {
+        if(hideAt && !dashboardVisible && now>=hideAt) {
             visible=false; hideAt=0;
             pedals.disconnect(*this); stopChild(); stopTires(); primary=snapshot(); data.valid=0;
         }
         if(__atomic_exchange_n(&cdsFault,0,__ATOMIC_ACQ_REL)) {
             pedals.disconnect(*this); acceleration.disconnect(*this);
-            if(visibleStates && topics.page==G_METER_PAGE) meter.acceleration(now,false,0,false,0);
+            if(dashboardVisible && topics.page==G_METER_PAGE) meter.acceleration(now,false,0,false,0);
         }
         if(visible) {
             if(!topics.page) pedals.connect(*this,now);
-            if(visibleStates && topics.page==G_METER_PAGE) acceleration.connect(*this,now);
+            if(dashboardVisible && topics.page==G_METER_PAGE) acceleration.connect(*this,now);
             start(now);
         }
         if(!ready) schedule();
@@ -807,9 +766,7 @@ public:
                     if(!primary.time) trace_event("SupraLink display received telemetry\n");
                     receiveEngine(pending,now);
                     primary=pending;
-                    if((primary.valid&BIT(BOOST)) && (!have_peak || primary.value[BOOST]>peak)) {
-                        have_peak=true; peak=primary.value[BOOST];
-                    }
+                    if(primary.valid&BIT(BOOST)) peak.observe(primary.value[BOOST]);
                 }
             }
         }
@@ -818,14 +775,14 @@ public:
                 int page=fullscreen.swipePage(topics.page);
                 if(page!=topics.page) {
                     select(page);
-                    focusPage(102);
+                    focusPage();
                 }
             }
             if(!ready) {
                 serviceTires(now);
                 // Sample callbacks only ingest data. Keep paint pacing on the
                 // dispatcher timer even when telemetry arrives in bursts.
-                if(visibleStates) refresh(milliseconds());
+                if(dashboardVisible) refresh(milliseconds());
             }
             sendPage();
         }

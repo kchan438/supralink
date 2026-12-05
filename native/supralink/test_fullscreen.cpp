@@ -9,6 +9,7 @@ extern "C" int uncompress(unsigned char*,unsigned long*,const unsigned char*,uns
 #define dlsym test_dlsym
 #include "fullscreen.h"
 #include "boost_arc.h"
+#include "dashboard_preferences.h"
 
 namespace {
 unsigned char frame[540][1440*4+16];
@@ -109,7 +110,7 @@ int getEvent(void*,void*,unsigned long long timeout) {
 }
 int eventProperty(void*,int key,int *value) {
     if(key==47) *value=current.type;
-    else if(key==73) *value=current.id;
+    else if(key==73 || key==6) *value=current.id;
     else if(key==35) { value[0]=current.x; value[1]=current.y; }
     else return -1;
     return 0;
@@ -164,46 +165,105 @@ extern "C" void *test_dlsym(void*,const char *s) {
 #undef SYMBOL
     return 0;
 }
+static void checkFullscreenPreference() {
+    char directory[]="/tmp/supralink-dashboard-XXXXXX";
+    assert(mkdtemp(directory));
+    char file[128], temporary[128];
+    snprintf(file,sizeof file,"%s/prefs",directory);
+    snprintf(temporary,sizeof temporary,"%s/staging",directory);
+    DashboardPreferences prefs;
+    // Older four-byte preferences carry the existing temperature and light bits.
+    unsigned old=5;
+    FILE *legacy=fopen(file,"wb");
+    assert(legacy && fwrite(&old,sizeof old,1,legacy)==1 && fclose(legacy)==0);
+    prefs.load(file);
+    assert(prefs.bits==old && !prefs.fullscreen());
+    assert(prefs.toggleFullscreen(file,temporary));
+    assert(prefs.fullscreen() && prefs.showFullscreen(true,true));
+    assert(!prefs.showFullscreen(true,false));   // native Options has focus
+    assert(!prefs.showFullscreen(false,false));  // Back to My Vehicle
+    DashboardPreferences relaunched;
+    relaunched.load(file);
+    assert(relaunched.bits==(old | (1u<<11)) && relaunched.fullscreen());
+    assert(!relaunched.showFullscreen(false,true)); // focus before visibility
+    assert(relaunched.showFullscreen(true,true));
+    assert(!relaunched.toggleFullscreen(file,directory) && relaunched.fullscreen());
+    assert(relaunched.toggleFullscreen(file,temporary) && !relaunched.fullscreen());
+    prefs.load(file);
+    assert(prefs.bits==old && !prefs.showFullscreen(true,true));
+    assert(!unlink(file) && !rmdir(directory));
+}
+
 int main() {
+    checkFullscreenPreference();
     const expanded::ButtonBounds *meter=0;
     for(unsigned i=0;i<sizeof expanded::buttonBounds/sizeof *expanded::buttonBounds;++i)
-        if(expanded::buttonBounds[i].id==2355) meter=expanded::buttonBounds+i;
+        if(expanded::buttonBounds[i].id==355) meter=expanded::buttonBounds+i;
     assert(meter && expanded::boundsProperties[0]==20 && expanded::boundsProperties[1]==21);
-    assert(meter->standard[0]==823 && meter->standard[1]==422);
-    assert(meter->fullscreen[0]==873 && meter->fullscreen[1]==440);
-    assert(expanded::footerState(0)==0 && expanded::footerState(1)==100);
-    assert(expanded::footerState(2)==102 && expanded::footerState(3)==102);
-    assert(expanded::footerEvent(100,5)==2505 && expanded::footerEvent(102,5)==2405);
-
-    // Both native footers can select Overview before the state is visible.
-    // Re-requesting it would queue a second selection behind the first detent.
-    expanded::FooterFocus standard,child;
-    assert(!standard.selects(0));
-    standard.visibility(true);
-    assert(!standard.needsFocus(0));
-    assert(standard.selects(1)); // first detent selects Oil
-    standard.visibility(false);
-    assert(!child.selects(0));
-    child.visibility(true);
-    assert(child.needsFocus(1)); // restore Oil onto a different cursor
-    child.focusChanged(1,true);
-    child.focusChanged(0,false); // losing another tab cannot move the cursor
-    assert(!child.needsFocus(1));
-
-    // RHMI retained Oil across this re-entry and sent no gained or select
-    // notification before the first reverse detent. Accept Overview directly.
-    child.visibility(false);
-    child.visibility(true);
-    assert(!child.needsFocus(1));
-    assert(child.selects(0));
-    assert(child.selects(1)); // one forward detent returns to Oil
-
-    // Activity in the hidden parent tracks its cursor without changing page.
-    assert(!standard.selects(3));
-    standard.visibility(true);
-    assert(standard.needsFocus(1));
-    assert(standard.selects(1));
-    assert(!standard.needsFocus(1));
+    assert(meter->standard[0]==802 && meter->standard[1]==413);
+    assert(meter->fullscreen[0]==850 && meter->fullscreen[1]==430);
+    expanded::FooterFocus footer;
+    assert(!footer.selects(0)); // initial selection may precede dashboard entry
+    footer.visibility(true);
+    assert(!footer.needsFocus(0));
+    assert(footer.selects(1));
+    assert(!footer.focusChanged(1,true)); // late gain for the same detent
+    assert(footer.takeFocus()==-1);
+    // Standard RHMI can move focus without a selection action. Restore the
+    // selected page in both directions when this is the only event delivered.
+    assert(footer.focusChanged(2,true) && footer.takeFocus()==2);
+    assert(footer.focusChanged(1,true) && footer.takeFocus()==1);
+    assert(footer.focusChanged(2,true) && footer.selects(2));
+    assert(footer.takeFocus()==-1); // one detent, focus before select
+    assert(footer.selects(3) && footer.selects(4) && footer.selects(3));
+    assert(!footer.focusChanged(4,true)); // queued gain for an older detent
+    assert(footer.takeFocus()==-1 && !footer.needsFocus(3));
+    // A focus request sent after a Screen swipe may be acknowledged after
+    // a subsequent detent. Neither echo should take the later page back.
+    assert(footer.request(2));
+    assert(footer.selects(1));
+    assert(!footer.focusChanged(2,true) && !footer.selects(2));
+    assert(!footer.needsFocus(1) && footer.takeFocus()==-1);
+    assert(footer.selects(2)); // genuine reversal to the same tab
+    assert(footer.request(3));
+    assert(!footer.focusChanged(3,true)); // this target produces no select echo
+    assert(footer.selects(4) && footer.selects(3));
+    assert(footer.request(2));
+    assert(!footer.selects(2)); // another target produces no gained echo
+    assert(footer.selects(3));
+    assert(!footer.focusChanged(3,false));
+    assert(footer.focusChanged(2,true) && footer.takeFocus()==2);
+    assert(footer.request(3));
+    assert(footer.selects(4)); // no echo at all from the request
+    assert(footer.takeFocus()==-1);
+    assert(footer.selects(3) && footer.selects(2)); // subsequent burst
+    assert(footer.request(3));
+    assert(footer.takeFocus()==-1); // no acknowledgement before next presentation
+    assert(footer.selects(4) && footer.selects(3) && footer.selects(2));
+    // A delayed programmatic gain can arrive AFTER the frame boundary
+    // and after a real detent. Only a genuine reversal may take it back.
+    for(int reversal=0;reversal<3;++reversal) {
+        expanded::FooterFocus crossed;
+        crossed.visibility(true);
+        assert(crossed.request(2) && crossed.takeFocus()==-1);
+        assert(crossed.selects(3));
+        if(reversal==0) {
+            assert(!crossed.focusChanged(2,true));
+            assert(crossed.takeFocus()==-1 && !crossed.needsFocus(3));
+        } else if(reversal==1) {
+            assert(crossed.selects(2) && !crossed.needsFocus(2));
+        } else {
+            assert(!crossed.focusChanged(3,false));
+            assert(crossed.focusChanged(2,true) && crossed.takeFocus()==2);
+        }
+    }
+    // Options leaves the dashboard visible, but removes its input focus.
+    footer.visibility(false);
+    assert(!footer.selects(4) && !footer.focusChanged(4,true));
+    assert(!footer.request(4) && footer.takeFocus()==-1);
+    footer.visibility(true);
+    assert(!footer.needsFocus(2));
+    assert(footer.selects(1));
 
     expanded::View v;
     // A functioning QNX Screen window alone cannot put SupraLink on the CID.
@@ -266,6 +326,16 @@ int main() {
     assert(!reserved && !inLayer && !session);
     panelWidth=1280; panelHeight=480;
     assert(v.open());
+    // A Screen backend can send a pressed pointer, moves, then release.
+    touch(6,1,800,218); touch(6,1,600,219); touch(6,0,500,218);
+    assert(v.swipePage(2)==3);
+    touch(6,1,500,210); touch(6,0,700,210);
+    assert(v.swipePage(2)==1);
+    // A drag across visible footer buttons must never trigger a body swipe.
+    touch(100,2,790,455); touch(102,2,610,455);
+    assert(v.swipePage(2)==2);
+    touch(100,2,790,455); touch(102,2,792,457);
+    assert(v.swipePage(2)==2); // native RHMI owns the tap
     v.image(77,5100);
     boost_arc::Renderer arc;
     arc.render(270);
@@ -280,6 +350,19 @@ int main() {
     assert(!std::memcmp(artPixel(197,47),"\x2d\x25\x0d\xff",4));
     assert(!std::memcmp(artPixel(825,423),"\xff\xdf\x78\xff",4));
     assert(frame[panelHeight-1][panelWidth*4-1]==255);
+
+    const int detents[]={0,1,2,3,4,5,4,3,4,3,2,1,0};
+    for(unsigned n=0;n<sizeof detents/sizeof *detents;++n) {
+        v.image(151,52000+detents[n]);
+        v.present(73+n);
+        for(int tab=0;tab<6;++tab) {
+            bool blue=false;
+            // Read the displayed glyph, excluding the rounded selector.
+            for(int y=409;y<437;++y) for(int x=332+96*tab;x<360+96*tab;++x)
+                if(!std::memcmp(artPixel(x,y),"\xff\xdf\x78\xff",4)) blue=true;
+            assert(blue==(tab==detents[n]));
+        }
+    }
     v.close();
     session=true; // A client already used by the HMI belongs to its original owner.
     rejectAttachment=true;

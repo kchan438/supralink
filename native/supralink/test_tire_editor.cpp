@@ -11,10 +11,10 @@ int main() {
     // ID6 reveals the parent after Back without a fresh parent-show event.
     // It can then send a final press from the child it just dismissed.
     assert(menuParent(3203)==3202 && menuParent(3204)==3202);
-    assert(menuParent(3401)==3400 && menuParent(3402)==0);
+    assert(menuParent(3201)==3200 && menuParent(3202)==0);
     assert(gaugeState(4)==3203 && gaugeState(5)!=menuParent(3203));
     assert(gaugeState(0)==menuParent(3201) && gaugeState(2)!=menuParent(3201));
-    assert(gaugeState(15)==3404 && menuParent(gaugeState(15))==3402);
+    assert(gaugeState(7)==3204 && menuParent(gaugeState(7))==3202);
     char summary[64];
     temperatureSummary(summary,sizeof summary,settings);
     assert(!strcmp(summary,"Cold <95  Warm 95+  Hot 140+ F"));
@@ -42,15 +42,12 @@ int main() {
     assert(knob.observe(0,32770,steps) && editor.rotate(settings,WarmStart,steps));
     assert(editor.preview(settings).warmF==96);
     editor.cancel();
-    // The nested Warm screen, the fullscreen screen, and a restarted editor
-    // each use their own native cursor against the same migrated cutoff.
+    // The nested Warm screen and a restarted editor each use their own cursor.
     settings.warmF=86;
     assert(knob.observe(2,32766,steps) && editor.rotate(settings,WarmStart,steps));
     assert(editor.preview(settings).warmF==85);
     editor.cancel();
-    assert(knob.observe(8,32768,steps) && editor.rotate(settings,WarmStart,steps));
-    assert(editor.preview(settings).warmF==87);
-    editor.cancel();
+    assert(!knob.observe(8,32768,steps));
     settings.mode=Cold;
     settings.ranges[0][0].low=300;
     assert(knob.observe(5,32768,steps) && editor.rotate(settings,FrontHigh,steps));
