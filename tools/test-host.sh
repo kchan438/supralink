@@ -6,6 +6,7 @@ mkdir -p "$out"
 src="$base/native"
 cd "$src"
 python3 -B supralink/test_footer_layout.py
+python3 -B supralink/test_rhmi_art.py
 python3 -B supralink/test_tire_menu.py
 flags=(-O2 -std=c99 -Wall -Wextra -Werror)
 cc "${flags[@]}" -pthread -DMOST_HOST -Isrc -Itests supralink/collector.c supralink/factory_tire_worker.c src/gauge_core.c src/diag_link.c src/most/*.c tests/fake_most_env.c tests/fake_dsi.c tests/fake_dme.c -lm -o "$out/host-worker"

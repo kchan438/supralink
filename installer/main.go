@@ -89,7 +89,7 @@ func main() {
 				return
 			}
 			defer library.Unlock()
-			var in struct{ ID, Token string }
+			var in struct{ ID string }
 			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&in); err != nil {
 				reply(downloads.view("Invalid download request."))
 				return
@@ -100,22 +100,22 @@ func main() {
 			defer cancel()
 			switch action {
 			case "releases":
-				err = downloads.refreshReleases(ctx, in.Token)
+				err = downloads.refreshReleases(ctx)
 				if err == nil && len(downloads.releases) == 0 {
 					message = "No published installer packages are available."
 				}
 			case "chart":
-				err = downloads.refreshChart(ctx, in.Token)
+				err = downloads.refreshChart(ctx)
 				if err == nil {
 					chartResult = "Chart updated"
 				} else {
 					chartError = err.Error()
 				}
 			case "download":
-				err = downloads.download(ctx, in.ID, in.Token)
+				err = downloads.download(ctx, in.ID)
 				if err == nil {
 					message = "Release saved for offline use."
-					if chartErr := downloads.refreshChart(ctx, in.Token); chartErr != nil {
+					if chartErr := downloads.refreshChart(ctx); chartErr != nil {
 						chartError = chartErr.Error()
 					} else {
 						chartResult = "Chart updated"

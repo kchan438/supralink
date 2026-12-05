@@ -87,7 +87,6 @@ dialog:not([open]){display:none}
 <select id="release" aria-label="Dashboard release"><option value="">Bundled dashboard</option></select>
 <div class="actions"><button id="download" class="primary" type="button">Download for offline use</button><button id="refresh" type="button">Refresh releases</button></div>
 <p class="minor">Internet access is required to browse releases, download the selected build, and update the compatibility chart.</p>
-<details id="repoAccess"><summary>Private GitHub repository access</summary><div class="minor"><label>Read-only GitHub token<input type="password" id="repoToken" autocomplete="off"></label> The token stays in this app session.</div></details>
 <details id="savedFile" open hidden><summary>Saved release file</summary>
 <div class="value-line"><code class="saved-path" id="filename"></code><button type="button" data-copy="filename" aria-label="Copy installer file path">Copy</button></div></details>
 <p class="ready" data-state="pass" id="ready" role="status" hidden><span aria-hidden="true">✓</span> Ready for offline use</p>
@@ -167,7 +166,6 @@ function controls() {
   $('check').disabled = !libraryLoaded || busy || (!!selected && !file);
   $('install').disabled = busy || !checked;
   for(const id of ['refresh','update']) $(id).disabled = !!preparing;
-  $('repoAccess').inert = !!preparing;
   release.disabled = busy || !libraryLoaded;
   $('connection').inert = busy;
 }
@@ -205,7 +203,7 @@ async function prepare(action) {
     $('chartMessage').textContent='Updating…';
   }
   try {
-    const response=await post(action,{ID:before,Token:action==='offline'?'':$('repoToken').value});
+    const response=await post(action,{ID:before});
     const data=await response.json();
     if(!data.Chart) throw new Error(data.Message||'Could not read the download library.');
     const selected=release.value;
@@ -232,7 +230,6 @@ $('download').onclick=()=>prepare('download');
 $('update').onclick=()=>prepare('chart');
 $('refresh').onclick=()=>prepare('releases');
 release.onchange=()=>{displayStatus('downloadStatus','');clearCheck()};
-$('repoToken').onchange=()=>{if($('repoToken').value)prepare('releases')};
 $('connection').oninput=()=>clearCheck();
 $('local-keys').onclick=async()=>{
   $('local-keys').disabled=true;

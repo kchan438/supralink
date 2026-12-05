@@ -2,7 +2,7 @@
 
 SupraLink uses the existing BoostDeck app slot. The archive contains the native app, display resources and telemetry worker. The menu entry and dashboard title are **SupraLink**.
 
-The six pages are Overview, Oil, Cooling, Intake, Ignition and G-meter. The footer tabs select a page, and the native compositor animates the change horizontally. The Oil, Cooling, Intake and Ignition pages use the same card geometry as supra-can. The artwork contains static labels and icons. The ARM plugin draws the numeric values, markers, bars and ignition deviations from CDS pedal callbacks and diagnostic snapshots.
+The six pages are Overview, Oil, Cooling, Intake, Ignition and G-meter. Each detent of the iDrive knob selects the adjacent page without a slide animation. A horizontal swipe in fullscreen slides the next or previous page into view. The Oil, Cooling, Intake and Ignition pages use the same card geometry as supra-can. The artwork contains static labels and icons. The ARM plugin draws the numeric values, markers, bars and ignition deviations from CDS pedal callbacks and diagnostic snapshots.
 
 G-meter reads both axes from the head unit and shares the Oil page polling for pressure and RPM. The dot shows the current sample, the diamonds mark the highest combined G in each quadrant, and the white ticks show the highest one-second sustained G in each direction. Forward acceleration plots below center. A sustained turn begins at 0.30 lateral g for one second and ends below 0.20 g or on reversal. The last-turn card shows its minimum sampled pressure in PSI. RPM comes from that reply or the preceding 50 ms within the turn. Missing pressure coverage leaves the minimum blank. Records last for the app session.
 
@@ -10,9 +10,11 @@ The oil minimum and cooling workload are calculated references from supra-can. I
 
 Fullscreen also listens for single-finger horizontal swipes delivered to its QNX Screen window. Swipe left for the next page and right for the previous page. The selected tab requests iDrive focus so the knob can continue from that page. The window passes touches through to the factory controls. The host tests exercise Screen events. Physical touch routing and focus on T24081I still need a parked check: swipe from Overview to Oil, turn the knob one tab to Coolant, swipe back to Oil, then tap Overview and check the temperature tile still changes units.
 
+Choose **Options → SupraLink on full screen** to set the view used on future launches from **My Vehicle → SupraLink**. Clear the checkbox to start in standard view. Using Back leaves the saved choice in place.
+
 Open **My Vehicle → SupraLink** and select **Home**. The head unit subscribes locally and requests the current values when the dashboard becomes visible. It requests a 50 ms notification interval. A held pedal retains its last reported value until a change, error, or session end. The brake property's usable resolution on this Supra needs a parked check. [CDS catalog](https://bimmergestalt.github.io/BMWConnectedAnalysis/cds/)
 
-The collector issues one read at a time for the selected page and publishes each reply. A pipe-readiness notification wakes the HMI dispatcher, which records boost peaks from each snapshot. While the dashboard is visible, a 33 ms timer draws the latest readings and advances animations, shift lights and stale-data indicators. The timer also drains the pipe if the watcher is unavailable. Fullscreen draws directly to QNX Screen. The standard view encodes PNGs for RHMI. The live boost arc has 271 positions (~0.16 PSI per step). Page changes take effect after the current diagnostic exchange completes.
+The collector issues one read at a time for the selected page and publishes each reply. A pipe-readiness notification wakes the HMI dispatcher, which records boost peaks from each snapshot. While the dashboard is visible, a 33 ms timer draws the latest readings and advances animations, shift lights and stale-data indicators. The timer also drains the pipe if the watcher is unavailable. Fullscreen draws directly to QNX Screen. The standard view encodes PNGs for RHMI. The live boost arc has 271 positions (~0.16 PSI per step). The collector switches to readings for the selected page after the current diagnostic exchange completes.
 
 Tap the boost dial to set the peak to the current valid reading. Each temperature tile has its own unit setting. Tapping the four-tire panel changes all four temperatures together. Tire pressure stays in PSI. The shift strip starts enabled. **Options → Toggle shift lights** hides or shows it. It starts lighting within 2,000 RPM of the 6,500 RPM target and flashes at 2 Hz at or above that target. Unit and shift-light preferences are saved in the writable BoostDeck plugin directory.
 
@@ -84,6 +86,12 @@ The signal reference is `kchan438/supra-can` at `351aeee`. The HSFZ tester addre
 | AFR | 12 | 22 5889 | Original BoostDeck measured lambda = big-endian word × 16 / 65535, accepted from 0.5 through 2.0. Multiply by 14.7 for gasoline-equivalent AFR |
 
 The collector checks the response ECU, tester address, service, identifier and payload length. It sends read requests only. The emulator fixture supplies synthetic values. Figures from a replay do not establish compatibility with a particular car.
+
+## T24081I parked display check
+
+On commit `ac99f30`, the parked T24081I displayed Home's numbers but omitted the gauge artwork and footer icons. Turning the knob did not switch pages in the standard view. Selecting fullscreen left the previous dashboard visible with frozen values even though the cursor could move.
+
+For the replacement build, open Home and check the boost dial, labels and six footer icons. Turn the knob one detent to Oil and one back to Home without pressing it. Enable fullscreen and confirm the dashboard fills the panel, the selected tab changes with the knob, and a changing reading still updates. Exit fullscreen and repeat the page switch in the standard view. Record the result for each view against the installer commit.
 
 ## Five-page emulator results
 

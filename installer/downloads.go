@@ -59,15 +59,12 @@ type offlineView struct {
 	PreferredID                 string
 }
 
-func (s *offlineStore) get(ctx context.Context, endpoint, accept, token string, limit int64) ([]byte, error) {
+func (s *offlineStore) get(ctx context.Context, endpoint, accept string, limit int64) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, "GET", s.api+endpoint, nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Accept", accept)
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
 	resp, err := s.client.Do(req)
 	if err != nil {
 		return nil, errors.New("Cannot reach GitHub. Check your internet connection and retry.")
@@ -90,10 +87,10 @@ func limitedRead(r io.Reader, limit int64) ([]byte, error) {
 	return data, nil
 }
 
-func (s *offlineStore) refreshReleases(ctx context.Context, token string) error {
+func (s *offlineStore) refreshReleases(ctx context.Context) error {
 	var options []releaseOption
 	for page := 1; ; page++ {
-		data, err := s.get(ctx, fmt.Sprintf("/releases?per_page=100&page=%d", page), "application/vnd.github+json", token, 8<<20)
+		data, err := s.get(ctx, fmt.Sprintf("/releases?per_page=100&page=%d", page), "application/vnd.github+json", 8<<20)
 		if err != nil {
 			return err
 		}
@@ -150,8 +147,8 @@ func (s *offlineStore) chartPath() string {
 	return filepath.Join(s.root, "compatibility-registry.json")
 }
 
-func (s *offlineStore) refreshChart(ctx context.Context, token string) error {
-	data, err := s.get(ctx, "/contents/installer/compatibility-registry.json", "application/vnd.github.raw", token, 2<<20)
+func (s *offlineStore) refreshChart(ctx context.Context) error {
+	data, err := s.get(ctx, "/contents/installer/compatibility-registry.json", "application/vnd.github.raw", 2<<20)
 	if err != nil {
 		return err
 	}
@@ -420,7 +417,7 @@ func (s *offlineStore) reuseDownload(release releaseOption) bool {
 	return os.Chtimes(filepath.Join(dir, "release.json"), now, now) == nil
 }
 
-func (s *offlineStore) download(ctx context.Context, id, token string) error {
+func (s *offlineStore) download(ctx context.Context, id string) error {
 	s.cache.Lock()
 	index := slices.IndexFunc(s.releases, func(r releaseOption) bool { return r.ID == id })
 	if index < 0 {
@@ -432,7 +429,7 @@ func (s *offlineStore) download(ctx context.Context, id, token string) error {
 	if s.reuseDownload(release) {
 		return nil
 	}
-	archive, err := s.get(ctx, "/releases/assets/"+id, "application/octet-stream", token, 128<<20)
+	archive, err := s.get(ctx, "/releases/assets/"+id, "application/octet-stream", 128<<20)
 	if err != nil {
 		return err
 	}

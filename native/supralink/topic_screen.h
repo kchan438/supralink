@@ -5,6 +5,7 @@ extern "C" int uncompress(unsigned char*,unsigned long*,const unsigned char*,uns
 extern "C" int snprintf(char*,__SIZE_TYPE__,const char*,...);
 namespace topics {
 enum { WIDTH=1172, HEIGHT=400, PIXELS=WIDTH*HEIGHT };
+enum PageMotion { Slide, Immediate };
 enum Operation { VALUE, BAR, THERMAL, STATUS, SCALE, SIGNEDBAR, DELTA };
 struct Slot { int page,kind,key,x,y,width,size; double low,high; };
 struct Glyph { unsigned offset,width; };
@@ -23,15 +24,18 @@ struct Screen {
     Screen():page(0),direction(0),began(0),painted(),lastHash(0),meterHash(0),hasFrame(false),force(true) {
         memset(next,0,PIXELS); memset(back,0,PIXELS);
     }
-    void select(int target,uint64_t now) {
+    void select(int target,uint64_t now,PageMotion motion=Slide) {
         if(target<0 || target>=int(sizeof art/sizeof art[0]) || target==page) return;
-        // The in-flight transition has already mixed two pages into raw.
-        // Continue from those visible pixels when a second selection arrives.
-        if(hasFrame) {
-            for(unsigned y=0;y<HEIGHT;++y)
-                memcpy(prior+y*WIDTH,raw+y*(WIDTH+1)+1,WIDTH);
-        } else memcpy(prior,next,PIXELS);
-        direction=target>page?1:-1; page=target; began=now; force=true;
+        direction=0;
+        if(motion==Slide) {
+            // Continue an interrupted slide from the last visible frame.
+            if(hasFrame) {
+                for(unsigned y=0;y<HEIGHT;++y)
+                    memcpy(prior+y*WIDTH,raw+y*(WIDTH+1)+1,WIDTH);
+            } else memcpy(prior,next,PIXELS);
+            direction=target>page?1:-1;
+        }
+        page=target; began=now; force=true;
         unsigned long size=PIXELS;
         if(page==0 || uncompress(back,&size,art[page].data,art[page].size)!=0 || size!=PIXELS)
             memset(back,0,PIXELS);

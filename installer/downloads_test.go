@@ -35,12 +35,13 @@ func TestOfflineReleaseAndChart(t *testing.T) {
 	archive := buf.Bytes()
 	goodDigest := digest(archive)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "" {
+			t.Error("public release requests must be anonymous")
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
 		switch r.URL.Path {
 		case "/releases":
-			if r.Header.Get("Authorization") != "Bearer test" {
-				w.WriteHeader(403)
-				return
-			}
 			fmt.Fprintf(w, `[{"tag_name":"v2-beta","prerelease":true,"assets":[{"id":2,"name":%q,"digest":"sha256:%s"}]},{"tag_name":"v1","assets":[{"id":7,"name":%q,"digest":"sha256:%s"},{"id":1,"name":%q,"digest":"sha256:%s"}]}]`, releaseArchive, goodDigest, releaseArchive, goodDigest, dashboardArchive, goodDigest)
 		case "/contents/installer/compatibility-registry.json":
 			w.Write(chart)
@@ -53,28 +54,28 @@ func TestOfflineReleaseAndChart(t *testing.T) {
 	defer server.Close()
 	store := offlineStore{root: t.TempDir(), api: server.URL, client: server.Client()}
 	ctx := context.Background()
-	if err := store.refreshReleases(ctx, "test"); err != nil {
+	if err := store.refreshReleases(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if len(store.releases) != 2 || store.releases[0].Tag != "v1" {
 		t.Fatal(store.releases)
 	}
-	if err := store.download(ctx, "1", "test"); err != nil {
+	if err := store.download(ctx, "1"); err != nil {
 		t.Fatal(err)
 	}
 	if got := store.view("").ChartDigest; got != digest(compatibilityData) {
 		t.Fatal("bundled chart digest", got)
 	}
-	if err := store.refreshChart(ctx, "test"); err != nil {
+	if err := store.refreshChart(ctx); err != nil {
 		t.Fatal(err)
 	}
 	chartDigest := digest(chart)
 	chart = []byte(`{"schema_version":1,"reference_profiles":{"invalid":{"core":"invalid"}}}`)
-	if err := store.refreshChart(ctx, "test"); err == nil {
+	if err := store.refreshChart(ctx); err == nil {
 		t.Fatal("accepted invalid chart")
 	}
 	archive = []byte("interrupted download")
-	if err := store.download(ctx, "2", "test"); err == nil {
+	if err := store.download(ctx, "2"); err == nil {
 		t.Fatal("accepted wrong digest")
 	}
 	// Simulate a new process with no network.
@@ -187,7 +188,7 @@ func TestLegacyDownloadExtractsVerifiedDashboard(t *testing.T) {
 	}))
 	defer srv.Close()
 	store := offlineStore{root: t.TempDir(), api: srv.URL, client: srv.Client(), releases: []releaseOption{{ID: "3", Tag: "v3", Digest: digest(buf.Bytes())}}}
-	if err := store.download(context.Background(), "3", ""); err != nil {
+	if err := store.download(context.Background(), "3"); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(store.root, "releases", "3", releaseArchive))
@@ -233,7 +234,7 @@ func TestLegacyDownloadRejectsMissingFile(t *testing.T) {
 	}))
 	defer srv.Close()
 	store := offlineStore{root: t.TempDir(), api: srv.URL, client: srv.Client(), releases: []releaseOption{{ID: "3", Tag: "v3", Digest: digest(buf.Bytes())}}}
-	if err := store.download(context.Background(), "3", ""); err == nil || !strings.Contains(err.Error(), "libBoostDeck.so") {
+	if err := store.download(context.Background(), "3"); err == nil || !strings.Contains(err.Error(), "libBoostDeck.so") {
 		t.Fatalf("missing embedded file: %v", err)
 	}
 	if view := store.view(""); len(view.Saved) != 0 {

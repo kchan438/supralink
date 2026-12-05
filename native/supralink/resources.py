@@ -38,10 +38,10 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
     fonts = {s: ImageFont.truetype(font, s) for s in (13,16,18,20,24,30)}
     tree = ET.ElementTree(ET.Element("pluginApps"))
     app = ET.SubElement(tree.getroot(), "pluginApp", applicationType="VehicleInformation", applicationWeight="210", text="SupraLink")
-    entry = ET.SubElement(app,"entryButton",id="1",action="10")
+    entry = ET.SubElement(app,"entryButton",id="1",action="10",previewModel="154")
     ET.SubElement(ET.SubElement(entry,"properties"),"property",id="23",value="2")
     actions = ET.SubElement(app,"actions")
-    ET.SubElement(actions,"hmiAction",id="10",target="100")
+    ET.SubElement(actions,"raAction",id="10")
     for i in range(15):
         ET.SubElement(actions,"raAction",id=str(40+i))
     models = ET.SubElement(app,"models")
@@ -79,9 +79,9 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
             ET.SubElement(props,"property",id="2",value="false")
             ET.SubElement(props,"property",id="3",value="true")
         return props
-    def pic(slot, first,x,y,w,h):
+    def pic(slot,x,y,w,h):
         model=70+slot
-        ET.SubElement(models,"imageIdModel",id=str(model),imageId=str(first))
+        ET.SubElement(models,"raImageModel",id=str(model))
         component("image",210+slot,x,y,w,h,model=str(model))
     def canvas(size):
         return Image.new("RGBA",size,(0,0,0,0))
@@ -121,13 +121,13 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
             d.text((left+(220 if right else 12),top+6),corner,font=fonts[16],fill=CAPTION,anchor="rt" if right else "lt")
             tx=left+(24 if right else 207)
             d.rounded_rectangle((tx-19,top+27,tx+19,top+89),radius=10,fill="#465561")
-        store(z,5100,im); pic(7,5100,0,0,W,H)
+        store(z,5100,im); pic(7,0,0,W,H)
         for i,c in enumerate(("#465561",BLUE,GREEN,"#FF801E",RED)):
             tire=canvas((41,65))
             ImageDraw.Draw(tire).rounded_rectangle((1,1,39,63),10,fill=c)
             store(z,51900+i,tire)
         for i in range(4):
-            pic(9+i,51900,701+238*(i%2)+(24 if i%2 else 207)-20,216+103*(i//2),41,65)
+            pic(9+i,701+238*(i%2)+(24 if i%2 else 207)-20,216+103*(i//2),41,65)
         for j in range(92):
             im=canvas((358,337)); d=ImageDraw.Draw(im)
             cx,cy=179,168
@@ -159,8 +159,8 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
                 ImageDraw.Draw(marker).ellipse((x-10,y-10,x+10,y+10),fill=AMBER)
             store(z,51800+j,marker)
         write_fine_boost_frames(z)
-        pic(0,51000,18,32,358,337)
-        pic(8,51800,18,32,358,337)
+        pic(0,18,32,358,337)
+        pic(8,18,32,358,337)
         for idx,(color,x) in enumerate(((BLUE,449),(RED,426))):
             for j in range(299):
                 im=canvas((12,298)); d=ImageDraw.Draw(im)
@@ -168,7 +168,7 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
                 if j>1: d.rounded_rectangle((1,298-j,10,297),min(3,(j-1)//2),fill=color)
                 if not j: d.line((2,293,9,288),fill=CAPTION,width=2)
                 store(z,53000+idx*300+j,im)
-            pic(1+idx,53000+idx*300,x,56,12,298)
+            pic(1+idx,x,56,12,298)
         for j in range(42):
             im=canvas((213,20)); d=ImageDraw.Draw(im)
             for x,end,c in [(2,46,BLUE),(48,166,GREEN),(168,210,RED)]:
@@ -176,7 +176,7 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
             if j:
                 x=3+round((j-1)*205/40); d.polygon([(x-5,1),(x+5,1),(x,8)],fill=WHITE)
             store(z,51400+j,im)
-        for i in range(3): pic(3+i,51400,947,26+56*i,213,20)
+        for i in range(3): pic(3+i,947,26+56*i,213,20)
         for j in range(16):
             im=canvas((W,12)); d=ImageDraw.Draw(im)
             if j!=15:
@@ -186,7 +186,7 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
                     if j==14: c=TRACK
                     d.rounded_rectangle((n*98,2,min(W-1,n*98+91),9),3,fill=c)
             store(z,51600+j,im)
-        pic(6,51600,0,0,W,12)
+        pic(6,0,0,W,12)
     for i,(x,y,w,h,align,face) in enumerate(LAYOUT):
         model=110+i
         ET.SubElement(models,"raImageModel",id=str(model))
@@ -196,7 +196,7 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
     with ZipFile(out/"BoostDeck_ALL_Images.zip","a",ZIP_DEFLATED) as z:
         for i in range(len(TAB_ACTIONS)):
             z.write(ART/f"footer-{i}.png",f"{52000+i}.png")
-    ET.SubElement(models,"imageIdModel",id="151",imageId="52000")
+    ET.SubElement(models,"raImageModel",id="151")
     component("image",281,0,400,W,46,model="151")
     for i, action in enumerate(TAB_ACTIONS):
         # The unlinked J29 list cursor offsets its vertical position by 7 px.

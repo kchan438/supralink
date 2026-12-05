@@ -9,10 +9,38 @@ class FooterLayoutTest(unittest.TestCase):
         payload = Path(__file__).resolve().parents[2] / "installer/payload/BoostDeck"
         cls.app = ET.parse(payload / "BoostDeck.xml").getroot().find("pluginApp")
 
+    def test_entry_and_fullscreen_option_route_through_app_actions(self):
+        entry = self.app.find("entryButton")
+        self.assertEqual(entry.get("action"), "10")
+        self.assertIsNotNone(self.app.find("actions/raAction[@id='10']"))
+        self.assertEqual(self.app.find(f"models/raPreviewModel[@id='{entry.get('previewModel')}']").get("previewState"), "100")
+        for state, event in ((100, 64), (102, 65)):
+            options = self.app.findall(f"hmiStates/hmiState[@id='{state}']/optionComponents/checkbox[@model='153']")
+            self.assertEqual([opt.get("action") for opt in options], ["61", "62"])
+            for option, callback, target in zip(options, ("63", "66"), ("102", "100")):
+                action = self.app.find(f"actions/combinedAction[@id='{option.get('action')}']")
+                self.assertEqual(action.get("sync"), "true")
+                save, navigate = list(action.find("actions"))
+                self.assertEqual((save.tag, save.get("id")), ("raAction", callback))
+                self.assertEqual((navigate.tag, navigate.get("target")), ("hmiAction", target))
+            self.assertEqual(self.app.find(f"events/focusEvent[@id='{event}']").get("target"), str(state))
+
     def test_only_dashboard_states_disable_the_cursor_link(self):
         states = self.app.findall("hmiStates/hmiState")
         self.assertEqual({state.get("id") for state in states
                           if state.get("disableCursorLink") == "true"}, {"100", "102"})
+
+    def test_rotation_dispatches_selection_separately_from_a_press(self):
+        actions = {a.get("id") for a in self.app.findall("actions/raAction")}
+        for state, first_button, first_selection in ((100, 350, 2480), (102, 2350, 2490)):
+            for page in range(6):
+                with self.subTest(state=state, page=page):
+                    button = self.app.find(
+                        f"hmiStates/hmiState[@id='{state}']/components/button[@id='{first_button+page}']")
+                    selection = button.get("selectAction")
+                    self.assertEqual(selection, str(first_selection + page))
+                    self.assertIn(selection, actions)
+                    self.assertNotEqual(selection, button.get("action"))
 
     def test_footer_focus_and_touch_share_six_targets_with_theme_clearance(self):
         # y coordinates are in each native state's coordinate system. The J29

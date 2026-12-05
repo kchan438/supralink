@@ -46,6 +46,17 @@ static void check_interrupted_slide(const snapshot& s) {
     assert(memcmp(displayed,rapid.raw,sizeof displayed)!=0);
     assert(rapid.render(s,true,1870) && !rapid.direction);
 }
+static void check_rotary_frames(const snapshot& s) {
+    static topics::Screen tabs;
+    const int pages[]={1,2,3,4,5,4,3,2,1,0};
+    for(unsigned i=0;i<sizeof pages/sizeof *pages;++i) {
+        // Consecutive detents can be dispatched before the next timer tick.
+        tabs.select(pages[i],1000,topics::Immediate);
+        assert(tabs.render(s,true,1000));
+        for(int y=0;y<topics::HEIGHT;++y)
+            assert(!memcmp(tabs.raw+y*(topics::WIDTH+1)+1,tabs.next+y*topics::WIDTH,topics::WIDTH));
+    }
+}
 static void check_meter() {
     snapshot s={}; gm::View v={};
     v.lateral.set(.78); v.longitudinal.set(.46); v.rpm.set(5850); v.pressure.set(62.4);
@@ -174,5 +185,6 @@ int main() {
     capture("host-home-overlay.png",screen.draw(s,true,5500));
     check_meter();
     check_interrupted_slide(s);
+    check_rotary_frames(s);
     puts("PASS: five detail layouts, G-meter markers and data loss, pressure and cooling models, both slide directions");
 }

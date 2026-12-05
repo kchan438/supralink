@@ -1,13 +1,13 @@
 <?xml version='1.0' encoding='utf-8'?>
 <pluginApps>
   <pluginApp applicationType="VehicleInformation" applicationWeight="210" text="SupraLink">
-    <entryButton id="1" action="10">
+    <entryButton id="1" action="10" previewModel="154">
       <properties>
         <property id="23" value="2" />
       </properties>
     </entryButton>
     <actions>
-      <hmiAction id="10" target="100" />
+      <raAction id="10" />
       <raAction id="40" />
       <raAction id="41" />
       <raAction id="42" />
@@ -23,8 +23,30 @@
       <raAction id="52" />
       <raAction id="53" />
       <raAction id="54" />
-      <hmiAction id="61" target="102" />
-      <hmiAction id="62" target="100" />
+      <combinedAction id="61" sync="true">
+        <actions>
+          <raAction id="63" />
+          <hmiAction id="67" target="102" />
+        </actions>
+      </combinedAction>
+      <combinedAction id="62" sync="true">
+        <actions>
+          <raAction id="66" />
+          <hmiAction id="68" target="100" />
+        </actions>
+      </combinedAction>
+      <raAction id="2480" />
+      <raAction id="2481" />
+      <raAction id="2482" />
+      <raAction id="2483" />
+      <raAction id="2484" />
+      <raAction id="2485" />
+      <raAction id="2490" />
+      <raAction id="2491" />
+      <raAction id="2492" />
+      <raAction id="2493" />
+      <raAction id="2494" />
+      <raAction id="2495" />
       <raAction id="4020" />
       <raAction id="4040" />
       <raAction id="4021" />
@@ -74,19 +96,19 @@
       <hmiAction id="3414" target="3404" />
     </actions>
     <models>
-      <imageIdModel id="77" imageId="5100" />
-      <imageIdModel id="79" imageId="51900" />
-      <imageIdModel id="80" imageId="51900" />
-      <imageIdModel id="81" imageId="51900" />
-      <imageIdModel id="82" imageId="51900" />
-      <imageIdModel id="70" imageId="51000" />
-      <imageIdModel id="78" imageId="51800" />
-      <imageIdModel id="71" imageId="53000" />
-      <imageIdModel id="72" imageId="53300" />
-      <imageIdModel id="73" imageId="51400" />
-      <imageIdModel id="74" imageId="51400" />
-      <imageIdModel id="75" imageId="51400" />
-      <imageIdModel id="76" imageId="51600" />
+      <raImageModel id="77" />
+      <raImageModel id="79" />
+      <raImageModel id="80" />
+      <raImageModel id="81" />
+      <raImageModel id="82" />
+      <raImageModel id="70" />
+      <raImageModel id="78" />
+      <raImageModel id="71" />
+      <raImageModel id="72" />
+      <raImageModel id="73" />
+      <raImageModel id="74" />
+      <raImageModel id="75" />
+      <raImageModel id="76" />
       <raImageModel id="110" />
       <raImageModel id="111" />
       <raImageModel id="112" />
@@ -108,8 +130,9 @@
       <raImageModel id="128" />
       <raImageModel id="129" />
       <raImageModel id="150" />
-      <imageIdModel id="151" imageId="52000" />
+      <raImageModel id="151" />
       <raBoolModel id="153" />
+      <raPreviewModel id="154" modelType="StatePreview" previewState="100" />
       <raGaugeModel id="4000" increment="1" min="0" max="65534" value="32767" />
       <raGaugeModel id="4001" increment="1" min="0" max="65534" value="32767" />
       <raGaugeModel id="4002" increment="1" min="0" max="65534" value="32767" />
@@ -135,6 +158,8 @@
       <raDataModel id="3153" modelType="Richtext" />
     </models>
     <events>
+      <focusEvent id="64" target="100" />
+      <focusEvent id="65" target="102" />
       <focusEvent id="2400" target="2350" />
       <focusEvent id="2401" target="2351" />
       <focusEvent id="2402" target="2352" />
@@ -149,6 +174,7 @@
           <button id="3222" text="Tire pressure" action="3212" />
           <button id="300" action="40" text="Toggle shift lights" />
           <checkbox id="302" action="61" model="153" text="SupraLink on full screen" />
+          <checkbox id="303" action="62" model="153" text="SupraLink on full screen" />
         </optionComponents>
         <components>
           <image id="217" model="77">
@@ -501,7 +527,7 @@
               <property id="3" value="true" />
             </properties>
           </image>
-          <button id="350" action="48" text=" ">
+          <button id="350" action="48" selectAction="2480" text=" ">
             <properties>
               <property id="20" value="343" />
               <property id="21" value="422" />
@@ -510,7 +536,7 @@
               <property id="25" value="1" />
             </properties>
           </button>
-          <button id="351" action="49" text=" ">
+          <button id="351" action="49" selectAction="2481" text=" ">
             <properties>
               <property id="20" value="439" />
               <property id="21" value="422" />
@@ -519,7 +545,7 @@
               <property id="25" value="1" />
             </properties>
           </button>
-          <button id="352" action="50" text=" ">
+          <button id="352" action="50" selectAction="2482" text=" ">
             <properties>
               <property id="20" value="535" />
               <property id="21" value="422" />
@@ -528,7 +554,7 @@
               <property id="25" value="1" />
             </properties>
           </button>
-          <button id="353" action="51" text=" ">
+          <button id="353" action="51" selectAction="2483" text=" ">
             <properties>
               <property id="20" value="631" />
               <property id="21" value="422" />
@@ -537,7 +563,7 @@
               <property id="25" value="1" />
             </properties>
           </button>
-          <button id="354" action="52" text=" ">
+          <button id="354" action="52" selectAction="2484" text=" ">
             <properties>
               <property id="20" value="727" />
               <property id="21" value="422" />
@@ -546,7 +572,7 @@
               <property id="25" value="1" />
             </properties>
           </button>
-          <button id="355" action="54" text=" ">
+          <button id="355" action="54" selectAction="2485" text=" ">
             <properties>
               <property id="20" value="823" />
               <property id="21" value="422" />
@@ -664,7 +690,8 @@
         <optionComponents>
           <button id="3420" text="Tire temperature" action="3410" />
           <button id="3422" text="Tire pressure" action="3412" />
-          <checkbox id="2302" action="62" model="153" text="SupraLink on full screen" />
+          <checkbox id="2302" action="61" model="153" text="SupraLink on full screen" />
+          <checkbox id="2303" action="62" model="153" text="SupraLink on full screen" />
         </optionComponents>
         <components>
           <image id="2217" model="77">
@@ -1017,7 +1044,7 @@
               <property id="3" value="true" />
             </properties>
           </image>
-          <button id="2350" action="48" text=" ">
+          <button id="2350" action="48" selectAction="2490" text=" ">
             <properties>
               <property id="20" value="348" />
               <property id="21" value="440" />
@@ -1026,7 +1053,7 @@
               <property id="25" value="1" />
             </properties>
           </button>
-          <button id="2351" action="49" text=" ">
+          <button id="2351" action="49" selectAction="2491" text=" ">
             <properties>
               <property id="20" value="453" />
               <property id="21" value="440" />
@@ -1035,7 +1062,7 @@
               <property id="25" value="1" />
             </properties>
           </button>
-          <button id="2352" action="50" text=" ">
+          <button id="2352" action="50" selectAction="2492" text=" ">
             <properties>
               <property id="20" value="558" />
               <property id="21" value="440" />
@@ -1044,7 +1071,7 @@
               <property id="25" value="1" />
             </properties>
           </button>
-          <button id="2353" action="51" text=" ">
+          <button id="2353" action="51" selectAction="2493" text=" ">
             <properties>
               <property id="20" value="663" />
               <property id="21" value="440" />
@@ -1053,7 +1080,7 @@
               <property id="25" value="1" />
             </properties>
           </button>
-          <button id="2354" action="52" text=" ">
+          <button id="2354" action="52" selectAction="2494" text=" ">
             <properties>
               <property id="20" value="768" />
               <property id="21" value="440" />
@@ -1062,7 +1089,7 @@
               <property id="25" value="1" />
             </properties>
           </button>
-          <button id="2355" action="54" text=" ">
+          <button id="2355" action="54" selectAction="2495" text=" ">
             <properties>
               <property id="20" value="873" />
               <property id="21" value="440" />
