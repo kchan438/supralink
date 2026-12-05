@@ -148,7 +148,8 @@ dialog:not([open]){display:none}
 const $ = id => document.getElementById(id);
 const release = $('release'), dialog = $('operation');
 let saved = new Map(), online = [], busy = false, checked = null;
-let promptAction = null, selectedByOwner = false;
+let promptAction = null, preparing = '', chartDigest = '', checkVersion = 0;
+let libraryLoaded = false;
 
 function displayStatus(id, text, state='') {
   $(id).textContent = text;
@@ -157,20 +158,30 @@ function displayStatus(id, text, state='') {
 function controls() {
   const selected = release.value;
   const file = saved.get(selected);
-  $('filename').textContent = file?.ArchivePath || '';
-  $('savedFile').hidden = !file;
+  const archivePath = file?.ArchivePath || '';
+  $('filename').textContent = archivePath;
+  $('savedFile').hidden = !archivePath;
   $('ready').hidden = !file;
-  $('download').disabled = busy || !online.some(r=>r.ID===selected);
+  $('download').disabled = !!preparing || !online.some(r=>r.ID===selected);
   $('download').textContent = file ? 'Download again' : 'Download for offline use';
-  $('check').disabled = busy || (!!selected && !file);
+  $('check').disabled = !libraryLoaded || busy || (!!selected && !file);
   $('install').disabled = busy || !checked;
-  for(const id of ['release','refresh','update','connection','repoAccess']) $(id).inert = busy;
+  for(const id of ['refresh','update']) $(id).disabled = !!preparing;
+  $('repoAccess').inert = !!preparing;
+  release.disabled = busy || !libraryLoaded;
+  $('connection').inert = busy;
 }
-function clearCheck() {
+const changedInputs = 'Dashboard or compatibility chart changed. Check compatibility again.';
+function clearCheck(reason='') {
+  ++checkVersion;
+  // A background refresh invalidates pending approvals. Keep completed
+  // operation results, especially the install receipt and its backup path.
+  if(reason && !checked && !promptAction)return;
+  if(promptAction) { dismiss(); busy=false; }
   checked = null;
   $('restart').hidden = $('hashResult').hidden = $('report').hidden = true;
   $('firmware').textContent = $('display').textContent = 'Awaiting check';
-  displayStatus('vehicleStatus','');
+  displayStatus('vehicleStatus',reason);
   controls();
 }
 async function post(action, data, accept='application/json') {
@@ -184,10 +195,10 @@ function chartFeedback(text, error) {
   $('chartMessage').textContent = text;
 }
 async function prepare(action) {
-  if(busy)return;
+  if(preparing)return;
   const before=release.value;
-  busy=true;
-  clearCheck();
+  preparing=action;
+  controls();
   displayStatus('downloadStatus',({releases:'Checking GitHub Releases…',download:'Downloading and checking the selected release…'})[action]||'');
   if(action==='chart') {
     chartFeedback('',false);
@@ -197,28 +208,32 @@ async function prepare(action) {
     const response=await post(action,{ID:before,Token:action==='offline'?'':$('repoToken').value});
     const data=await response.json();
     if(!data.Chart) throw new Error(data.Message||'Could not read the download library.');
+    const selected=release.value;
+    const previousDigest=saved.get(selected)?.Digest;
     saved=new Map((data.Saved||[]).map(r=>[r.ID,r]));
     online=data.Releases||[];
     const versions=[...online,...[...saved.values()].filter(r=>!online.some(o=>o.ID===r.ID))];
     release.replaceChildren(new Option('Bundled dashboard',''),...versions.map(r=>new Option(r.Tag+(r.Beta?' · Beta':'')+(saved.has(r.ID)?' · Saved':''),r.ID)));
-    const preserve=before && versions.some(r=>r.ID===before);
-    const keepSelection=(preserve && (action!=='releases' || selectedByOwner)) || (action==='chart' && !before);
-    release.value=keepSelection ? before : (online[0]?.ID || data.PreferredID || '');
+    release.value=action==='offline' ? (data.PreferredID || '') : selected;
+    if(release.selectedIndex<0) release.value='';
+    if(libraryLoaded && (release.value!==selected || saved.get(selected)?.Digest!==previousDigest ||
+       data.ChartDigest!==chartDigest)) clearCheck(changedInputs);
+    chartDigest=data.ChartDigest;
     $('chart').textContent=data.Chart;
     if(data.ChartError || data.ChartResult)chartFeedback(data.ChartError||data.ChartResult,!!data.ChartError);
-    if(action==='download' && saved.has(before))$('savedFile').open=true;
-    displayStatus('downloadStatus',action==='chart' || data.Message==='Release saved for offline use.'?'':data.Message||'');
+    if(action==='download' && selected===before && saved.has(before))$('savedFile').open=true;
+    displayStatus('downloadStatus',data.Message==='Release saved for offline use.'?'':data.Message||'');
   } catch(e) {
     if(action==='chart')chartFeedback(e.message,true);
     else displayStatus('downloadStatus',e.message,'fail');
-  } finally {busy=false;controls()}
+  } finally {preparing='';libraryLoaded=true;controls()}
 }
 $('download').onclick=()=>prepare('download');
 $('update').onclick=()=>prepare('chart');
 $('refresh').onclick=()=>prepare('releases');
-release.onchange=()=>{selectedByOwner=true;displayStatus('downloadStatus','');clearCheck()};
+release.onchange=()=>{displayStatus('downloadStatus','');clearCheck()};
 $('repoToken').onchange=()=>{if($('repoToken').value)prepare('releases')};
-$('connection').oninput=clearCheck;
+$('connection').oninput=()=>clearCheck();
 $('local-keys').onclick=async()=>{
   $('local-keys').disabled=true;
   try {const r=await (await post('local-keys',{})).json();$('key-result').textContent=r.Result||r.Message}
@@ -305,7 +320,7 @@ async function installResponse(request) {
     throw new Error('The install connection closed before verification. Check the head unit before retrying.');
   } finally {reader.releaseLock()}
 }
-async function run(request) {
+async function run(request, version=checkVersion) {
   busy=true;controls();promptAction=null;
   const installing=!request.CheckOnly;
   if(installing){
@@ -322,15 +337,20 @@ async function run(request) {
     delete request.ServicePassword;
     $('password').value='';
     const r=await response;
+    if(version!==checkVersion && (!installing || r.State==='trust' || r.State==='password')){
+      dismiss();
+      displayStatus('vehicleStatus',changedInputs);
+      return;
+    }
     if(r.State==='trust'){
       const peer={...request,Head:r.Head,Local:r.Local,Gateway:r.Gateway,Fingerprint:r.Fingerprint};
-      showPrompt('Trust this head unit?',r.Head+' · '+r.Fingerprint,'Trust and continue',()=>run(peer));
+      showPrompt('Trust this head unit?',r.Head+' · '+r.Fingerprint,'Trust and continue',()=>run(peer,version));
       return;
     }
     if(r.State==='password'){
       showPrompt('Head unit password',r.Message,'Continue',()=>{
         if(!$('password').value){$('password').focus();return}
-        run({...request,ServicePassword:$('password').value});
+        run({...request,ServicePassword:$('password').value},version);
       },true);
       return;
     }

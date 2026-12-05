@@ -264,18 +264,18 @@ void diag_link_drop(struct diag_link *l) {
 }
 
 int diag_link_on_most(const struct diag_link *l) { return l->on_most; }
-int diag_link_restore_hsfz(struct diag_link *l) {
-    static const unsigned char request[]={0x22,0xf1,0x50}, prefix[]={0x62,0xf1,0x50};
-    unsigned char reply[6];
-    unsigned negative;
+int diag_link_restore_hsfz(struct diag_link *l, int fd) {
     /* Only this read-only loop can adopt a socket without a session lease. */
     if(!diag_running || !l->on_most || !l->cfg.host || l->cfg.session ||
-       l->cfg.kind!=DIAG_LOOP || l->cfg.transport!=DIAG_AUTO_RECOVER) return 0;
-    int fd=diag_hsfz_connect(l->cfg.host,l->cfg.port);
-    if(fd<0) return 0;
-    int n=diag_hsfz_exchange(fd,0x29,request,sizeof request,prefix,sizeof prefix,
-                             reply,sizeof reply,650,&negative);
-    if(n!=6 || memcmp(reply+3,"\x0f\x25\x10",3)!=0) { close(fd); return 0; }
+       l->cfg.kind!=DIAG_LOOP || l->cfg.transport!=DIAG_AUTO_RECOVER) { close(fd); return 0; }
+    /* The candidate is nonblocking. A FIN or reset may have arrived after the
+     * probe received RPM. Leave any queued control frame for the next exchange. */
+    unsigned char next;
+    ssize_t received=recv(fd,&next,1,MSG_PEEK);
+    if(received==0 || (received<0 && errno!=EAGAIN && errno!=EWOULDBLOCK)) {
+        close(fd);
+        return 0;
+    }
     alarm(STOP_WATCHDOG_S);
     if(most_close()!=0) {
         close(fd);

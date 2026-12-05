@@ -24,9 +24,12 @@ c++ -std=gnu++98 -O2 -Wall -Wextra -Werror -I"$base/assets/generated" supralink/
 "$out/test-tire-editor"
 c++ -std=gnu++98 -O2 -Wall -Wextra -Werror -I"$base/assets/generated" supralink/test_readout.cpp -lz -o "$out/test-readout"
 "$out/test-readout"
-c++ -std=c++17 -Wall -Wextra -Werror supralink/test_cds_pedals.cpp -o "$out/test-cds"
+c++ -std=c++17 -Wall -Wextra -Werror -pthread supralink/test_cds_pedals.cpp -o "$out/test-cds"
 "$out/test-cds"
 c++ -std=gnu++98 -O2 -Wall -Wextra -Werror supralink/test_g_meter.cpp -o "$out/test-g-meter"
 "$out/test-g-meter"
 c++ -std=gnu++98 -O2 -Wall -Wextra -Werror -I"$base/assets/generated" supralink/test_topics.cpp -lz -o "$out/test-topics"
 (cd "$out" && ./test-topics)
+python3 -B supralink/fullscreen_art.py "$base/installer/payload/BoostDeck" "$out/fullscreen_atlas.inc"
+c++ -std=c++17 -O2 -Wall -Wextra -Werror -I"$out" -I"$base/assets/generated" supralink/test_fullscreen.cpp -lz -o "$out/test-fullscreen"
+"$out/test-fullscreen"

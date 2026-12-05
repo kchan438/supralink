@@ -38,18 +38,28 @@ class PacedECU(socketserver.StreamRequestHandler):
                 reply[-1] = counters[single]
             return reply
 
+        def grouped_reading(addr, single):
+            if single == getattr(self.server, "group_unavailable", None):
+                return bytes.fromhex(single[2:] + "ffff")
+            return reading(addr, single)[1:]
+
         while header := self.rfile.read(6):
             size, _ = struct.unpack(">IH", header)
             req = self.rfile.read(size)
             addr, pid = req[1], req[2:].hex()
+            if getattr(self.server, "disconnect_after", None) == pid:
+                self.server.disconnect_after = None
+                return
             did_count = 1
             if addr == 0x12 and pid in (OVERVIEW_GROUP, OIL_GROUP):
                 did_count = (len(pid) - 2) // 4
                 if self.server.single_only:
                     reply = bytes.fromhex("7f2231")
                 else:
-                    reply = b"\x62" + b"".join(reading(addr, "22" + pid[i:i+4])[1:]
+                    reply = b"\x62" + b"".join(grouped_reading(addr, "22" + pid[i:i+4])
                                                 for i in range(2, len(pid), 4))
+            elif addr == 0x12 and pid == getattr(self.server, "single_nrc", None):
+                reply = bytes.fromhex("7f2231")
             else:
                 reply = reading(addr, pid)
             time.sleep(self.reply_delay(pid, did_count))
@@ -90,21 +100,26 @@ class GroupCostECU(PacedECU):
         if pid in self.server.slow_once:
             self.server.slow_once.remove(pid)
             return 0.100
+        if did_count>1 and self.server.group_delay is not None:
+            return self.server.group_delay
         return super().reply_delay(pid, did_count)
 
 
 def check_group_costs(collector, server):
-    pages = ((0, OVERVIEW_GROUP, ("boost", "rpm", "oil")), (1, OIL_GROUP, ("rpm", "oil")))
-    for mode, delay in (("per DID", .022), ("single outlier", .005), ("flat 45 ms", .045)):
+    pages = ((0, OVERVIEW_GROUP, ("boost", "rpm", "oil")), (1, OIL_GROUP, ("rpm", "oil")),
+             (5, OIL_GROUP, ("rpm", "oil")))
+    for mode, delay in (("per DID", .022), ("single outlier", .005), ("flat 45 ms", .045),
+                        ("partial group savings", .028)):
         server.per_did = mode == "per DID"
         server.delay = delay
+        server.group_delay = .047 if mode == "partial group savings" else None
         server.slow_once = {group for _, group, _ in pages} if mode == "single outlier" else set()
         server.requests = []
         with subprocess.Popen([collector], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as child:
             try:
                 for page, group, names in pages:
                     start = len(server.requests)
-                    _, acknowledged = measure(child, page, names, seconds=2.5)
+                    gaps, acknowledged = measure(child, page, names, seconds=2.5)
                     requests = server.requests[start:]
                     assert acknowledged and group in requests, f"page {page} never tried its group"
                     if server.per_did:
@@ -123,14 +138,50 @@ def check_group_costs(collector, server):
                                 indices = [i for i, pid in enumerate(individual) if pid == SIGNALS[name][1]]
                                 gaps = [b - a for a, b in zip(indices, indices[1:])]
                                 assert gaps and max(gaps) <= 3, f"{name} delayed for {max(gaps, default=0)} reads"
+                        if page == 5:
+                            # A new transport may complete the same group efficiently.
+                            server.per_did = False
+                            server.delay = .010
+                            start = len(server.requests)
+                            server.disconnect_after = SIGNALS["rpm"][1]
+                            measure(child, page, names, seconds=2.5)
+                            assert server.requests[start:].count(group) >= 4, "group cost survived reconnect"
                     else:
                         fast = {SIGNALS[name][1] for name in names} | {group}
                         last_fast = next(req for req in reversed(requests) if req in fast)
                         assert group not in server.slow_once and requests.count(group) >= 4 and last_fast == group, (
                             f"page {page} stopped grouping on {mode} replies")
+                        if mode == "partial group savings" and page == 5:
+                            print(f"G-meter at 28 ms per single / 47 ms per group: p95 gaps {gaps}", flush=True)
             finally:
                 child.terminate()
-    print("PASS: both pages switch to fresh singles for per-DID costs and keep groups on flat or one-off slow replies")
+    print("PASS: Overview, Oil and G-meter adapt to sustained group costs and keep useful groups")
+
+
+def check_group_with_single_nrc(collector, server):
+    server.single_only = False
+    server.per_did = False
+    server.delay = .028
+    server.group_delay = .120
+    server.slow_once = set()
+    server.single_nrc = SIGNALS["oil"][1]
+    for group_only in (False, True):
+        server.group_unavailable = None if group_only else server.single_nrc
+        server.requests = []
+        names = ("rpm", "oil") if group_only else ("rpm",)
+        with subprocess.Popen([collector], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as child:
+            try:
+                _, acknowledged = measure(child, 5, names, seconds=2)
+                assert acknowledged and OIL_GROUP in server.requests
+                fast = {OIL_GROUP, SIGNALS["rpm"][1], SIGNALS["oil"][1]}
+                last_fast = next(req for req in reversed(server.requests) if req in fast)
+                if group_only:
+                    assert last_fast == OIL_GROUP, "timing fallback lost oil only available in grouped replies"
+                else:
+                    assert last_fast != OIL_GROUP, "an individual NRC prevented timing an otherwise costly group"
+            finally:
+                child.terminate()
+    print("PASS: completed refusals count toward polling cost, while groups preserve otherwise unavailable values")
 
 
 if __name__ == "__main__":
@@ -158,6 +209,7 @@ if __name__ == "__main__":
         threading.Thread(target=server.serve_forever, daemon=True).start()
         if args.check_group_costs:
             check_group_costs(args.collector.resolve(), server)
+            check_group_with_single_nrc(args.collector.resolve(), server)
             raise SystemExit
         with subprocess.Popen([args.collector.resolve()], stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE, bufsize=0) as child:
@@ -174,6 +226,7 @@ if __name__ == "__main__":
                 oil_rpm_limit = 55 if separate_reads and args.reply_ms > 10 else 40
                 for page, limits in ((0, overview),
                                      (1, {"rpm": oil_rpm_limit, "oil": 90}),
+                                     (5, {"rpm": oil_rpm_limit, "oil": 90}),
                                      (3, {"manifold": 45}),
                                      (4, {f"ign{i}": 240 for i in range(9)})):
                     results, acknowledged = measure(child, page, limits)

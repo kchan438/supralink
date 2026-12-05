@@ -2,6 +2,9 @@
 #define SUPRALINK_DASHBOARD_H
 #include <stdint.h>
 
+/* Bump whenever the collector/plugin pipe record layout changes. */
+#define SUPRALINK_SNAPSHOT_ABI "SupraLink snapshot ABI: 2"
+
 enum channel { BOOST, RPM, PEDAL, BRAKE, AFR, INTAKE, OUTSIDE, OIL, COOLANT, TRANS,
                FL_P, FL_T, FR_P, FR_T, RL_P, RL_T, RR_P, RR_T,
                PRESSURE, RADIATOR, PUMP_TARGET, PUMP_ACTUAL, PUMP_AMPS, SPEED, MANIFOLD, CYL1, CYL2, CYL3, CYL4, CYL5, CYL6, IGN_OUTPUT, IGN_ACTUAL, IGN_TARGET, CHANNELS };
@@ -20,11 +23,18 @@ static inline uint64_t page_channels(unsigned page) {
     default: return 0;
     }
 }
+/* Comparisons are derived from one complete cylinder sweep. Raw angles in
+ * value[] continue to update on each individual reply. */
+struct ignition_comparison {
+    uint64_t time, comparable;
+    double median, deviation[6];
+};
 struct snapshot {
     uint64_t time, valid;
     unsigned recent_tires, page;
     double value[CHANNELS];
     uint64_t brake_read, speed_read;
+    struct ignition_comparison ignition;
     /* Scalar reads completed at time, including rejected individual values.
      * A multi-bit update comes from one validated grouped response. */
     uint64_t updated;
@@ -81,7 +91,8 @@ static inline int scalar_value(const struct scalar *r,const unsigned char *d,uns
     }
     case OUTSIDE: *v=raw*.5-40; return raw!=255;
     case COOLANT: *v=raw*.1-273.14; return *v>=-48 && *v<=150;
-    case RADIATOR: case OIL: case TRANS: case INTAKE:
+    case OIL: *v=raw*.75-48; return *v<=200;
+    case RADIATOR: case TRANS: case INTAKE:
         *v=raw*.75-48; return *v>=-48 && *v<=200 && raw!=255;
     default: return 0;
     }

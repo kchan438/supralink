@@ -1,5 +1,8 @@
 // Host service for the two native CDS delegates.
 #include <cassert>
+#include <atomic>
+#include <chrono>
+#include <thread>
 #include <cstdint>
 #include <map>
 #include <string>
@@ -37,11 +40,11 @@ struct PluginApp {
     void cdsAddPropertyChangedEventHandler(BasicString<char>& p,unsigned ms,const CdsHandler& h) {
         assert(ms==50 && !handlers.count(p.text)); handlers[p.text]=h;
     }
-    void send(const std::string& name,const std::u16string& json) {
+    static void deliver(CdsHandler h,const std::u16string& json) {
         std::basic_string<unsigned short> data(json.begin(),json.end());
-        auto h=handlers.at(name);
         assert(h.m_exec(h.m_obj,Wide(data.c_str())));
     }
+    void send(const std::string& name,const std::u16string& json) { deliver(handlers.at(name),json); }
     void cdsGetPropertyAsync(BasicString<char>& p,const CdsHandler& handler) {
         ++requests;
         assert(handler.m_exec==handlers.at(p.text).m_exec);
@@ -68,10 +71,14 @@ static void test_acceleration() {
     assert(!motion.accepts(delivered)); // registration may seed its first notification from cache
     app.send("driving.acceleration",json);
     assert(motion.accepts(delivered));
+    const auto oldMotion=app.handlers.at("driving.acceleration");
     unsigned earlier=delivered;
     motion.disconnect(app);
     assert(app.handlers.empty() && !motion.accepts(earlier));
     motion.connect(app,100);
+    delivered=0;
+    bmw::PluginApp::deliver(oldMotion,json);
+    assert(delivered==0); // An old callback cannot borrow the new registration token.
     app.send("driving.acceleration",json);
     assert(!motion.accepts(earlier) && !motion.accepts(delivered));
     app.send("driving.acceleration",json);
@@ -97,36 +104,93 @@ static void test_acceleration() {
     }
 }
 
+static void test_acceleration_teardown() {
+    using Handler=bmw::PluginApp::CdsHandler;
+    bmw::PluginApp app;
+    struct Observer {
+        std::atomic<unsigned> calls{0};
+        std::atomic<bool> release{false},finished{false};
+    } observer;
+    Handler retained;
+    {
+        CdsAcceleration motion([](void *ctx,unsigned,const bmw::PluginApp::Wide&){
+            Observer& o=*static_cast<Observer*>(ctx);
+            if(o.calls.fetch_add(1)==0) {
+                while(!o.release.load()) std::this_thread::yield();
+                o.finished.store(true);
+            }
+        },&observer);
+        motion.connect(app,10);
+        retained=app.handlers.at("driving.acceleration");
+        std::thread delivering([&]{ app.deliver(retained,u"{}"); });
+        while(!observer.calls.load()) std::this_thread::yield();
+        std::thread removing([&]{
+            motion.disconnect(app);
+            assert(observer.finished.load()); // owner is safe to destroy on return
+        });
+        // Wait for removal to reject new calls while the first is still active.
+        const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(5);
+        for(;;) {
+            unsigned before=observer.calls.load();
+            app.deliver(retained,u"{}");
+            if(observer.calls.load()==before) break;
+            assert(std::chrono::steady_clock::now()<deadline);
+            std::this_thread::yield();
+        }
+        observer.release.store(true);
+        delivering.join(); removing.join();
+        // Destructor also retires an active registration independently.
+        motion.connect(app,20);
+        retained=app.handlers.at("driving.acceleration");
+    }
+    unsigned before=observer.calls.load();
+    app.deliver(retained,u"{}");
+    assert(observer.calls.load()==before);
+}
+
 int main() {
     test_acceleration();
-    unsigned draws=0;
-    CdsPedals bars([](void *count){ ++*static_cast<unsigned*>(count); },&draws);
+    test_acceleration_teardown();
+    CdsPedals bars;
     bmw::PluginApp app;
     app.brake_available=false;
     bars.connect(app,1000);
+    assert(bars.percent(0)<0);
+    bars.consume();
     assert(app.requests==1 && bars.percent(0)==0 && bars.percent(1)<0);
     app.brake_available=true;
     bars.connect(app,3000);
+    bars.consume();
     assert(app.requests==2 && bars.percent(1)==0);
+    app.send("driving.acceleratorPedal",uR"({"acceleratorPedal":{"position":64}})");
     app.send("driving.acceleratorPedal",uR"({"position":94,"acceleratorPedal":{"ecoPosition":99,"position":32.5}})");
     app.send("driving.brakeContact",uR"({"brakeContact":6.25,"other":"温度"})");
     bars.connect(app,60000);
-    assert(draws==4);
+    assert(bars.percent(0)==0 && bars.percent(1)==0);
+    bars.consume();
     assert(app.requests==2 && bars.percent(0)==32.5 && bars.percent(1)==6.25);
     const char16_t* invalid[]={u"{}",uR"({"brakeContact":true})",uR"({"brakeContact":-1})",
         uR"({"brakeContact":101})",uR"({"brakeContact":23,"error":401})",
         uR"({"brakeContact":12,"brakeContact":22})",uR"({"brakeContact":4}x)"};
     for(auto json:invalid) {
         app.send("driving.brakeContact",json);
+        bars.consume();
         assert(bars.percent(1)<0 && bars.percent(0)==32.5);
     }
     app.send("driving.brakeContact",uR"({"brakeContact":1})");
+    bars.consume();
     assert(bars.percent(1)==1);
+    const auto oldBrake=app.handlers.at("driving.brakeContact");
+    app.send("driving.brakeContact",uR"({"brakeContact":33})");
     bars.disconnect(app);
     assert(app.handlers.empty() && bars.percent(0)<0 && bars.percent(1)<0);
     app.deliver_initial=false;
     bars.connect(app,60001);
     assert(app.requests==4 && bars.percent(0)<0 && bars.percent(1)<0);
+    bars.consume();
+    assert(bars.percent(1)<0); // A queued update from the previous visit stays invalid.
     app.send("driving.brakeContact",uR"({"brakeContact":100})");
+    bmw::PluginApp::deliver(oldBrake,uR"({"brakeContact":7})");
+    bars.consume();
     assert(bars.percent(1)==100);
 }

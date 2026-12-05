@@ -141,7 +141,7 @@
       <focusEvent id="2403" target="2353" />
       <focusEvent id="2404" target="2354" />
       <focusEvent id="2405" target="2355" />
-    </events>
+    <focusEvent id="2500" target="350" /><focusEvent id="2501" target="351" /><focusEvent id="2502" target="352" /><focusEvent id="2503" target="353" /><focusEvent id="2504" target="354" /><focusEvent id="2505" target="355" /></events>
     <hmiStates>
       <hmiState id="100" text="SupraLink" disableCursorLink="true">
         <optionComponents>

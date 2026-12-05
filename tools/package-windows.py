@@ -9,18 +9,7 @@ import subprocess
 import tempfile
 from zipfile import ZipFile, ZIP_DEFLATED
 
-def check_collector(data):
-    if (len(data) < 52 or data[:6] != b"\x7fELF\x01\x01" or
-            struct.unpack_from("<HH", data, 16) != (2, 40)):
-        raise ValueError("Expected a 32-bit little-endian ARM executable")
-    required = (b"/usr/lib/ldqnx.so.2\0", b"libsocket.so.3\0",
-                b"/var/opt/hmi/data/ID5/Plugins/BoostDeck/gateway-ip.txt\0",
-                b"DSYSMOSTServer\0", b"transport: MOST", b"supralink\0",
-                b"supralink-tires\0", b"--factory-tires\0")
-    if any(s not in data for s in required) or b"ID6_FAKE_MOST" in data:
-        raise ValueError("Expected the SupraLink vehicle collector with production MOST support")
-    if b"SupraLink G-meter polling collector v3" not in data:
-        raise ValueError("Rebuild the SupraLink native collector with G-meter polling before packaging")
+from dashboard_payload import read_dashboard_payload
 
 
 def check_exe(data, machine, embedded):
@@ -44,20 +33,7 @@ if args.release and not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._/-]{0,127}', args.
     parser.error('--release must be a tag containing letters, digits, dots, underscores, slashes or hyphens')
 out = root/'build'
 out.mkdir(exist_ok=True)
-expected = {'BoostDeck.manifest', 'BoostDeck.xml', 'BoostDeck_ALL_Images.zip',
-            'boostdeck-collector-qnx', 'libBoostDeck.so'}
-if not args.payload.is_dir() or {p.name for p in args.payload.iterdir()} != expected:
-    raise ValueError(f'Expected the five native dashboard files in {args.payload}. Run tools/build-native.sh first.')
-payload = {f'BoostDeck/{name}': (args.payload/name).read_bytes() for name in expected}
-worker = payload['BoostDeck/boostdeck-collector-qnx']
-dashboard = payload['BoostDeck/libBoostDeck.so']
-check_collector(worker)
-dashboard_symbols = (b'--factory-tires\0', b'driving.acceleratorPedal\0',
-                     b'driving.brakeContact\0', b'driving.acceleration\0', b'screen_post_window', b'WARMED UP PSI\0')
-menu_labels = (b'SupraLink on full screen', b'Tire temperature', b'Tire pressure')
-if (any(s not in dashboard for s in dashboard_symbols)
-        or any(label not in payload['BoostDeck/BoostDeck.xml'] for label in menu_labels)):
-    raise ValueError('Rebuild the native dashboard and its manual tire settings layout before packaging')
+payload = {f'BoostDeck/{name}': data for name, data in read_dashboard_payload(args.payload).items()}
 payload['tools/gaugedeck-fileops'] = (root/'installer/payload/tools/gaugedeck-fileops').read_bytes()
 if not all(payload.values()):
     raise ValueError('Installer payload contains an empty file')

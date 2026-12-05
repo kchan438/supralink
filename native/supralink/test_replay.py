@@ -13,9 +13,9 @@ import threading
 import time
 from fixture import Gateway, Handler, payload, DME
 
-# The native frame ends with two legacy read times, then exchange and generation metadata.
+# The native frame ends with legacy timestamps, the ignition comparison, then exchange metadata.
 EXCHANGE = struct.Struct("<QII")
-FRAME = struct.Struct(f"<QQ8x34d{16+EXCHANGE.size}x")
+FRAME = struct.Struct(f"<QQ8x34d{16+struct.calcsize('<QQ7d')+EXCHANGE.size}x")
 
 OVERVIEW_GROUP = "22420548074436"
 OIL_GROUP = "2248074436"
