@@ -1,7 +1,7 @@
 # SupraLink
 
 > [!WARNING]
-> **SupraLink is experimental, under active development, and still far from complete.** It’s designed specifically for the Toyota GR Supra and is confirmed working on **NBTevo_T24081I**. If you can install iDriveDeck on your head unit, you can likely install SupraLink too. Other Supra firmware versions still need verification.
+> **SupraLink is experimental, under active development, and still far from complete.** It’s designed specifically for the Toyota GR Supra and is confirmed working on **NBTevo_T24081I**. If you can install iDriveDeck on your head unit, you can likely install SupraLink too. Other Supra firmware versions still need verification. The current installer requires T24081I and a 1280 × 480 display.
 >
 > Before installing, check your exact firmware version and display, confirm what already occupies the BoostDeck slot, and make sure you know how to restore your existing setup. A failed installation could leave head-unit functions unavailable. Install, configure, and test only while parked.
 >
@@ -11,7 +11,7 @@ SupraLink is a native six-page telemetry dashboard for the Toyota GR Supra with 
 
 ## Windows installer
 
-Download **SupraLink-Setup-Windows.exe** from [GitHub Releases](https://github.com/kchan438/supralink/releases). Run setup once, then open **SupraLink Installer** from Start. Choose a dashboard release and download it before going to the car. The app uses the Microsoft Edge WebView2 Evergreen Runtime on Windows x64 and ARM64. See the [installation guide](windows/README.md).
+Download **SupraLink-Setup-Windows.exe** from [GitHub Releases](https://github.com/kchan438/supralink/releases). Run setup once, then open **SupraLink Installer** from Start. Choose a dashboard release and download it before going to the car. The app uses the Microsoft Edge WebView2 Evergreen Runtime on Windows x64 and ARM64. Follow the [installation guide](windows/README.md), including the [parked compatibility check](windows/README.md#check-compatibility-before-installing), before installing on the car.
 
 For a dashboard-only release, run `python tools/package-dashboard.py --payload build/native/BoostDeck` and attach `build/SupraLink-Dashboard.zip` to the GitHub release. The installed app discovers that asset and also supports the older Windows installer ZIPs. When updating the desktop app itself, use NSIS 3.11 or newer and run `python tools/package-windows.py --payload build/native/BoostDeck --release TAG --setup`. Download the pinned Go modules on the build machine before the offline packaging step with `go -C installer mod download`.
 
