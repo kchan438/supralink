@@ -10,22 +10,27 @@ While the laptop has internet access, open **Private GitHub repository access** 
 
 Downloading a release also refreshes the firmware compatibility chart from the default branch. **Update chart** refreshes it independently. If a refresh fails, the app shows the error and uses the last valid saved chart or its bundled chart. At the car, open the installer and select the saved version. **Check compatibility** and installation use files on the laptop and the wired ENET connection. The report identifies the selected release.
 
-## First firmware validation
+## Check compatibility before installing
 
-Use **Check compatibility** on a parked GR Supra with NBTevo_T24081I and a 1280 × 480 display. Save the compatibility report with both SHA-256 values, the exact SupraLink build tested, model year and market. The iDriveDeck result identifies the framework pair. The SupraLink status records in-car validation separately.
+1. Park the Supra, wake iDrive, and connect the Windows laptop using wired ENET. Open **SupraLink Installer** and select the saved release. You need authorized service access to the head unit. **Connection settings → Check this PC for a saved key** checks the laptop. The head unit verifies the credential when you connect.
+2. Select **Check compatibility** and verify the head-unit fingerprint when prompted. If the installer asks for a firmware version, enter the full NBTevo code shown in iDrive. If it asks for a display resolution, select your known panel resolution and check again.
+3. Review the result for the selected release. **NBTevo_T24081I with a 1280 × 480 display** is the confirmed Supra configuration and the target enforced by the current installer. An iDriveDeck match means the two framework files on your head unit match a known reference. Other Supra firmware versions still need verification.
 
-After installation and a parked restart, verify dashboard launch, both display modes, iDrive controller navigation, and live telemetry. Use **Find matching reports** to add the build, date, readings and limitations to the existing firmware issue. **Prepare GitHub report** opens the required fields for review when both hashes are available. Submit from your GitHub account. Record checks that could not be completed as pending.
+| Result | Next step |
+| --- | --- |
+| The check succeeds and **Install SupraLink** is available | Confirm the firmware and display. Continue below when ready to replace the dashboard in the BoostDeck slot. |
+| Firmware or display falls outside the dashboard target | Keep your current setup. Save the report if you want to help verify this configuration. |
+| Framework hashes differ from the expected pair | Repeat the check. If the mismatch repeats, report both hashes with the selected release, model year, and market. |
+| The framework pair is unknown | Use **Find matching reports**. With both hashes available, **Prepare GitHub report** opens the details for you to review and submit. |
+| Connection, authorization, or gateway check fails | Check the wired connection, addresses, or authorized credential identified in the error and retry. Compatibility is still undetermined. |
 
-A known label with a different pair requires a second capture. A new label with a known pair can be reviewed as an alias. For an unknown pair, compare newer iDriveDeck profiles first, then check the dashboard’s framework dependencies before scheduling a parked test. A maintainer can record the result in `installer/compatibility-registry.json` with the firmware, display, exact `release`, full `app` and `core` hashes, status, feature results in `features`, and an evidence link. Supply `--release TAG` to the packager for tagged builds. Local packages identify the embedded payload by digest.
+## Install and verify while parked
 
-## Connecting to the Supra
+1. Choose **Install SupraLink** and confirm. Enter the head-unit service password or leave the field empty to use your authorized key. The dialog shows staging, backup, publication and file verification. Keep iDrive awake through verification. Save the backup path shown on success.
+2. While parked, hold the volume knob until the display goes dark (about 30–45 seconds), then release it. If the display stays off, press the volume/power knob once. Watch for the Supra startup animation. When the menu returns, open **My Vehicle → SupraLink**. Check the live readings. AFR uses BoostDeck’s measured-lambda signal. Each tire reports its own pressure and temperature. Compare each corner with the factory tire screen once it has readings.
+3. Try the iDrive controller, switch between standard and fullscreen modes, and confirm live values appear. Keep the backup path and record the release you installed if you report a problem.
 
-1. Open **SupraLink Installer** from Start. Select the saved release.
-   To check before going to the car, open **Connection settings → Check this PC for a saved key**. This reads the local agent’s key availability. The head unit determines whether a key is authorized when you connect.
-2. Park the car, wake iDrive, connect over wired ENET, and use the same authorized service connection you used for the original ID6Apps installation.
-3. Choose **Check compatibility** and verify the head-unit fingerprint. The installer tries the existing service connection and keys available to the Windows OpenSSH agent. If the head unit accepts one, the check proceeds automatically. If it requires another credential, the installer then offers a service password field. An earlier installation by itself does not enroll a key on the car. Check the reported firmware, display and diagnostic gateway.
-4. Choose **Install SupraLink** and confirm. Enter the head-unit service password or leave the field empty to use your authorized key. The dialog shows staging, backup, publication and file verification. Keep iDrive awake through verification. Save the backup path shown on success.
-5. While parked, hold the volume knob until the display goes dark (about 30–45 seconds), then release it. If the display stays off, press the volume/power knob once. Watch for the Supra startup animation. When the menu returns, open **My Vehicle → SupraLink**. Check the live readings. AFR uses BoostDeck’s measured-lambda signal. Each tire reports its own pressure and temperature. Compare each corner with the factory tire screen once it has readings.
+## Using the dashboard
 
 Turn the iDrive knob or tap a footer icon to change pages. Oil pressure appears below AFR on Home. G-meter shows live oil pressure and RPM and records the minimum PSI and corresponding RPM from the last sustained turn. Tap a temperature tile to change its units. The blue bar displays the driver’s accelerator percentage. The red bar displays the numeric brake-contact percentage reported by CDS. Both update in the head unit. While parked, press and release each pedal separately and check its bar. A valid zero shows 0%. Missing or out-of-range readings show a dash.
 
@@ -42,3 +47,11 @@ The simulated transport tests exercised fallback and recovery. Vehicle behavior 
 Check **Options → SupraLink on full screen**. Uncheck it or press iDrive **Back** to return to the standard dashboard. Both views share the selected page, preferences and diagnostic worker. Full-screen display and controller behavior on T24081I require a parked hardware check.
 
 Display layout measurements by [Andreas Boehm](https://github.com/AndreasBoehm/idrive6-layout-preview).
+
+## Recording firmware validation
+
+Use **Check compatibility** on a parked GR Supra with NBTevo_T24081I and a 1280 × 480 display. Save the compatibility report with both SHA-256 values, the exact SupraLink build tested, model year and market. The iDriveDeck result identifies the framework pair. The SupraLink status records in-car validation separately.
+
+After installation and a parked restart, verify dashboard launch, both display modes, iDrive controller navigation, and live telemetry. Use **Find matching reports** to add the build, date, readings and limitations to the existing firmware issue. **Prepare GitHub report** opens the required fields for review when both hashes are available. Submit from your GitHub account. Record checks that could not be completed as pending.
+
+A known label with a different pair requires a second capture. A new label with a known pair can be reviewed as an alias. For an unknown pair, compare newer iDriveDeck profiles first, then check the dashboard’s framework dependencies before scheduling a parked test. A maintainer can record the result in `installer/compatibility-registry.json` with the firmware, display, exact `release`, full `app` and `core` hashes, status, feature results in `features`, and an evidence link. Supply `--release TAG` to the packager for tagged builds. Local packages identify the embedded payload by digest.
