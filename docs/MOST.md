@@ -15,7 +15,7 @@ Bootmod3 (`bootmod3-qnx`) and xDrive (`xdrive-control-qnx`) stay on HSFZ. They w
 
 ## When a worker switches
 
-The stock workers above use the following rules. The custom [SupraLink collector](../native/supralink/README.md) in the BoostDeck slot also switches after a previously working HSFZ connection fails. Its DME transmission reading uses `4650` on either transport. The DSC wheel and brake-travel reads run only on HSFZ.
+The stock workers above use the following rules. The custom [SupraLink collector](../native/supralink/README.md) in the BoostDeck slot prefers MOST for DME reads and falls back to HSFZ. Its DME transmission reading uses `4650` on either transport. The DSC wheel and brake-travel reads run only on HSFZ.
 
 - A loop worker (BoostDeck, ShiftDeck) switches after 5 failed HSFZ connects in a row. A one-shot worker (MHD Maps, engine codes) switches after 1.
 - With no `--host`, a worker goes straight to MOST. The plugins always pass the gateway address, so on a car the switch follows failed connects.

@@ -22,10 +22,7 @@ class SwitchableGateway(Handler):
                 return
             self.server.clients.add(self.request)
         try:
-            if self.server.silent:
-                self.server.finished.wait(15)
-            else:
-                super().handle()
+            super().handle()
         except (ConnectionResetError, BrokenPipeError):
             pass
         finally:
@@ -38,9 +35,8 @@ class TestGateway(Gateway):
 
 
 @contextmanager
-def gateway(silent=False):
+def gateway():
     with tempfile.TemporaryDirectory() as tmp, TestGateway(("127.0.0.1", 46801), SwitchableGateway) as server:
-        server.silent = silent
         server.clients = set()
         server.lock = threading.Lock()
         server.finished = threading.Event()
@@ -136,23 +132,10 @@ def main(executable):
         wait_for(frames, lambda f: all(f[:4]) and f[4:]==(3,2,340,341,342,343,72,104,126,108))
     print("PASS: factory tire worker reads status, units and both wheel properties from the fake Vehicle service")
 
-    # Pace the mock so its 1024-request recording buffer covers the full 30 s retry.
-    with worker(executable, "up", delay_ms=50) as (frames, _):
+    with gateway() as server, worker(executable, "up") as (frames, _):
         wait_for(frames, dme_over_most)
-        with gateway():
-            wait_for(frames, full_hsfz, timeout=45)
-    print("PASS: cold start uses MOST for DME and returns to four HSFZ wheels when the gateway recovers")
-
-    for silent in (False, True):
-        with worker(executable, "up") as (frames, _):
-            with gateway():
-                wait_for(frames, full_hsfz)
-            if silent:
-                with gateway(silent=True):
-                    wait_for(frames, dme_over_most)
-            else:
-                wait_for(frames, dme_over_most)
-        print("PASS: established HSFZ fails over with", "TCP accepting but silent" if silent else "port closed")
+        assert not server.seen, "Healthy MOST should not send HSFZ requests"
+    print("PASS: healthy MOST wins when both transports are available")
 
     with worker(executable, None) as (frames, logs):
         wait_for(logs, lambda line: b"FAKE-MOST bind unset" in line)
@@ -160,13 +143,16 @@ def main(executable):
             wait_for(frames, full_hsfz)
     print("PASS: failed MOST open allows HSFZ and tire readings to recover")
 
-    lost = subprocess.run([executable], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                          stderr=subprocess.PIPE, env=dict(os.environ, ID6_FAKE_MOST="drop"),
-                          timeout=15)
-    assert lost.returncode == 1 and b"transport: MOST" in lost.stderr, lost.stderr
-    with gateway(), worker(executable, "drop") as (frames, _):
+    with gateway(), worker(executable, "silent-after-probe") as (frames, logs):
+        wait_for(logs, lambda line: b"transport: MOST" in line)
+        wait_for(frames, full_hsfz, timeout=22)
+    print("PASS: a silent DME on an open MOST tunnel falls back to HSFZ")
+
+    with gateway(), worker(executable, "drop", delay_ms=35) as (frames, logs):
+        wait_for(logs, lambda line: b"transport: MOST" in line)
         wait_for(frames, full_hsfz)
-    print("PASS: a lost MOST tunnel exits and the next worker starts on HSFZ")
+        wait_for(frames, dme_over_most, timeout=45)
+    print("PASS: tunnel loss falls back to HSFZ and a recovered tunnel retakes priority")
 
 
 if __name__ == "__main__":

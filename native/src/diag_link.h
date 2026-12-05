@@ -1,13 +1,12 @@
-/* The diagnostic link every worker uses: HSFZ to the gateway, or the MOST UDS tunnel when HSFZ cannot be
- * reached. One link per process, used from one thread. */
+/* Diagnostic transports: the HSFZ gateway and the MOST UDS tunnel. One link per worker thread. */
 #ifndef DIAG_LINK_H
 #define DIAG_LINK_H
 
 #include <signal.h>
 #include <stdint.h>
 
-/* RECOVER also tries MOST after an established HSFZ path stops answering. */
-enum { DIAG_AUTO, DIAG_HSFZ, DIAG_MOST, DIAG_AUTO_RECOVER };
+/* PREFER_MOST tries the DME tunnel before the configured HSFZ gateway. */
+enum { DIAG_AUTO, DIAG_HSFZ, DIAG_MOST, DIAG_PREFER_MOST };
 enum { DIAG_LOOP, DIAG_ONESHOT };           /* kind */
 struct diag_link_cfg { const char *host; unsigned port; int transport; int kind;
                        const char *dsi_name; int session; };
@@ -16,7 +15,7 @@ struct diag_link {
     int fd, lock;                     /* HSFZ connection and lease lock, -1 when closed */
     int on_most, most_usable, lost;
     int hsfz_seen;                    /* original AUTO sticks to a previously connected gateway */
-    unsigned hsfz_fails;              /* RECOVER counts failed connections and broken exchanges */
+    unsigned hsfz_fails, most_fails;
     uint64_t retry_at, lease_until, most_retry_at;
     uint64_t most_yield_until;        /* a loop worker on MOST waits until then before its next request */
 };
@@ -33,10 +32,10 @@ int  diag_link_up(struct diag_link *);
 int  diag_link_request(struct diag_link *, unsigned ecu, const unsigned char *uds, unsigned n,
                        const unsigned char *prefix, unsigned pn, unsigned char *reply, unsigned cap,
                        unsigned timeout_ms, unsigned *negative);
-void diag_link_drop(struct diag_link *);       /* HSFZ: release fd+lock, retry later; MOST: no-op */
+void diag_link_drop(struct diag_link *);       /* Release HSFZ or retire the failed preferred MOST tunnel. */
 int  diag_link_on_most(const struct diag_link *);
-/* 1 restored, 0 retry later, -1 retire this worker after failed tunnel teardown. */
-int  diag_link_restore_hsfz(struct diag_link *);
+/* 1 after switching to a confirmed DME tunnel; otherwise keep the existing path. */
+int  diag_link_try_most(struct diag_link *);
 int  diag_link_lost(const struct diag_link *); /* MOST link gone: a loop worker should exit 1 */
 /* Session mode on HSFZ: 1 when the lease should go to a waiting worker; the link has then released it
    and backs off. 0 on MOST. */
