@@ -53,7 +53,8 @@ worker = payload['BoostDeck/boostdeck-collector-qnx']
 dashboard = payload['BoostDeck/libBoostDeck.so']
 check_collector(worker)
 dashboard_symbols = (b'--factory-tires\0', b'driving.acceleratorPedal\0',
-                     b'driving.brakeContact\0', b'driving.acceleration\0', b'screen_post_window', b'WARMED UP PSI\0')
+                     b'driving.brakeContact\0', b'driving.acceleration\0', b'screen_post_window',
+                     b'WARMED UP %s\0', b'PSI\0', b'bar\0')
 menu_labels = (b'SupraLink on full screen', b'Tire temperature', b'Tire pressure')
 if (any(s not in dashboard for s in dashboard_symbols)
         or any(label not in payload['BoostDeck/BoostDeck.xml'] for label in menu_labels)):
