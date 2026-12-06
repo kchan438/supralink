@@ -6,6 +6,13 @@ namespace gm {
 
 enum Direction { Left, Right, Brake, Accel };
 enum { GapMs=250, HoldMs=1000, PairMs=50, TrailMs=1800, TrailCapacity=32 };
+// Live oil pressure/RPM readouts: over the MOST diagnostic tunnel both values only
+// arrive about every 0.3 s (peaks above 1 s). With GapMs as the freshness limit the
+// readout kept flipping between the value and "--" (blinking). The last value now
+// stays up as long as the plugin bridges failed reads (ReadingHold, 2.5 s: one lost
+// MOST request blocks the collector for up to 2 s). Turn association still uses
+// GapMs.
+enum { EngineLiveMs=2500 };
 
 struct Value {
     bool valid;
@@ -216,8 +223,8 @@ public:
         __builtin_memset(&out,0,sizeof(out));
         if(lat.fresh(now,GapMs)) out.lateral=lat.reading;
         if(lon.fresh(now,GapMs)) out.longitudinal=lon.reading;
-        if(psi.fresh(now,GapMs)) out.pressure=psi.reading;
-        if(rpm.fresh(now,GapMs)) out.rpm=rpm.reading;
+        if(psi.fresh(now,EngineLiveMs)) out.pressure=psi.reading;
+        if(rpm.fresh(now,EngineLiveMs)) out.rpm=rpm.reading;
         out.lastSide=lastSide; out.lastPressure=lastPressure; out.lastRpm=lastRpm;
         for(unsigned i=0;i<4;++i) { out.peak[i]=peaks[i]; out.held[i]=held[i]; }
         if(out.lateral.valid && out.longitudinal.valid) {

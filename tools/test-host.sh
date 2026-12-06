@@ -28,5 +28,7 @@ c++ -std=c++17 -Wall -Wextra -Werror supralink/test_cds_pedals.cpp -o "$out/test
 "$out/test-cds"
 c++ -std=gnu++98 -O2 -Wall -Wextra -Werror supralink/test_g_meter.cpp -o "$out/test-g-meter"
 "$out/test-g-meter"
+c++ -std=gnu++98 -O2 -Wall -Wextra -Werror supralink/test_reading_hold.cpp -o "$out/test-reading-hold"
+"$out/test-reading-hold"
 c++ -std=gnu++98 -O2 -Wall -Wextra -Werror -I"$base/assets/generated" supralink/test_topics.cpp -lz -o "$out/test-topics"
 (cd "$out" && ./test-topics)

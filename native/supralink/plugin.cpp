@@ -4,6 +4,7 @@
 #include "cds_pedals.h"
 #include "cds_acceleration.h"
 #include "g_meter.h"
+#include "reading_hold.h"
 #include "guest_io.h"
 #include "readout.h"
 #include "topic_screen.h"
@@ -70,6 +71,7 @@ class SupraLink: public bmw::PluginApp {
     unsigned used;
     snapshot pending;
     snapshot primary;
+    ReadingHold hold;   // last real reading per channel, bridged across failed reads
     int tireChild,tireInput;
     unsigned tireUsed;
     uint64_t tireRetry;
@@ -388,7 +390,7 @@ public:
               const bmw::Bundle& cfg,const bmw::Bundle& res)
        : PluginApp(d,n,a,b,v,cfg,res),child(-1),input(-1),watcher(0),streamGeneration(0),watching(false),sentPage(0),sentGeneration(0),newGVisit(false),tireSettings(),focusedTireField(tires::NoField),tireState(0),used(0),pending(),primary(),
          tireChild(-1),tireInput(-1),tireUsed(0),tireRetry(0),tirePending(),factory(),visible(false),have_peak(false),settings(1),
-         generation(0),images(),pedals(pedalsChanged,this),acceleration(accelerationChanged,this),meterSince(0),cdsFault(0),retry(0),peak(0),data(),visibleStates(0),hideAt(0),fullscreenChecked(false),previous_text(),previous_band(),disk() { control[0]=control[1]=-1; }
+         generation(0),images(),pedals(pedalsChanged,this),acceleration(accelerationChanged,this),meterSince(0),cdsFault(0),retry(0),peak(0),data(),visibleStates(0),hideAt(0),fullscreenChecked(false),previous_text(),previous_band(),disk() { control[0]=control[1]=-1; hold.clear(); }
     ~SupraLink() { onFinalize(); }
     bool onFinalize() {
         pedals.disconnect(*this); acceleration.disconnect(*this);
@@ -654,7 +656,7 @@ public:
         uint64_t now=milliseconds();
         if(hideAt && !visibleStates && now>=hideAt) {
             visible=false; hideAt=0;
-            pedals.disconnect(*this); stopChild(); stopTires(); primary=snapshot(); data.valid=0;
+            pedals.disconnect(*this); stopChild(); stopTires(); primary=snapshot(); data.valid=0; hold.clear();
         }
         if(__atomic_exchange_n(&cdsFault,0,__ATOMIC_ACQ_REL)) {
             pedals.disconnect(*this); acceleration.disconnect(*this);
@@ -676,6 +678,8 @@ public:
                 used=0; now=milliseconds();
                 if(factory_fresh(pending.time,now,DIAGNOSTIC_TTL_MS) && pending.time>=primary.time) {
                     if(!primary.time) trace_event("SupraLink display received telemetry\n");
+                    // Do not pass single failed reads through as "--" (see reading_hold.h).
+                    hold.apply(pending);
                     receiveEngine(pending,now);
                     primary=pending;
                     received=true;

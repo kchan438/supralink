@@ -75,6 +75,12 @@ static void delayedPressure() {
     }
     gm::View v=at(m,2600);
     assert(v.lastSide==-1 && v.lastPressure.value==38.1 && v.lastRpm.value==4620);
+    // Live values stay on screen until EngineLiveMs after the last reading
+    // (no blinking when MOST polls slower than GapMs), then expire.
+    assert(v.rpm.valid && v.pressure.valid && v.pressure.value==62.4 && v.rpm.value==5850);
+    v=at(m,2300+gm::EngineLiveMs);
+    assert(v.rpm.valid && v.pressure.valid);
+    v=at(m,2300+gm::EngineLiveMs+1);
     assert(!v.rpm.valid && !v.pressure.valid);
 }
 
