@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"fmt"
 	"os"
@@ -68,6 +69,52 @@ func TestGuardIsReleasedWithChildStillRunning(t *testing.T) {
 	}
 }
 
+func TestStorageSyncFailureAroundJournalLink(t *testing.T) {
+	dir := shellFixtureDir(t)
+	// Exercise the native error branches on both sides of the real link syscall.
+	helper := filepath.Join(dir, "journal-sync-fault")
+	cc := exec.Command("cc", "-std=c99", "-Wall", "-Wextra", "-Werror", "-I", "native", "-x", "c", "-", "-o", helper)
+	cc.Stdin = strings.NewReader(`#define _XOPEN_SOURCE 600
+#include <unistd.h>
+#include <stdlib.h>
+#include <errno.h>
+static int fault_at_sync(int fd) {
+    static int call;
+    if (++call == atoi(getenv("FAIL_SYNC"))) { errno = EIO; return -1; }
+    return fsync(fd);
+}
+#define fsync fault_at_sync
+#include "journal-lock.c"
+`)
+	if out, err := cc.CombinedOutput(); err != nil {
+		t.Fatalf("build fsync fault fixture: %v %s", err, out)
+	}
+	record := filepath.Join(dir, "private")
+	if err := os.WriteFile(record, []byte("complete journal"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		attempt, code int
+		linked        bool
+	}{{1, 73, false}, {2, 1, true}} {
+		lock := filepath.Join(dir, "lock")
+		cmd := exec.Command(helper, "publish", record, lock)
+		cmd.Env = append(os.Environ(), fmt.Sprintf("FAIL_SYNC=%d", tc.attempt))
+		err := cmd.Run()
+		if err == nil || cmd.ProcessState.ExitCode() != tc.code {
+			t.Fatalf("fsync %d returned %v, want exit %d", tc.attempt, err, tc.code)
+		}
+		content, err := os.ReadFile(lock)
+		if tc.linked {
+			if err != nil || string(content) != "complete journal" {
+				t.Fatalf("missing recoverable published journal: %q (%v)", content, err)
+			}
+		} else if !os.IsNotExist(err) {
+			t.Fatalf("published journal before first fsync succeeded: %v", err)
+		}
+	}
+}
+
 // Change only the remote publish shell to inject a write failure or uncatchable stop.
 type journalFault struct {
 	shellFixture
@@ -89,6 +136,14 @@ func journalInstall(r remoteRunner) error {
 	return err
 }
 
+func checkPreparationRemoved(t *testing.T, dir string) {
+	t.Helper()
+	tx, err := filepath.Glob(filepath.Join(dir, "GaugeDeck-????????????????"))
+	if err != nil || len(tx) != 0 {
+		t.Fatalf("retained unpublished transaction: %v (%v)", tx, err)
+	}
+}
+
 func TestInterruptedJournalWriteLeavesPublicLockAbsent(t *testing.T) {
 	dir := shellFixtureDir(t)
 	fixture := shellFixture{dir: dir}
@@ -100,8 +155,88 @@ func TestInterruptedJournalWriteLeavesPublicLockAbsent(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(dir, filepath.Base(installLock))); !os.IsNotExist(err) {
 		t.Fatalf("partial public journal after failed write: %v", err)
 	}
+	checkPreparationRemoved(t, dir)
 	if err := journalInstall(fixture); err != nil {
 		t.Fatal("retry after interrupted journal write", err)
+	}
+}
+
+func TestPublicationRefusalsDiscardTheirStaging(t *testing.T) {
+	for _, cause := range []string{"guard contention", "existing lock", "registration changed"} {
+		t.Run(cause, func(t *testing.T) {
+			dir := shellFixtureDir(t)
+			fixture := interceptInstall{shellFixture{dir: dir}, func(_ string, data []byte) error {
+				if !bytes.Contains(data, []byte("mode=publish\n")) {
+					return nil
+				}
+				switch cause {
+				case "guard contention":
+					proc := exec.Command(hostJournalOps, "guard", filepath.Join(dir, "GaugeDeck-publisher-guard"), "/bin/sh", "-c", "echo ready; read pause")
+					hold, err := proc.StdinPipe()
+					if err != nil {
+						return err
+					}
+					ready, err := proc.StdoutPipe()
+					if err != nil {
+						return err
+					}
+					if err := proc.Start(); err != nil {
+						return err
+					}
+					t.Cleanup(func() { hold.Close(); proc.Wait() })
+					if !bufio.NewScanner(ready).Scan() {
+						return fmt.Errorf("contender did not acquire guard")
+					}
+				case "existing lock":
+					return os.WriteFile(filepath.Join(dir, filepath.Base(installLock)), []byte("foreign journal"), 0600)
+				case "registration changed":
+					if err := os.MkdirAll(filepath.Join(dir, "Plugins", "Other"), 0755); err != nil {
+						return err
+					}
+					return os.WriteFile(filepath.Join(dir, "Plugins", "Other", "Other.manifest"), []byte("<plugin/>"), 0644)
+				}
+				return nil
+			}}
+			if err := journalInstall(fixture); err == nil {
+				t.Fatal("publication accepted refusal")
+			}
+			checkPreparationRemoved(t, dir)
+			if cause == "existing lock" {
+				b, err := os.ReadFile(filepath.Join(dir, filepath.Base(installLock)))
+				if err != nil || string(b) != "foreign journal" {
+					t.Fatal("changed competing journal", err)
+				}
+			}
+		})
+	}
+}
+
+type failCommitSync struct{ shellFixture }
+
+func (f failCommitSync) run(command string, data []byte, limit int) ([]byte, error) {
+	if bytes.Contains(data, []byte("mode=publish\n")) {
+		data = bytes.ReplaceAll(data, []byte(`"$journalops"`), []byte("test_journal"))
+		stub := `test_journal() {
+    if test "$1" = sync && test -f "$tx/committed"; then return 1; fi
+    "$journalops" "$@"
+}
+`
+		data = append([]byte(stub), data...)
+	}
+	return f.shellFixture.run(command, data, limit)
+}
+
+func TestCommitSyncFailureRetainsRecoverableJournal(t *testing.T) {
+	dir := shellFixtureDir(t)
+	fixture := shellFixture{dir: dir}
+	if err := journalInstall(failCommitSync{fixture}); err == nil {
+		t.Fatal("reported success before syncing commit")
+	}
+	if _, err := os.Stat(filepath.Join(dir, filepath.Base(installLock))); err != nil {
+		t.Fatal("missing recovery journal", err)
+	}
+	if err := journalInstall(fixture); err != nil {
+		t.Fatal("retry after failed commit sync", err)
 	}
 }
 
@@ -174,5 +309,8 @@ func TestLivePublisherExcludesRecoveryAndReusedPIDDoesNot(t *testing.T) {
 	}
 	if err := journalInstall(fixture); err != nil {
 		t.Fatal("recovery blocked on unrelated reused PID", err)
+	}
+	if _, err := os.Stat(filepath.Join(tx, "new-SupraLink")); !os.IsNotExist(err) {
+		t.Fatal("retained verified payload from a pre-intent interrupted publisher", err)
 	}
 }

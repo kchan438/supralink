@@ -7,6 +7,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"io"
 	"path"
 	"strings"
 )
@@ -47,16 +48,57 @@ type dashboardTransaction struct {
 var transactionShell string
 
 func independentManifest(data []byte) bool {
-	var m struct {
-		XMLName     xml.Name `xml:"plugin"`
-		Name        string   `xml:"name"`
-		File        string   `xml:"file"`
-		Connector   string   `xml:"config>dependencies>pluginAppConnector>id"`
-		Description string   `xml:"config>parameters>DescFile"`
-		Images      string   `xml:"config>parameters>ImageDBFile"`
+	const config = "/plugin/config"
+	const connector = config + "/dependencies/pluginAppConnector"
+	const params = config + "/parameters"
+	// Empty values are containers. Each listed element must occur exactly once.
+	required := map[string]string{
+		"/plugin": "", "/plugin/name": supraLink.name, "/plugin/type": "App", "/plugin/file": "{pluginDir}/SupraLink",
+		config: "", config + "/autoStart": "yes", config + "/dependencies": "", connector: "",
+		connector + "/type": "Etch", connector + "/id": supraLink.connector, connector + "/asyncCallbacks": "yes",
+		params: "", params + "/DescFile": "{pluginDir}/SupraLink.xml", params + "/ImageDBFile": "{pluginDir}/SupraLink_ALL_Images.zip",
 	}
-	return xml.Unmarshal(data, &m) == nil && m.Name == supraLink.name && m.File == "{pluginDir}/SupraLink" &&
-		strings.TrimSpace(m.Connector) == supraLink.connector && m.Description == "{pluginDir}/SupraLink.xml" && m.Images == "{pluginDir}/SupraLink_ALL_Images.zip"
+	seen := make(map[string]bool, len(required))
+	dec := xml.NewDecoder(bytes.NewReader(data))
+	parent := ""
+	for {
+		token, err := dec.Token()
+		if err != nil {
+			return err == io.EOF && len(seen) == len(required)
+		}
+		switch element := token.(type) {
+		case xml.StartElement:
+			name := parent + "/" + element.Name.Local
+			value, known := required[name]
+			if !known || element.Name.Space != "" {
+				if parent == "" || dec.Skip() != nil {
+					return false
+				}
+				continue
+			}
+			if seen[name] {
+				return false
+			}
+			seen[name] = true
+			if value == "" {
+				parent = name
+				continue
+			}
+			var field struct {
+				Text  string    `xml:",chardata"`
+				Child *struct{} `xml:",any"`
+			}
+			if dec.DecodeElement(&field, &element) != nil || field.Child != nil || strings.TrimSpace(field.Text) != value {
+				return false
+			}
+		case xml.EndElement:
+			parent = parent[:strings.LastIndexByte(parent, '/')]
+		case xml.CharData:
+			if parent == "" && len(bytes.TrimSpace(element)) != 0 {
+				return false
+			}
+		}
+	}
 }
 
 func (d dashboardTransaction) script(body string) ([]byte, error) {
@@ -64,10 +106,20 @@ func (d dashboardTransaction) script(body string) ([]byte, error) {
 }
 
 func (d dashboardTransaction) runScript(command, body string) ([]byte, error) {
-	header := fmt.Sprintf("set -eu\ntx=%s\nplugins=%s/Plugins\nlock=%s\nowner=%s/%s\nops=%s/%s\njournalops=%s/%s\n",
-		d.tx, root, installLock, installLock, path.Base(d.tx), d.tx, fileOpsName, d.tx, journalOpsName)
-	return d.r.run(command, []byte(header+body), 4096)
+	header := fmt.Sprintf("set -eu\ntx=%s\nplugins=%s/Plugins\nlock=%s\nops=%s/%s\njournalops=%s/%s\n",
+		d.tx, root, installLock, d.tx, fileOpsName, d.tx, journalOpsName)
+	return d.r.run(command, []byte(header+mutableDashboardFiles+body), 4096)
 }
+
+// Discovery and locked publication must agree on the files an installed app may write.
+const mutableDashboardFiles = `mutable_dashboard_file() {
+    case "$2" in
+        gateway-ip.txt|supralink.prefs|tire-profile) return 0 ;;
+        supralink.prefs.tmp|tire-profile.??????) test "$1" = SupraLink ;;
+        *) return 1 ;;
+    esac
+}
+`
 
 // Inspect direct children, including dotfiles, without following links. Only
 // the fixed names below are ever used in a remote read command.
@@ -76,7 +128,7 @@ func (d dashboardTransaction) ownership(app string) (string, error) {
 	extras := ""
 	if app == "SupraLink" {
 		names = dashboardFiles
-		extras = "|" + receiptName + "|supralink.prefs.tmp|tire-profile.??????"
+		extras = "|" + receiptName
 	}
 	body := `dir="$plugins/` + app + `"
 if test -L "$dir"; then echo unknown; exit; fi
@@ -89,8 +141,8 @@ for file in "$dir"/* "$dir"/.[!.]* "$dir"/..?*; do
     if ! test -f "$file"; then echo unknown; exit; fi
     test -r "$file" || exit 1
     case "${file##*/}" in
-        ` + strings.Join(names, "|") + `|gateway-ip.txt|supralink.prefs|tire-profile` + extras + `) ;;
-        *) echo unknown; exit ;;
+        ` + strings.Join(names, "|") + extras + `) ;;
+        *) mutable_dashboard_file "${dir##*/}" "${file##*/}" || { echo unknown; exit; } ;;
     esac
 done
 for name in ` + strings.Join(names, " ") + `; do

@@ -20,11 +20,7 @@ owned_directory() {
         test -f "$file" && test -r "$file" && test ! -L "$file" || return 1
         name=${file##*/}
         test ! -f "$1/$name" || continue
-        case "$name" in
-            gateway-ip.txt|supralink.prefs|tire-profile) ;;
-            supralink.prefs.tmp|tire-profile.??????) test "${2##*/}" = SupraLink || return 1 ;;
-            *) return 1 ;;
-        esac
+        mutable_dashboard_file "${2##*/}" "$name" || return 1
     done
 }
 
@@ -46,7 +42,16 @@ restore() {
             fi
         done
     fi
+    # fs-qnx6 snapshots the entire filesystem on checked fsync. Persist the
+    # committed installation or completed rollback before retiring its journal.
+    "$journalops" sync "$lock" || return 1
     "$ops" move "$lock" "$journal/finished-lock" || return 1
+    "$journalops" sync "$journal/finished-lock" || return 1
+    if test "$mode" = recover && ! exists "$journal/intent" &&
+       ! exists "$journal/old-SupraLink" && ! exists "$journal/old-BoostDeck" &&
+       owned_directory "$journal/ref-new" "$journal/new-SupraLink"; then
+        rm -R "$journal/new-SupraLink" || return 1
+    fi
     if test -d "$journal/ref-registry" && test ! -L "$journal/ref-registry"; then
         rm -R "$journal/ref-registry" || :
     fi
@@ -89,9 +94,23 @@ if test "$mode" = recover; then
 fi
 
 journal=$tx
-( set -C; echo "SupraLink-v2 ${tx##*/}" > "$tx/journal-record" )
-"$journalops" publish "$tx/journal-record" "$lock" || fail 'Could not acquire the install journal.'
-trap 'restore || { echo "Inspect the install lock and backups." >&2; exit 1; }' 0
+( set -C; echo "SupraLink-v2 ${tx##*/}" > "$tx/journal-record" ) || exit 73
+"$journalops" publish "$tx/journal-record" "$lock" || {
+    code=$?
+    echo 'Could not acquire the install journal.' >&2
+    test "$code" != 73 || exit 73
+    exit 1
+}
+mutation_started=false
+finish_publication() {
+    result=$?
+    restore || fail 'Inspect the install lock and backups.'
+    test "$result" != 0 || exit 0
+    # Only this outcome authorizes removal of our private staging by the caller.
+    if test "$mutation_started" = false; then exit 73; fi
+    exit 1
+}
+trap finish_publication 0
 trap 'exit 1' HUP INT TERM
 test ! -L "$plugins"
 mkdir -p "$plugins"
@@ -111,6 +130,7 @@ for app in SupraLink BoostDeck; do
     fi
 done
 test -x "$tx/new-SupraLink/supralink-collector-qnx"
+mutation_started=true
 : > "$tx/intent"
 for app in SupraLink BoostDeck; do
     if test -d "$tx/ref-$app"; then "$ops" move "$plugins/$app" "$tx/old-$app"; fi

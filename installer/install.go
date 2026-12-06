@@ -619,6 +619,7 @@ func installWithProgress(r remoteRunner, source fs.FS, gateway string, screen pa
 		progress(85, "Publishing and verifying the dashboard")
 		preparationOnly = false // The remote shell may now have an active journal even if SSH fails.
 		if _, err := d.transaction("publish"); err != nil {
+			preparationOnly = publicationRefused(err)
 			return tx, fmt.Errorf("could not publish SupraLink: %w", err)
 		}
 		progress(99, "Installed files verified")
@@ -641,6 +642,17 @@ func installWithProgress(r remoteRunner, source fs.FS, gateway string, screen pa
 		progress(85+14*verified/len(verifyFiles), "Verifying installed files")
 	}
 	return tx, nil
+}
+
+// Exit 73 is reserved by the guard and publisher for a confirmed refusal
+// before live changes, with no outstanding journal for this transaction.
+func publicationRefused(err error) bool {
+	var remoteExit interface{ ExitStatus() int }
+	if errors.As(err, &remoteExit) {
+		return remoteExit.ExitStatus() == 73
+	}
+	var localExit interface{ ExitCode() int }
+	return errors.As(err, &localExit) && localExit.ExitCode() == 73
 }
 
 // Uninstall uses the same locked, reversible rename transaction as installation.

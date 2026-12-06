@@ -54,6 +54,24 @@ class DashboardPackageTest(unittest.TestCase):
             binary.write(bytes((62, 0)))
         self.assertBothReject("architecture in libSupraLink.so")
 
+    def test_incomplete_or_ambiguous_manifest_is_rejected(self):
+        manifest = self.payload / "SupraLink.manifest"
+        original = manifest.read_text()
+        for old, new in (
+            ("<type>App</type>", ""), ("<type>App</type>", "<type>Library</type>"),
+            ("<type>Etch</type>", ""), ("<type>Etch</type>", "<type>Other</type>"),
+            ("<id>243</id>", "<id>243</id><id>242</id>"),
+            ("<dependencies>", "<dependencies/><dependencies>"),
+            ("<pluginAppConnector>", "<pluginAppConnector/><pluginAppConnector>"),
+            ("<type>App</type>", "<type>App<extra/></type>"),
+            ("<autoStart>yes</autoStart>", "<autoStart>no</autoStart>"),
+            ("<asyncCallbacks>yes</asyncCallbacks>", ""),
+        ):
+            with self.subTest(old=old, new=new):
+                self.assertIn(old, original)
+                manifest.write_text(original.replace(old, new, 1))
+                self.assertBothReject("Expected the SupraLink plugin manifest")
+
     def test_stale_dial_plugin_cannot_ship_with_live_arc_artwork(self):
         dashboard = self.payload / "libSupraLink.so"
         dashboard.write_bytes(dashboard.read_bytes().replace(

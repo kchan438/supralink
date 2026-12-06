@@ -55,7 +55,29 @@ func TestConnectorChangeBeforePublication(t *testing.T) {
 			if _, err = os.Stat(filepath.Join(dir, "Plugins", "SupraLink")); !os.IsNotExist(err) {
 				t.Fatalf("published conflicting app: %v", err)
 			}
+			dirs, err := filepath.Glob(filepath.Join(dir, "GaugeDeck-????????????????"))
+			if err != nil || len(dirs) != 0 {
+				t.Fatalf("late registration refusal left preparation directories: %v, %v", dirs, err)
+			}
 		})
+	}
+}
+
+func TestPublicationDisconnectRetainsTransaction(t *testing.T) {
+	dir := shellFixtureDir(t)
+	disconnected := errors.New("connection lost")
+	fixture := interceptInstall{shellFixture{dir: dir}, func(cmd string, input []byte) error {
+		if bytes.Contains(input, []byte("mode=publish\n")) {
+			return disconnected
+		}
+		return nil
+	}}
+	tx, err := install(fixture, bundled, "169.254.76.53", panel{1280, 480}, false, supraLink)
+	if tx == "" || !errors.Is(err, disconnected) {
+		t.Fatalf("unconfirmed publication returned %q, %v", tx, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, filepath.Base(tx), "ref-new", "SupraLink.manifest")); err != nil {
+		t.Fatal("lost recovery data on disconnect", err)
 	}
 }
 

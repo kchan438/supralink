@@ -74,13 +74,25 @@ def read_dashboard_payload(directory):
 
     manifest = ElementTree.fromstring(files["SupraLink.manifest"])
     registration = {
-        "name": "SupraLink", "file": "{pluginDir}/SupraLink",
+        "name": "SupraLink", "type": "App", "file": "{pluginDir}/SupraLink",
+        "config/autoStart": "yes",
+        "config/dependencies/pluginAppConnector/type": "Etch",
         "config/dependencies/pluginAppConnector/id": "243",
+        "config/dependencies/pluginAppConnector/asyncCallbacks": "yes",
         "config/parameters/DescFile": "{pluginDir}/SupraLink.xml",
         "config/parameters/ImageDBFile": "{pluginDir}/SupraLink_ALL_Images.zip",
     }
-    if manifest.tag != "plugin" or any(manifest.findtext(k) != v for k, v in registration.items()):
+    if manifest.tag != "plugin":
         raise ValueError("Expected the SupraLink plugin manifest")
+    for field, expected in registration.items():
+        node = manifest
+        for tag in field.split("/"):
+            matches = node.findall(tag)
+            if len(matches) != 1:
+                raise ValueError(f"Expected the SupraLink plugin manifest to contain exactly one {tag} in {field}")
+            node = matches[0]
+        if len(node) or (node.text or "").strip() != expected:
+            raise ValueError(f"Expected the SupraLink plugin manifest to specify {field} as {expected}")
     layout = ElementTree.fromstring(files["SupraLink.xml"])
     if [app.get("text") for app in layout.findall("pluginApp")] != ["SupraLink"]:
         raise ValueError("Expected a single SupraLink menu entry")

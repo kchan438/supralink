@@ -18,8 +18,8 @@ import (
 	"time"
 )
 
-const validDownloadManifest = `<plugin><name>SupraLink</name><file>{pluginDir}/SupraLink</file>
-<config><dependencies><pluginAppConnector><id>243</id></pluginAppConnector></dependencies>
+const validDownloadManifest = `<plugin><name>SupraLink</name><type>App</type><file>{pluginDir}/SupraLink</file>
+<config><autoStart>yes</autoStart><dependencies><pluginAppConnector><type>Etch</type><id>243</id><asyncCallbacks>yes</asyncCallbacks></pluginAppConnector></dependencies>
 <parameters><DescFile>{pluginDir}/SupraLink.xml</DescFile><ImageDBFile>{pluginDir}/SupraLink_ALL_Images.zip</ImageDBFile></parameters></config></plugin>`
 
 func downloadFixtureFile(name, manifest, prefix string) string {
@@ -194,6 +194,33 @@ func TestDownloadRejectsIncompatibleManifest(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(store.root, "releases", release.ID)); !os.IsNotExist(err) {
 		t.Fatalf("incompatible download published: %v", err)
+	}
+}
+
+func TestIndependentManifestRequiresUnambiguousRegistration(t *testing.T) {
+	if !independentManifest([]byte(validDownloadManifest + "\n<!-- release metadata -->\n")) {
+		t.Fatal("valid independent manifest rejected")
+	}
+	for _, change := range []struct{ before, after string }{
+		{"<type>App</type>", ""},
+		{"<type>App</type>", "<type>Library</type>"},
+		{"<type>Etch</type>", ""},
+		{"<type>Etch</type>", "<type>Other</type>"},
+		{"<id>243</id>", "<id>242</id><id>243</id>"},
+		{"<name>SupraLink</name>", "<name>SupraLink</name><name>Other</name>"},
+		{"<dependencies>", "<dependencies/><dependencies>"},
+		{"<pluginAppConnector>", "<pluginAppConnector/><pluginAppConnector>"},
+		{"<type>App</type>", "<type>App<extra/></type>"},
+		{"<autoStart>yes</autoStart>", "<autoStart>no</autoStart>"},
+		{"<asyncCallbacks>yes</asyncCallbacks>", ""},
+		{"</plugin>", "</plugin><plugin/>"},
+	} {
+		t.Run(change.before+"->"+change.after, func(t *testing.T) {
+			modified := strings.Replace(validDownloadManifest, change.before, change.after, 1)
+			if independentManifest([]byte(modified)) {
+				t.Fatal("accepted conflicting or incomplete registration")
+			}
+		})
 	}
 }
 
