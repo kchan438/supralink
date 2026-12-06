@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <initializer_list>
 extern "C" int uncompress(unsigned char*,unsigned long*,const unsigned char*,unsigned long);
 #define dlopen test_dlopen
 #define dlclose test_dlclose
@@ -191,13 +192,67 @@ static void checkFullscreenPreference() {
     assert(relaunched.toggleFullscreen(file,temporary) && !relaunched.fullscreen());
     prefs.load(file);
     assert(prefs.bits==old && !prefs.showFullscreen(true,true));
+    prefs.setMetric(true);
+    assert(prefs.save(file,temporary));
+    DashboardPreferences metricLaunch;
+    metricLaunch.load(file);
+    assert(metricLaunch.metric() && !metricLaunch.fullscreen());
+    assert(metricLaunch.toggleFullscreen(file,temporary));
+    DashboardPreferences fullscreenLaunch;
+    fullscreenLaunch.load(file);
+    assert(fullscreenLaunch.metric() && fullscreenLaunch.fullscreen());
+    fullscreenLaunch.setMetric(false);
+    assert(fullscreenLaunch.save(file,temporary));
+    metricLaunch.load(file);
+    assert(!metricLaunch.metric() && metricLaunch.fullscreen());
     assert(!unlink(file) && !rmdir(directory));
+}
+
+// Map a physical tap on the 1280 x 480 CID into the dashboard's logical
+// coordinates and check every footer target. Overlap makes dispatch ambiguous.
+static int footerButtonAt(bool fullscreen, int screenX, int screenY) {
+    const int x = screenX * 1440 / 1280 - 180;
+    const int y = screenY * 540 / 480 - 62;
+    int hit = -1;
+    for (const expanded::ButtonBounds& button : expanded::buttonBounds) {
+        if (button.id < 350 || button.id > 355) continue;
+        const unsigned* r = fullscreen ? button.fullscreen : button.standard;
+        if (x >= int(r[0]) && x < int(r[0] + r[2]) &&
+            y >= int(r[1]) && y < int(r[1] + r[3])) {
+            assert(hit == -1);
+            hit = int(button.id);
+        }
+    }
+    return hit;
+}
+
+static const int fullscreenIconX[] = {377,483,587,693,797,902};
+
+static void checkFooterTapTargets(bool fullscreen) {
+    // Screen coordinates measured on the visible icons, independently of the
+    // generated RHMI hitboxes. A fingertip can land off-center on any icon.
+    const int standardX[] = {488,574,660,745,831,915};
+    const int* centers = fullscreen ? fullscreenIconX : standardX;
+    const int row = fullscreen ? 455 : 443;
+    for (int page = 0; page < 6; ++page) {
+        const int target = 350 + page;
+        for (int dx : {-16, 0, 16})
+            for (int dy : {-10, 0, 10})
+                assert(footerButtonAt(fullscreen, centers[page] + dx, row + dy) == target);
+        assert(footerButtonAt(fullscreen, centers[page], row - 32) == -1);
+        if (page < 5) {
+            const int boundary = (centers[page] + centers[page + 1]) / 2;
+            assert(footerButtonAt(fullscreen, boundary - 3, row) == target);
+            assert(footerButtonAt(fullscreen, boundary + 3, row) == target + 1);
+        }
+    }
 }
 
 int main() {
     checkFullscreenPreference();
+    checkFooterTapTargets(false);
+    checkFooterTapTargets(true);
     // Glyph centers measured on the live 1280 x 480 fullscreen dashboard.
-    const int iconX[]={377,483,587,693,797,902};
     unsigned checked=0;
     assert(expanded::boundsProperties[0]==20 && expanded::boundsProperties[1]==21);
     for(const expanded::ButtonBounds& button : expanded::buttonBounds) {
@@ -208,7 +263,7 @@ int main() {
         const unsigned *r=button.fullscreen;
         const int centerX=(180+r[0]+r[2]/2)*1280/1440;
         const int centerY=(62+r[1]+r[3]/2)*480/540;
-        assert(abs(centerX-iconX[page])<=2 && abs(centerY-455)<=2);
+        assert(abs(centerX-fullscreenIconX[page])<=2 && abs(centerY-455)<=2);
         checked|=1u<<page;
     }
     assert(checked==0x3f);
@@ -346,7 +401,7 @@ int main() {
     assert(v.swipePage(2)==2);
     touch(100,2,790,455); touch(102,2,792,457);
     assert(v.swipePage(2)==2); // native RHMI owns the tap
-    v.image(77,5100);
+    v.image(77,5101); // Exercise the same live arc over the metric face.
     boost_arc::Renderer arc;
     arc.render(270);
     v.indexed(70,boost_arc::WIDTH,boost_arc::HEIGHT,arc.raw,boost_arc::palette,0);

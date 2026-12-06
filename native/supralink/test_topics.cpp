@@ -33,10 +33,10 @@ static void check_slide(const snapshot& s,uint64_t start,bool forward) {
         }
     }
 }
-static void capture(const char* path,unsigned size) {
+static void capture(const char* path,unsigned size,const topics::Screen& source=screen) {
     assert(size);
     FILE* f=fopen(path,"wb"); assert(f);
-    assert(fwrite(screen.png,1,size,f)==size); assert(!fclose(f));
+    assert(fwrite(source.png,1,size,f)==size); assert(!fclose(f));
 }
 static void check_interrupted_slide(const snapshot& s) {
     static topics::Screen rapid;
@@ -55,24 +55,60 @@ static void check_interrupted_slide(const snapshot& s) {
     assert(memcmp(displayed,rapid.raw,sizeof displayed)!=0);
     assert(rapid.render(s,true,1870) && !rapid.direction);
 }
-static void check_rotary_frames(const snapshot& s) {
-    static topics::Screen tabs;
-    // Fast forward detents followed by a reversal before the dispatcher can paint.
+// Compare the presented pixels with a compositor that has already settled on
+// the requested page. A partially drawn or previous page is a different frame.
+static bool check_selected_frame(topics::DashboardScreen& tabs,const snapshot& s,int page,uint64_t now) {
+    static topics::Screen settled;
+    settled.select(page,0);
+    settled.render(s,true,1000);
+    // The plugin selects the footer resource before painting the body.
+    const unsigned footer=tabs.footerImage();
+    const bool publish=tabs.render(s,true,now);
+    assert(footer==52000u+page);
+    assert(!memcmp(tabs.raw,settled.raw,sizeof tabs.raw));
+    return publish;
+}
+static void check_rotary_frames() {
+    static topics::DashboardScreen tabs;
+    const snapshot s={};
+    assert(check_selected_frame(tabs,s,0,940));
+
+    // Intermediate pages are never inflated when several detents arrive before paint.
     unsigned before=pageInflations;
-    tabs.select(1,950,topics::Immediate);
-    tabs.select(2,951,topics::Immediate);
-    tabs.select(3,952,topics::Immediate);
-    tabs.select(2,953,topics::Immediate);
-    assert(tabs.page==2 && !tabs.direction && pageInflations==before);
-    assert(tabs.render(s,true,954) && pageInflations==before+1);
-    assert(!tabs.direction);
+    tabs.select(1,950);
+    tabs.select(2,951);
+    tabs.select(3,952);
+    tabs.select(2,953);
+    assert(pageInflations==before);
+    assert(tabs.render(s,true,953) && pageInflations==before+1);
+    check_selected_frame(tabs,s,2,953);
+
     const int pages[]={1,2,3,4,5,4,3,2,1,0};
     for(unsigned i=0;i<sizeof pages/sizeof *pages;++i) {
-        // Consecutive detents can be dispatched before the next timer tick.
-        tabs.select(pages[i],1000,topics::Immediate);
-        assert(tabs.render(s,true,1000));
-        for(int y=0;y<topics::HEIGHT;++y)
-            assert(!memcmp(tabs.raw+y*(topics::WIDTH+1)+1,tabs.next+y*topics::WIDTH,topics::WIDTH));
+        const uint64_t now=1000+i*20;
+        tabs.select(pages[i],now);
+        assert(check_selected_frame(tabs,s,pages[i],now)); // changed body must be published
+        check_selected_frame(tabs,s,pages[i],now+8); // before the next detent
+    }
+    tabs.select(1,1300);
+    tabs.select(0,1301);
+    check_selected_frame(tabs,s,0,1301);
+    check_selected_frame(tabs,s,0,1461);
+
+    // A native footer press can jump directly between any two pages. Check
+    // each pair in both directions, including the first frame after the press.
+    uint64_t now=1500;
+    for(int from=0;from<=G_METER_PAGE;++from) {
+        tabs.select(from,++now);
+        check_selected_frame(tabs,s,from,now);
+        tabs.select(from,++now);
+        assert(!check_selected_frame(tabs,s,from,now)); // same tab, unchanged frame
+        for(int to=from+1;to<=G_METER_PAGE;++to) {
+            tabs.select(to,++now);
+            assert(check_selected_frame(tabs,s,to,now));
+            tabs.select(from,++now);
+            assert(check_selected_frame(tabs,s,from,now));
+        }
     }
 }
 static void check_meter() {
@@ -129,7 +165,90 @@ static void check_common_timing_ramp() {
         assert(screen.color(simultaneous,topics::IGN_FIRE_ANGLE_CYL_6)==(pass==0?1:4));
     }
 }
+static void check_metric_pressure() {
+    static topics::Screen display;
+    snapshot s={};
+    put(&s,PRESSURE,29.0076); // 2.00 bar
+    display.select(1,1000,topics::Immediate);
+    assert(display.render(s,true,1000));
+    const unsigned long imperial=display.lastHash;
+    // At 2 bar the Oil value bar reaches the 1/3 tick (200 of 600 pixels).
+    assert(display.next[170*topics::WIDTH+239]!=display.ink(1));
+    display.bar=true;
+    assert(display.render(s,true,1001));
+    assert(display.next[170*topics::WIDTH+239]==display.ink(1));
+    assert(display.next[170*topics::WIDTH+242]!=display.ink(1));
+    // The printed scale is rasterized separately from live values.
+    bool changedScale=false;
+    for(int y=188;y<=210;++y)
+        changedScale|=memcmp(display.next+y*topics::WIDTH+36,display.back+y*topics::WIDTH+36,612)!=0;
+    assert(changedScale);
+    display.bar=false;
+    assert(display.render(s,true,1002) && display.lastHash==imperial);
+
+    // Switching pressure units and temperature units are independent actions.
+    display.select(3,1100,topics::Immediate);
+    display.bar=true;
+    put(&s,MANIFOLD,-0.0);
+    assert(display.render(s,false,1100));
+    const unsigned long negativeZero=display.lastHash;
+    put(&s,MANIFOLD,0.0);
+    display.force=true;
+    display.render(s,false,1101);
+    assert(display.lastHash==negativeZero);
+}
+static unsigned count_band(const topics::Screen& display,int x,int y,int w,int h,int band) {
+    unsigned count=0;
+    for(int j=y;j<y+h;++j) for(int i=x;i<x+w;++i) {
+        const unsigned pixel=display.next[j*topics::WIDTH+i];
+        if(pixel>=display.ink(band,1) && pixel<=display.ink(band)) ++count;
+    }
+    return count;
+}
+static void check_stale_pressure() {
+    static topics::Screen display;
+    snapshot s={};
+    put(&s,PRESSURE,12); put(&s,::RPM,750); put(&s,OIL,87);
+    display.select(1,1000,topics::Immediate);
+    assert(display.render(s,true,1000));
+    const unsigned long fresh=display.lastHash;
+    const unsigned red=count_band(display,41,60,420,104,4);
+    assert(red>200);
+    display.staleChannels=BIT(PRESSURE);
+    assert(display.render(s,true,1001));
+    assert(count_band(display,41,60,600,104,3)>80);
+    assert(count_band(display,41,60,420,104,4)==red); // low-pressure warning remains red
+    assert(count_band(display,355,285,297,57,3)>80); // derived margin uses held pressure
+    assert(!count_band(display,41,288,303,46,3)); // minimum computed from fresh RPM and temp
+    capture("host-oil-stale.png",display.encode(),display);
+    assert(!display.render(s,true,1002));
+    display.staleChannels=0;
+    s.valid&=~BIT(PRESSURE);
+    assert(display.render(s,true,2000));
+    assert(!count_band(display,41,60,600,104,3) && !count_band(display,41,60,420,104,4));
+    put(&s,PRESSURE,12);
+    assert(display.render(s,true,2200) && display.lastHash==fresh);
+
+    gm::View view={};
+    view.pressure.set(12); view.rpm.set(750);
+    display.select(G_METER_PAGE,3000,topics::Immediate);
+    assert(display.render(s,true,3000,&view));
+    display.staleChannels=BIT(PRESSURE);
+    assert(display.render(s,true,3001,&view));
+    assert(count_band(display,714,63,237,76,3)>80);
+    assert(!count_band(display,955,63,178,76,3));
+    display.bar=true;
+    assert(display.render(s,true,3002,&view));
+    capture("host-g-meter-metric-stale.png",display.encode(),display);
+    view.pressure.set(29.0076); view.lastPressure=view.pressure;
+    assert(display.render(s,true,3003,&view));
+    assert(display.next[151*topics::WIDTH+850]==display.ink(1));
+    assert(display.next[144*topics::WIDTH+855]==display.ink(3));
+    assert(display.next[151*topics::WIDTH+860]!=display.ink(1));
+}
 int main() {
+    check_metric_pressure();
+    check_stale_pressure();
     check_common_timing_ramp();
     snapshot s={};
     put(&s,PRESSURE,70); put(&s,::RPM,5977); put(&s,OIL,105);
@@ -203,6 +322,6 @@ int main() {
     capture("host-home-overlay.png",screen.draw(s,true,5500));
     check_meter();
     check_interrupted_slide(s);
-    check_rotary_frames(s);
-    puts("PASS: five detail layouts, G-meter markers and data loss, pressure and cooling models, both slide directions");
+    check_rotary_frames();
+    puts("PASS: five detail layouts, G-meter markers and data loss, pressure and cooling models, direct dashboard navigation and both slide directions");
 }

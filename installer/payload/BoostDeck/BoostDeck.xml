@@ -23,6 +23,8 @@
       <raAction id="52" />
       <raAction id="53" />
       <raAction id="54" />
+      <raAction id="55" />
+      <raAction id="56" />
       <raAction id="63" />
       <raAction id="2480" />
       <raAction id="2481" />
@@ -56,6 +58,7 @@
       <hmiAction id="3212" target="3202" />
       <hmiAction id="3213" target="3203" />
       <hmiAction id="3214" target="3204" />
+      <hmiAction id="3710" target="3700" />
     </actions>
     <models>
       <raImageModel id="77" />
@@ -110,6 +113,8 @@
       <raDataModel id="3151" modelType="Richtext" />
       <raDataModel id="3152" modelType="Richtext" />
       <raDataModel id="3153" modelType="Richtext" />
+      <raBoolModel id="3600" />
+      <raBoolModel id="3601" />
     </models>
     <events>
       <focusEvent id="2500" target="350" />
@@ -126,6 +131,7 @@
           <button id="3222" text="Tire pressure" action="3212" />
           <button id="300" action="40" text="Toggle shift lights" />
           <checkbox id="302" action="63" model="153" text="SupraLink on full screen" />
+          <button id="3711" action="3710" text="Units" />
         </optionComponents>
         <components>
           <image id="217" model="77">
@@ -676,6 +682,12 @@
           <gauge id="3246" text="Low" model="4006" changeAction="4026" action="4046" />
           <gauge id="3247" text="High" model="4007" changeAction="4027" action="4047" />
           <button id="3256" action="3144" text="Clear range" />
+        </components>
+      </hmiState>
+      <hmiState id="3700" parentId="100" text="Units">
+        <components>
+          <radiobutton id="3720" model="3600" action="56" text="Imperial" />
+          <radiobutton id="3721" model="3601" action="55" text="Metric" />
         </components>
       </hmiState>
     </hmiStates>

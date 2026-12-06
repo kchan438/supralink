@@ -1,9 +1,28 @@
 #include <cassert>
 #include <cstdio>
+#include <cstring>
 #include "readout.h"
+#include "dashboard_preferences.h"
 
 int main() {
     readout::Renderer r;
+    char rounded[]="-0.00", genuine[]="-0.01";
+    assert(!strcmp(readout::unsignedZero(rounded),"0.00"));
+    assert(!strcmp(readout::unsignedZero(genuine),"-0.01"));
+    DashboardPreferences prefs;
+    prefs.bits|=DashboardPreferences::Fullscreen;
+    prefs.setMetric(true);
+    assert(prefs.fullscreen() && prefs.metric() && (prefs.bits & 0x7fe)==0x7fe);
+    prefs.setMetric(false);
+    assert(prefs.fullscreen() && !prefs.metric() && !(prefs.bits & 0x7fe));
+    for(unsigned i=0;i<16;++i) {
+        assert(r.draw(i,"19.9",4,true));
+        const readout::Row& row=readout::rows[i];
+        unsigned ink=0;
+        for(unsigned y=row.height-14;y<row.height;++y)
+            for(unsigned x=0;x<row.width;++x) ink+=r.pixels[y*(row.width+1)+1+x]!=0;
+        assert(ink>=100);
+    }
     // The PSI context has its own caption, including an empty Off state.
     assert(sizeof readout::rows / sizeof readout::rows[0] == 20);
     const char* contexts[]={"","COLD PSI","WARMED UP PSI"};

@@ -19,7 +19,7 @@ def dial_point(radius, degree):
     angle = math.radians(degree)
     return 179 + radius * math.cos(angle), 168 + radius * math.sin(angle)
 
-def neutral_dial(font):
+def neutral_dial(font, ticks):
     face = Image.new("RGBA", (358, 337))
     draw = ImageDraw.Draw(face)
     def cap(point, radius, color):
@@ -35,7 +35,7 @@ def neutral_dial(font):
         draw.line((p, q), fill=CAPTION, width=width)
         for point in (p, q):
             cap(point, width//2, CAPTION)
-    for v, tick in enumerate(("-1", "0", "1", "2")):
+    for v, tick in enumerate(ticks):
         draw.text(dial_point(91, 90 + 90*v), tick, font=font, fill=CAPTION, anchor="mm")
     return face
 
@@ -48,7 +48,7 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
     ET.SubElement(ET.SubElement(entry,"properties"),"property",id="23",value="2")
     actions = ET.SubElement(app,"actions")
     ET.SubElement(actions,"hmiAction",id="10",target="100")
-    for i in range(15):
+    for i in range(17):
         ET.SubElement(actions,"raAction",id=str(40+i))
     models = ET.SubElement(app,"models")
     # The J29 theme draws an extended link from the native cursor. Keep the
@@ -100,7 +100,7 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
         d=ImageDraw.Draw(im)
         def panel(box): d.rounded_rectangle(box,9,fill=PANEL,outline=EDGE)
         panel((0,20,407,391)); panel((415,20,472,391))
-        for j,caption in enumerate(("AFR","OIL PRESSURE (PSI)","INTAKE AIR","OUTSIDE")):
+        for j,caption in enumerate(("AFR","","INTAKE AIR","OUTSIDE")):
             y=20+j*94
             panel((480,y,693,y+89))
             d.text((586,y+7),caption,font=fonts[20],fill=CAPTION,anchor="mt")
@@ -118,7 +118,6 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
             for x,caption,color in [(971,"COLD",BLUE),(1053,"NORMAL",GREEN),(1138,"HOT",RED)]:
                 d.text((x,cy+9),caption,font=fonts[13],fill=color,anchor="mt")
         d.text((393,28),"PEAK",font=fonts[16],fill=AMBER,anchor="rt")
-        d.text((200,222),"PSI",font=fonts[30],fill=CAPTION,anchor="mt")
         turbo=Image.open(Path(__file__).with_name("turbo-cluster.png")).convert("RGBA")
         im.alpha_composite(turbo.resize((77,77),Image.Resampling.LANCZOS),(263,269))
         for i,corner in enumerate(("FRONT LEFT","FRONT RIGHT","REAR LEFT","REAR RIGHT")):
@@ -127,8 +126,16 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
             d.text((left+(220 if right else 12),top+6),corner,font=fonts[16],fill=CAPTION,anchor="rt" if right else "lt")
             tx=left+(24 if right else 207)
             d.rounded_rectangle((tx-19,top+27,tx+19,top+89),radius=10,fill="#465561")
-        im.alpha_composite(neutral_dial(fonts[24]), (18, 32))
-        store(z,5100,im); pic(7,0,0,W,H)
+        # Both faces use the same vacuum-to-boost sweep from -1 to +2 bar.
+        for image_id, unit, ticks in ((5100, "PSI", ("-14.5", "0", "14.5", "29")),
+                                     (5101, "bar", ("-1", "0", "1", "2"))):
+            face = im.copy()
+            labels = ImageDraw.Draw(face)
+            labels.text((586,121), f"OIL PRESSURE ({unit})", font=fonts[20], fill=CAPTION, anchor="mt")
+            labels.text((200,222), unit, font=fonts[30], fill=CAPTION, anchor="mt")
+            face.alpha_composite(neutral_dial(fonts[24], ticks), (18, 32))
+            store(z, image_id, face)
+        pic(7,0,0,W,H)
         for i,c in enumerate(("#465561",BLUE,GREEN,"#FF801E",RED)):
             tire=canvas((41,65))
             ImageDraw.Draw(tire).rounded_rectangle((1,1,39,63),10,fill=c)
@@ -200,6 +207,15 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
     from fullscreen_art import add_view
     add_view(app)
     add_tire_menus(app)
+    # The normal view and the fullscreen overlay share the native Options/Back path.
+    ET.SubElement(actions, "hmiAction", id="3710", target="3700")
+    ET.SubElement(opts, "button", id="3711", action="3710", text="Units")
+    units = ET.SubElement(app.find("hmiStates"), "hmiState", id="3700", parentId="100", text="Units")
+    choices = ET.SubElement(units, "components")
+    for model, widget, action, name in (("3600", "3720", "56", "Imperial"),
+                                        ("3601", "3721", "55", "Metric")):
+        ET.SubElement(models, "raBoolModel", id=model)
+        ET.SubElement(choices, "radiobutton", id=widget, model=model, action=action, text=name)
     ET.indent(tree)
     (out/"BoostDeck.xml").write_bytes(ET.tostring(tree.getroot(), encoding="utf-8", xml_declaration=True))
     export_topics(out.parent/"topic_atlas.inc",font)

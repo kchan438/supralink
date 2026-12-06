@@ -4,6 +4,8 @@
 #include "cds_pedals.h"
 #include "cds_acceleration.h"
 #include "g_meter.h"
+#include "reading_hold.h"
+#include "worker_process.h"
 #include "guest_io.h"
 #include "readout.h"
 #include "boost_arc.h"
@@ -28,7 +30,6 @@ extern "C" {
 struct timespec32 { int sec,nsec; };
 struct pollfd { int fd; short events,revents; };
 int pipe(int*),read(int,void*,unsigned),poll(pollfd*,unsigned,int);
-int kill(int,int),waitpid(int,int*,int);
 int pthread_create(int*,const void*,void*(*)(void*),void*),pthread_join(int,void**);
 int spawn(const char*,int,const int*,const void*,char *const*,char *const*);
 int clock_gettime(int,timespec32*),snprintf(char*,unsigned,const char*,...);
@@ -43,7 +44,6 @@ const unsigned poll_key=0x53554c4b;
 const unsigned sample_key=0x53554c53;
 const unsigned page_frame_key=0x53554c50;
 const unsigned acceleration_key=0x53554c47;
-const int qnx_wait_nohang=0x0040;
 char collectorPath[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/boostdeck-collector-qnx";
 char collectorLibs[]="LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib";
 const char prefsTemporary[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/supralink.prefs.tmp";
@@ -75,6 +75,7 @@ class SupraLink: public bmw::PluginApp {
     unsigned used;
     snapshot pending;
     snapshot primary;
+    ReadingHold hold;
     int tireChild,tireInput;
     unsigned tireUsed;
     uint64_t tireRetry,tireCompleteAt;
@@ -94,7 +95,7 @@ class SupraLink: public bmw::PluginApp {
     readout::Renderer renderer;
     boost_arc::Renderer boostArc;
     bool boostArcNeedsPublish;
-    topics::Screen topics;
+    topics::DashboardScreen topics;
     expanded::View fullscreen;
     bool dashboardVisible, pageFramePending;
     uint64_t hideAt;
@@ -153,6 +154,9 @@ class SupraLink: public bmw::PluginApp {
         ++streamGeneration;
         if(input>=0) close(input);
         input=-1; used=0;
+        hold.clear();
+        primary=snapshot();
+        data=snapshot();
         if(topics.page==G_METER_PAGE) {
             meter.interrupt(); meterSince=milliseconds();
         }
@@ -168,6 +172,8 @@ class SupraLink: public bmw::PluginApp {
         if(control[1]>=0 && primary.page_generation==sentGeneration &&
            (page!=sentPage || newGVisit) && write(control[1],&page,1)==1) {
             sentPage=page; ++sentGeneration; newGVisit=false;
+            hold.clear();
+            primary.valid=0;
         }
     }
     void stopChild() { if(child>0) kill(child,15); closeInput(); }
@@ -180,8 +186,8 @@ class SupraLink: public bmw::PluginApp {
         closeTires(); tireCompleteAt=0;
     }
     void reap() {
-        if(child>0 && waitpid(child,0,qnx_wait_nohang)==child) child=-1;
-        if(tireChild>0 && waitpid(tireChild,0,qnx_wait_nohang)==tireChild) {
+        if(worker_process::finished(child)) child=-1;
+        if(worker_process::finished(tireChild)) {
             tireChild=-1; closeTires();
         }
     }
@@ -257,19 +263,20 @@ class SupraLink: public bmw::PluginApp {
         retry=now+2000;
     }
     bool valid(unsigned ch) const { return (data.valid & BIT(ch))!=0; }
-    void text(unsigned i,const char *s,unsigned band=5) {
-        if(previous_band[i]==band && strcmp(previous_text[i],s)==0) return;
+    void text(unsigned i,const char *s,unsigned band=5,bool stale=false) {
+        const unsigned style=band+(stale?8:0);
+        if(previous_band[i]==style && strcmp(previous_text[i],s)==0) return;
         if(!fullscreenVisible) {
-            const unsigned size=renderer.draw(i,s,band);
+            const unsigned size=renderer.draw(i,s,band,stale);
             if(!size) return;
             updateModel(110+i,bmw::Image(renderer.png,size));
-        } else if(!renderer.rasterize(i,s,band)) return;
+        } else if(!renderer.rasterize(i,s,band,stale)) return;
         if(fullscreen.active()) {
             const readout::Row &r=readout::rows[i];
             fullscreen.indexed(110+i,r.width,r.height,renderer.pixels,0,readout::colors[band]);
         }
         snprintf(previous_text[i],sizeof previous_text[i],"%s",s);
-        previous_band[i]=band;
+        previous_band[i]=style;
     }
     void image(unsigned i,unsigned resource) {
         if(images[i]==resource) return;
@@ -295,25 +302,37 @@ class SupraLink: public bmw::PluginApp {
         boostArcNeedsPublish=false;
     }
     bool fahrenheit(unsigned bit) const { return !(preferences.bits & (1u<<bit)); }
+    bool barUnit() const { return preferences.metric(); }
+    double pressure(double psi) const { return barUnit()?psi/14.5038:psi; }
+    const char *psiUnit() const { return barUnit()?"bar":"PSI"; }
+    bool stale(unsigned ch) const { return (topics.staleChannels & BIT(ch))!=0; }
     void temp(unsigned label,unsigned ch,unsigned bit,unsigned band=5) {
         char s[48];
         const bool f=fahrenheit(bit);
         if(valid(ch)) snprintf(s,sizeof s,"%.0f^%s",f?data.value[ch]*1.8+32:data.value[ch],f?"F":"C");
         else snprintf(s,sizeof s,"--^%s",f?"F":"C");
-        text(label,s,band);
+        text(label,s,band,stale(ch));
     }
     void drawFrame(uint64_t now) {
         char s[48];
-        image(7,5100);
-        image(FooterImage,52000+topics.page);
+        image(7,barUnit()?5101:5100);
+        image(FooterImage,topics.footerImage());
         select_tire_source(&data,&primary,&factory,now);
+        topics.staleChannels=hold.display(data,now);
+        topics.bar=barUnit();
         if(valid(BOOST)) {
-            snprintf(s,sizeof s,"%.1f",BoostPeak::displayPsi(data.value[BOOST]));
+            snprintf(s,sizeof s,barUnit()?"%.2f":"%.1f",pressure(data.value[BOOST]));
         } else snprintf(s,sizeof s,"--");
         if(visible) {
             gm::View view;
             const bool showMeter=topics.page==G_METER_PAGE;
-            if(showMeter) meter.view(now,view);
+            if(showMeter) {
+                meter.view(now,view);
+                view.pressure.valid=valid(PRESSURE);
+                view.rpm.valid=valid(RPM);
+                view.pressure.value=view.pressure.valid?data.value[PRESSURE]:0;
+                view.rpm.value=view.rpm.valid?data.value[RPM]:0;
+            }
             if(topics.render(data,fahrenheit(7+topics.page),now,showMeter?&view:0)) {
                 if(fullscreen.active()) {
                     fullscreen.indexed(150,topics::WIDTH,topics::HEIGHT,topics.raw,topics::palette,0);
@@ -325,23 +344,25 @@ class SupraLink: public bmw::PluginApp {
             }
         }
         if(topics.page) return;
-        text(0,s);
-        if(peak.value) snprintf(s,sizeof s,"%.1f",peak.value);
+        text(0,s,5,stale(BOOST));
+        if(peak.value) snprintf(s,sizeof s,barUnit()?"%.2f":"%.1f",pressure(peak.value));
         else snprintf(s,sizeof s,"--");
         text(1,s,3);
         if(valid(AFR)) snprintf(s,sizeof s,"%.1f",data.value[AFR]);
         else snprintf(s,sizeof s,"--");
-        text(2,s);
-        if(valid(PRESSURE)) snprintf(s,sizeof s,"%.1f",data.value[PRESSURE]);
+        text(2,s,5,stale(AFR));
+        if(valid(PRESSURE)) snprintf(s,sizeof s,barUnit()?"%.2f":"%.1f",pressure(data.value[PRESSURE]));
         else snprintf(s,sizeof s,"--");
-        text(17,s);
+        text(17,s,5,stale(PRESSURE));
         temp(3,INTAKE,1);
         temp(4,OUTSIDE,2);
-        text(19,tireSettings.mode==tires::Cold ? "COLD PSI" :
-                tireSettings.mode==tires::Warmed ? "WARMED UP PSI" : "");
+        if(tireSettings.mode==tires::Cold) snprintf(s,sizeof s,"COLD %s",psiUnit());
+        else if(tireSettings.mode==tires::Warmed) snprintf(s,sizeof s,"WARMED UP %s",psiUnit());
+        else s[0]=0;
+        text(19,s);
         for(unsigned i=0;i<4;++i) {
             unsigned ch=FL_P+2*i;
-            if(valid(ch)) snprintf(s,sizeof s,"%.1f PSI",data.value[ch]); else snprintf(s,sizeof s,"-- PSI");
+            if(valid(ch)) snprintf(s,sizeof s,"%.1f %s",pressure(data.value[ch]),psiUnit()); else snprintf(s,sizeof s,"-- %s",psiUnit());
             const unsigned heat=tires::temperatureBand(tireSettings,valid(ch+1),data.value[ch+1]);
             text(8+2*i,s,tires::pressureBand(tireSettings,i,valid(ch),data.value[ch]));
             temp(9+2*i,ch+1,6,heat);
@@ -365,7 +386,7 @@ class SupraLink: public bmw::PluginApp {
             unsigned pos=v<80?step(v,20,80,9):v<=hot?9+step(v,80,hot,22):31+step(v,hot,hot+15,9);
             image(3+i,51400+(valid(OIL+i)?1+pos:0));
         }
-        image(6,51600+((preferences.bits&1)?(valid(RPM)?lights(data.value[RPM],now):0):15));
+        image(6,51600+((preferences.bits&1)?(valid(RPM) && !stale(RPM)?lights(data.value[RPM],now):0):15));
     }
     void refresh(uint64_t now) {
         // Options takes focus without hiding the dashboard. Leave the factory menu
@@ -501,6 +522,8 @@ public:
             if(!wasShown && topics.page==G_METER_PAGE) sendPage();
             refresh(now);
         } else {
+            hold.clear();
+            primary.valid=0;
             if(wasShown && topics.page==G_METER_PAGE) {
                 acceleration.disconnect(*this); meter.interrupt();
             }
@@ -521,11 +544,13 @@ public:
     void select(int page) {
         if(page==topics.page) return;
         const int previous=topics.page;
+        hold.clear();
+        primary.valid=0;
         uint64_t now=milliseconds();
         if(topics.page==G_METER_PAGE) {
             acceleration.disconnect(*this); meter.interrupt();
         }
-        topics.select(page,now,topics::Immediate);
+        topics.select(page,now);
         newGVisit=page==G_METER_PAGE;
         if(newGVisit && dashboardVisible) {
             meterSince=now; acceleration.connect(*this,now);
@@ -555,8 +580,27 @@ public:
         if(footerFocus.selects(Page)) select(Page);
         return true;
     }
+    // When the Units submenu opens, show the current setting as the radio indicator.
+    bool unitsMenuShown(const bmw::Parcel& p) {
+        bool shown;
+        if(p.readBool(shown) && shown) {
+            updateModel(3600u,!barUnit()); updateModel(3601u,barUnit());
+        }
+        return true;
+    }
     template<unsigned A> bool action(const bmw::Parcel&) {
         uint64_t now=milliseconds();
+        if(A==15 || A==16) {
+            DashboardPreferences next=preferences;
+            next.setMetric(A==15);
+            if(!next.save(prefs,prefsTemporary)) return false;
+            preferences=next;
+            peak.setMetric(barUnit());
+            updateModel(3600u,!barUnit()); updateModel(3601u,barUnit());
+            topics.force=true;
+            refresh(now);
+            return true;
+        }
         if(A && !footerFocus.enabled()) return true;
         if(A==13) {
             if(topics.page>0 && topics.page<=3) {
@@ -574,7 +618,8 @@ public:
         if(A && topics.page) return true;
         if(A==7) {
             select_tire_source(&data,&primary,&factory,now);
-            peak.reset(valid(BOOST),data.value[BOOST]);
+            const uint64_t held=hold.display(data,now);
+            peak.reset(valid(BOOST) && !(held & BIT(BOOST)),data.value[BOOST]);
         }
         else { preferences.bits^=1u<<A; save(); }
         refresh(now);
@@ -681,6 +726,7 @@ public:
     bool onInit() {
         tireSettings=tires::load(profilePreference);
         preferences.load(prefs);
+        peak.setMetric(barUnit());
         updateModel(153u,preferences.fullscreen());
         typedef bmw::Delegate<bool,const EventMap&> MapHandler;
         MapHandler focusHandler;
@@ -696,7 +742,11 @@ public:
 #define REGISTER(bit) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::action<bit> >; addHandler(40+bit,h)
         REGISTER(0); REGISTER(1); REGISTER(2); REGISTER(3); REGISTER(4); REGISTER(5); REGISTER(6); REGISTER(7);
         REGISTER(8); REGISTER(9); REGISTER(10); REGISTER(11); REGISTER(12); REGISTER(13); REGISTER(14);
+        REGISTER(15); REGISTER(16);
 #undef REGISTER
+        // Units submenu visibility (both dashboards) -> refresh the radio indicator.
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::unitsMenuShown>;
+        addHandler(3700,11,h);
 #define TIRE_STATE(id) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::tireVisibility<id> >; addHandler(id,11,h)
         TIRE_STATE(3200); TIRE_STATE(3201); TIRE_STATE(3202); TIRE_STATE(3203); TIRE_STATE(3204);
 #undef TIRE_STATE
@@ -742,7 +792,7 @@ public:
         uint64_t now=milliseconds();
         if(hideAt && !dashboardVisible && now>=hideAt) {
             visible=false; hideAt=0;
-            pedals.disconnect(*this); stopChild(); stopTires(); primary=snapshot(); data.valid=0;
+            pedals.disconnect(*this); stopChild(); stopTires();
         }
         if(__atomic_exchange_n(&cdsFault,0,__ATOMIC_ACQ_REL)) {
             pedals.disconnect(*this); acceleration.disconnect(*this);
@@ -764,9 +814,15 @@ public:
                 used=0; now=milliseconds();
                 if(factory_fresh(pending.time,now,DIAGNOSTIC_TTL_MS) && pending.time>=primary.time) {
                     if(!primary.time) trace_event("SupraLink display received telemetry\n");
-                    receiveEngine(pending,now);
+                    const bool current=dashboardVisible && pending.page==sentPage &&
+                        pending.page==unsigned(topics.page) && pending.page_generation==sentGeneration;
+                    if(current) {
+                        hold.observe(pending);
+                        receiveEngine(pending,now);
+                        if(pending.valid & pending.updated & BIT(BOOST)) peak.observe(pending.value[BOOST]);
+                    }
                     primary=pending;
-                    if(primary.valid&BIT(BOOST)) peak.observe(primary.value[BOOST]);
+                    if(!current) primary.valid=0;
                 }
             }
         }
