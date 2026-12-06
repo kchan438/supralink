@@ -13,12 +13,13 @@ import threading
 import time
 from fixture import Gateway, Handler, payload, DME
 
-# The native frame ends with two legacy read times, then exchange and generation metadata.
+# The native frame ends with legacy timestamps, the ignition comparison, then exchange metadata.
 EXCHANGE = struct.Struct("<QII")
-FRAME = struct.Struct(f"<QQ8x34d{16+EXCHANGE.size}x")
+FRAME = struct.Struct(f"<QQ8x34d{16+struct.calcsize('<QQ7d')+EXCHANGE.size}x")
 
 OVERVIEW_GROUP = "22420548074436"
 OIL_GROUP = "2248074436"
+CYLINDER_GROUP = "224a494a4a4a4c4a4d4a4e4a4f"
 FAST = (1 << 0) | (1 << 1) | (1 << 18)
 
 
@@ -286,8 +287,8 @@ def main(executable, reference=None):
             allowed.update(("0x29",r) for r in ("22f150","22dc98","22dc99","22dc9a","22dc9b"))
             actual={(addr,req) for _,addr,req,_ in map(json.loads,server.trace.read_text().splitlines())}
             # A short visit can end just after the first single readings,
-            # before the optional grouped request. grouped_replay covers both.
-            optional={("0x12",OVERVIEW_GROUP),("0x12",OIL_GROUP)}
+            # before the optional grouped request.
+            optional={("0x12",req) for req in (OVERVIEW_GROUP,OIL_GROUP,CYLINDER_GROUP)}
             assert actual-optional==allowed,(actual,allowed)
             print("PASS: page-specific requests, AFR, wheel assignments, parked readings and signal loss")
         finally:

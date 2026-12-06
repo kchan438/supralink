@@ -6,6 +6,7 @@ mkdir -p "$out"
 src="$base/native"
 cd "$src"
 python3 -B supralink/test_footer_layout.py
+python3 -B supralink/test_rhmi_art.py
 python3 -B supralink/test_tire_menu.py
 flags=(-O2 -std=c99 -Wall -Wextra -Werror)
 cc "${flags[@]}" -pthread -DMOST_HOST -Isrc -Itests supralink/collector.c supralink/factory_tire_worker.c src/gauge_core.c src/diag_link.c src/most/*.c tests/fake_most_env.c tests/fake_dsi.c tests/fake_dme.c -lm -o "$out/host-worker"
@@ -24,9 +25,14 @@ c++ -std=gnu++98 -O2 -Wall -Wextra -Werror -I"$base/assets/generated" supralink/
 "$out/test-tire-editor"
 c++ -std=gnu++98 -O2 -Wall -Wextra -Werror -I"$base/assets/generated" supralink/test_readout.cpp -lz -o "$out/test-readout"
 "$out/test-readout"
-c++ -std=c++17 -Wall -Wextra -Werror supralink/test_cds_pedals.cpp -o "$out/test-cds"
+c++ -std=gnu++98 -O2 -Wall -Wextra -Werror -I"$base/assets/generated" supralink/test_boost_arc.cpp -lz -o "$out/test-boost-arc"
+"$out/test-boost-arc"
+c++ -std=c++17 -Wall -Wextra -Werror -pthread supralink/test_cds_pedals.cpp -o "$out/test-cds"
 "$out/test-cds"
 c++ -std=gnu++98 -O2 -Wall -Wextra -Werror supralink/test_g_meter.cpp -o "$out/test-g-meter"
 "$out/test-g-meter"
 c++ -std=gnu++98 -O2 -Wall -Wextra -Werror -I"$base/assets/generated" supralink/test_topics.cpp -lz -o "$out/test-topics"
 (cd "$out" && ./test-topics)
+python3 -B supralink/fullscreen_art.py "$base/installer/payload/BoostDeck" "$out/fullscreen_atlas.inc"
+c++ -std=c++17 -O2 -Wall -Wextra -Werror -I"$out" -I"$base/assets/generated" supralink/test_fullscreen.cpp -lz -o "$out/test-fullscreen"
+"$out/test-fullscreen"

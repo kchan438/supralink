@@ -54,7 +54,7 @@ func main() {
 			return nil
 		},
 	}}
-	var operations sync.Mutex
+	var library, vehicle sync.Mutex
 	mux := http.NewServeMux()
 	html, _ := page.ReadFile("index.html")
 	mux.HandleFunc(prefix, func(w http.ResponseWriter, r *http.Request) {
@@ -81,14 +81,15 @@ func main() {
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(value)
 		}
-		if !operations.TryLock() {
-			reply(outcome{Message: "Another operation is running."})
-			return
-		}
-		defer operations.Unlock()
-		switch strings.TrimPrefix(r.URL.Path, prefix) {
+		action := strings.TrimPrefix(r.URL.Path, prefix)
+		switch action {
 		case "offline", "releases", "download", "chart":
-			var in struct{ ID, Token string }
+			if !library.TryLock() {
+				reply(offlineView{Message: "Another download library operation is running."})
+				return
+			}
+			defer library.Unlock()
+			var in struct{ ID string }
 			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&in); err != nil {
 				reply(downloads.view("Invalid download request."))
 				return
@@ -97,31 +98,31 @@ func main() {
 			var message, chartResult, chartError string
 			ctx, cancel := context.WithTimeout(r.Context(), 3*time.Minute)
 			defer cancel()
-			switch strings.TrimPrefix(r.URL.Path, prefix) {
+			switch action {
 			case "releases":
-				err = downloads.refreshReleases(ctx, in.Token)
+				err = downloads.refreshReleases(ctx)
 				if err == nil && len(downloads.releases) == 0 {
 					message = "No published installer packages are available."
 				}
 			case "chart":
-				err = downloads.refreshChart(ctx, in.Token)
+				err = downloads.refreshChart(ctx)
 				if err == nil {
 					chartResult = "Chart updated"
 				} else {
 					chartError = err.Error()
 				}
 			case "download":
-				err = downloads.download(ctx, in.ID, in.Token)
+				err = downloads.download(ctx, in.ID)
 				if err == nil {
 					message = "Release saved for offline use."
-					if chartErr := downloads.refreshChart(ctx, in.Token); chartErr != nil {
+					if chartErr := downloads.refreshChart(ctx); chartErr != nil {
 						chartError = chartErr.Error()
 					} else {
 						chartResult = "Chart updated"
 					}
 				}
 			}
-			if err != nil {
+			if err != nil && action != "chart" {
 				message = err.Error()
 			}
 			view := downloads.view(message)
@@ -130,6 +131,11 @@ func main() {
 		case "local-keys":
 			reply(inspection{Result: localKeyStatus(openLocalAgent)})
 		case "install":
+			if !vehicle.TryLock() {
+				reply(outcome{Message: "Another vehicle operation is running."})
+				return
+			}
+			defer vehicle.Unlock()
 			var in request
 			r.Body = http.MaxBytesReader(w, r.Body, 2048)
 			decoder := json.NewDecoder(r.Body)
@@ -160,6 +166,16 @@ func main() {
 			}
 			reply(perform(in, build))
 		case "quit":
+			if !library.TryLock() {
+				reply(outcome{Message: "A download library operation is running."})
+				return
+			}
+			if !vehicle.TryLock() {
+				library.Unlock()
+				reply(outcome{Message: "A vehicle operation is running."})
+				return
+			}
+			// Reserve both operations until exit so a new install cannot start.
 			reply(inspection{Result: "Installer closed."})
 			time.AfterFunc(300*time.Millisecond, func() { os.Exit(0) })
 		default:

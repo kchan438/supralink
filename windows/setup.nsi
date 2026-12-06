@@ -27,14 +27,14 @@ Section
   SetShellVarContext current
   SetOutPath "$INSTDIR"
   ${If} ${IsNativeARM64}
-    File "${STAGING}/arm64/SupraLinkInstaller.exe"
-    File "${STAGING}/arm64/WebView2Loader.dll"
+    File "${STAGING}\arm64\SupraLinkInstaller.exe"
+    File "${STAGING}\arm64\WebView2Loader.dll"
   ${Else}
-    File "${STAGING}/x64/SupraLinkInstaller.exe"
-    File "${STAGING}/x64/WebView2Loader.dll"
+    File "${STAGING}\x64\SupraLinkInstaller.exe"
+    File "${STAGING}\x64\WebView2Loader.dll"
   ${EndIf}
   SetOutPath "$INSTDIR\Licenses"
-  File "${STAGING}/Licenses/*"
+  File "${STAGING}\Licenses\*"
   SetOutPath "$INSTDIR"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortCut "$SMPROGRAMS\SupraLink Installer.lnk" "$INSTDIR\SupraLinkInstaller.exe"

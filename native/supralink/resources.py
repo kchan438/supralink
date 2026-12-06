@@ -8,37 +8,43 @@ from xml.etree import ElementTree as ET
 from zipfile import ZipFile, ZIP_DEFLATED
 from PIL import Image, ImageDraw, ImageFont
 from topic_art import ART, export as export_topics
-from footer_layout import BUTTON_WIDTH, TAB_ACTIONS, button_left
+from footer_layout import BUTTON_GAP, BUTTON_WIDTH, TAB_ACTIONS, button_left
 from readout_art import AMBER, BLUE, CAPTION, GREEN, LAYOUT, RED, WHITE, export_atlas
 from tire_menu import add_tire_menus
 
 W, H = 1172, 400
 BG, PANEL, EDGE, TRACK = "#000000", "#010303", "#175363", "#0D252D"
 
-def write_fine_boost_frames(archive):
-    # Reuse the packaged dial face so intermediate positions match its typography.
-    face = Image.open(BytesIO(archive.read("51000.png"))).convert("RGBA")
-    for degree in range(271):
-        if degree % 3 == 0:
-            continue
-        im = face.copy()
-        draw = ImageDraw.Draw(im)
-        end = 90 + degree
-        draw.arc((15, 4, 343, 332), min(180, end), max(180, end), fill=BLUE, width=22)
-        for angle in (180, end):
-            x = 179 + 153 * math.cos(math.radians(angle))
-            y = 168 + 153 * math.sin(math.radians(angle))
-            draw.ellipse((x-10, y-10, x+10, y+10), fill=BLUE)
-        frame = BytesIO()
-        im.save(frame, format="PNG")
-        archive.writestr(f"{55000+degree}.png", frame.getvalue())
+def dial_point(radius, degree):
+    angle = math.radians(degree)
+    return 179 + radius * math.cos(angle), 168 + radius * math.sin(angle)
+
+def neutral_dial(font):
+    face = Image.new("RGBA", (358, 337))
+    draw = ImageDraw.Draw(face)
+    def cap(point, radius, color):
+        x, y = point
+        draw.ellipse((x-radius, y-radius, x+radius, y+radius), fill=color)
+    draw.arc((15, 4, 343, 332), 90, 360, fill=TRACK, width=22)
+    for angle in (90, 360):
+        cap(dial_point(153, angle), 10, TRACK)
+    for angle in list(range(90, 181, 9)) + [225, 270, 315, 360]:
+        major = angle % 90 == 0
+        p, q = dial_point(110 if major else 122, angle), dial_point(134, angle)
+        width = 6 if major else 4
+        draw.line((p, q), fill=CAPTION, width=width)
+        for point in (p, q):
+            cap(point, width//2, CAPTION)
+    for v, tick in enumerate(("-1", "0", "1", "2")):
+        draw.text(dial_point(91, 90 + 90*v), tick, font=font, fill=CAPTION, anchor="mm")
+    return face
 
 def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temperature_profiles.json")):
     out.mkdir(parents=True, exist_ok=True)
     fonts = {s: ImageFont.truetype(font, s) for s in (13,16,18,20,24,30)}
     tree = ET.ElementTree(ET.Element("pluginApps"))
     app = ET.SubElement(tree.getroot(), "pluginApp", applicationType="VehicleInformation", applicationWeight="210", text="SupraLink")
-    entry = ET.SubElement(app,"entryButton",id="1",action="10")
+    entry = ET.SubElement(app,"entryButton",id="1",action="10",previewModel="154")
     ET.SubElement(ET.SubElement(entry,"properties"),"property",id="23",value="2")
     actions = ET.SubElement(app,"actions")
     ET.SubElement(actions,"hmiAction",id="10",target="100")
@@ -79,9 +85,9 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
             ET.SubElement(props,"property",id="2",value="false")
             ET.SubElement(props,"property",id="3",value="true")
         return props
-    def pic(slot, first,x,y,w,h):
+    def pic(slot,x,y,w,h):
         model=70+slot
-        ET.SubElement(models,"imageIdModel",id=str(model),imageId=str(first))
+        ET.SubElement(models,"raImageModel",id=str(model))
         component("image",210+slot,x,y,w,h,model=str(model))
     def canvas(size):
         return Image.new("RGBA",size,(0,0,0,0))
@@ -121,46 +127,22 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
             d.text((left+(220 if right else 12),top+6),corner,font=fonts[16],fill=CAPTION,anchor="rt" if right else "lt")
             tx=left+(24 if right else 207)
             d.rounded_rectangle((tx-19,top+27,tx+19,top+89),radius=10,fill="#465561")
-        store(z,5100,im); pic(7,5100,0,0,W,H)
+        im.alpha_composite(neutral_dial(fonts[24]), (18, 32))
+        store(z,5100,im); pic(7,0,0,W,H)
         for i,c in enumerate(("#465561",BLUE,GREEN,"#FF801E",RED)):
             tire=canvas((41,65))
             ImageDraw.Draw(tire).rounded_rectangle((1,1,39,63),10,fill=c)
             store(z,51900+i,tire)
         for i in range(4):
-            pic(9+i,51900,701+238*(i%2)+(24 if i%2 else 207)-20,216+103*(i//2),41,65)
+            pic(9+i,701+238*(i%2)+(24 if i%2 else 207)-20,216+103*(i//2),41,65)
         for j in range(92):
-            im=canvas((358,337)); d=ImageDraw.Draw(im)
-            cx,cy=179,168
-            def polar(radius,deg):
-                a=math.radians(deg)
-                return (cx+radius*math.cos(a),cy+radius*math.sin(a))
-            def cap(point,r,color):
-                x,y=point
-                d.ellipse((x-r,y-r,x+r,y+r),fill=color)
-            rect=(cx-164,cy-164,cx+164,cy+164)
-            d.arc(rect,90,360,fill=TRACK,width=22)
-            for end in (90,360): cap(polar(153,end),10,TRACK)
+            marker=canvas((358,337))
             if j:
-                end=90+3*(j-1)
-                d.arc(rect,min(180,end),max(180,end),fill=BLUE,width=22)
-                for angle in (180,end): cap(polar(153,angle),10,BLUE)
-            for angle in list(range(90,181,9))+[225,270,315,360]:
-                major=angle%90==0
-                p,q=polar(110 if major else 122,angle),polar(134,angle)
-                width=6 if major else 4
-                d.line((p,q),fill=CAPTION,width=width)
-                for point in (p,q): cap(point,width//2,CAPTION)
-            for v,tick in enumerate(("-1","0","1","2")):
-                d.text(polar(91,90+90*v),tick,font=fonts[24],fill=CAPTION,anchor="mm")
-            store(z,51000+j,im)
-            marker=canvas(im.size)
-            if j:
-                x,y=polar(153,90+3*(j-1))
+                x,y=dial_point(153,90+3*(j-1))
                 ImageDraw.Draw(marker).ellipse((x-10,y-10,x+10,y+10),fill=AMBER)
             store(z,51800+j,marker)
-        write_fine_boost_frames(z)
-        pic(0,51000,18,32,358,337)
-        pic(8,51800,18,32,358,337)
+        pic(0,18,32,358,337)
+        pic(8,18,32,358,337)
         for idx,(color,x) in enumerate(((BLUE,449),(RED,426))):
             for j in range(299):
                 im=canvas((12,298)); d=ImageDraw.Draw(im)
@@ -168,7 +150,7 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
                 if j>1: d.rounded_rectangle((1,298-j,10,297),min(3,(j-1)//2),fill=color)
                 if not j: d.line((2,293,9,288),fill=CAPTION,width=2)
                 store(z,53000+idx*300+j,im)
-            pic(1+idx,53000+idx*300,x,56,12,298)
+            pic(1+idx,x,56,12,298)
         for j in range(42):
             im=canvas((213,20)); d=ImageDraw.Draw(im)
             for x,end,c in [(2,46,BLUE),(48,166,GREEN),(168,210,RED)]:
@@ -176,7 +158,7 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
             if j:
                 x=3+round((j-1)*205/40); d.polygon([(x-5,1),(x+5,1),(x,8)],fill=WHITE)
             store(z,51400+j,im)
-        for i in range(3): pic(3+i,51400,947,26+56*i,213,20)
+        for i in range(3): pic(3+i,947,26+56*i,213,20)
         for j in range(16):
             im=canvas((W,12)); d=ImageDraw.Draw(im)
             if j!=15:
@@ -186,7 +168,7 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
                     if j==14: c=TRACK
                     d.rounded_rectangle((n*98,2,min(W-1,n*98+91),9),3,fill=c)
             store(z,51600+j,im)
-        pic(6,51600,0,0,W,12)
+        pic(6,0,0,W,12)
     for i,(x,y,w,h,align,face) in enumerate(LAYOUT):
         model=110+i
         ET.SubElement(models,"raImageModel",id=str(model))
@@ -196,12 +178,13 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
     with ZipFile(out/"BoostDeck_ALL_Images.zip","a",ZIP_DEFLATED) as z:
         for i in range(len(TAB_ACTIONS)):
             z.write(ART/f"footer-{i}.png",f"{52000+i}.png")
-    ET.SubElement(models,"imageIdModel",id="151",imageId="52000")
+    ET.SubElement(models,"raImageModel",id="151")
     component("image",281,0,400,W,46,model="151")
     for i, action in enumerate(TAB_ACTIONS):
-        # The unlinked J29 list cursor offsets its vertical position by 7 px.
-        # Leave space above it while keeping the native touch and focus target.
-        props=component("button",350+i,button_left(i,len(TAB_ACTIONS),W)+5,409,BUTTON_WIDTH-10,32,
+        # Give each icon the full space halfway to its neighbors, including the
+        # top and bottom of the selected tab's visible background.
+        left = button_left(i, len(TAB_ACTIONS), W) - BUTTON_GAP // 2
+        props=component("button",350+i,left,400,BUTTON_WIDTH+BUTTON_GAP,46,
                         action=str(action),selectAction=str(action),text=" ")
         ET.SubElement(props,"property",id="25",value="1")
     # Buttons provide native controller/touch actions above the display layers.

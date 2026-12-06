@@ -58,6 +58,8 @@ static inline void factory_apply(struct snapshot *out,const struct factory_tires
     for(unsigned k=0;k<2;k++) {
         if(!factory_fresh(f->read_at[k],now,FACTORY_TTL_MS)) continue;
         for(unsigned i=0;i<4;i++) {
+            unsigned channel=FL_P+2*i+k;
+            if(out->valid & BIT(channel)) continue;
             unsigned raw=f->raw[k][i];
             if(raw>=0xfffe || (!k && raw==0xfffc)) continue;
             double v;
@@ -76,22 +78,23 @@ static inline void factory_apply(struct snapshot *out,const struct factory_tires
                 }
                 if(v>100) continue;
             }
-            put(out,FL_P+2*i+k,v);
+            put(out,channel,v);
         }
     }
 }
 
-static inline int hsfz_tire_source(const struct snapshot *primary,uint64_t now) {
-    return factory_fresh(primary->time,now,DIAGNOSTIC_TTL_MS) &&
-           !(primary->recent_tires & SNAPSHOT_DME_MOST);
+static inline uint64_t hsfz_tire_fields(const struct snapshot *primary,uint64_t now) {
+    if(primary->page || (primary->recent_tires & SNAPSHOT_DME_MOST) ||
+       !factory_fresh(primary->time,now,DIAGNOSTIC_TTL_MS)) return 0;
+    return primary->valid & WHEEL_BITS;
 }
 static inline void select_tire_source(struct snapshot *out,const struct snapshot *primary,
                                       const struct factory_tires *factory,uint64_t now) {
     *out=*primary;
     if(!factory_fresh(primary->time,now,DIAGNOSTIC_TTL_MS)) out->valid=0;
-    if(hsfz_tire_source(primary,now)) return;
-    out->valid &= ~WHEEL_BITS;
-    out->recent_tires=0;
-    factory_apply(out,factory,now);
+    uint64_t fields=hsfz_tire_fields(primary,now);
+    out->valid=(out->valid & ~WHEEL_BITS) | fields;
+    if(!fields) out->recent_tires=0;
+    if(fields!=WHEEL_BITS) factory_apply(out,factory,now);
 }
 #endif

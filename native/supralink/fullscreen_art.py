@@ -1,7 +1,7 @@
 """Share the dashboard image database and widget positions with QNX Screen."""
-from copy import deepcopy
 from io import BytesIO
 from pathlib import Path
+import struct
 import sys
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
@@ -13,46 +13,47 @@ from footer_layout import TAB_ACTIONS
 
 def add_view(app):
     ET.SubElement(app.find("models"), "raBoolModel", id="153")
+    ET.SubElement(app.find("models"), "raPreviewModel", id="154", modelType="StatePreview", previewState="100")
     actions = app.find("actions")
-    actions.append(ET.Element("hmiAction", id="61", target="102"))
-    actions.append(ET.Element("hmiAction", id="62", target="100"))
+    ET.SubElement(actions, "raAction", id="63")
     states = app.find("hmiStates")
+    root = states.find("hmiState[@id='100']")
     events = ET.Element("events")
     app.insert(list(app).index(states), events)
     for page in range(len(TAB_ACTIONS)):
-        ET.SubElement(events, "focusEvent", id=str(2400 + page), target=str(2350 + page))
-    standard = states.find("hmiState[@id='100']")
-    expanded = deepcopy(standard)
-    expanded.attrib.update(id="102", parentId="100")
-    for widget in expanded.findall("components/*"):
-        widget.set("id", str(2000 + int(widget.get("id"))))
-        # A press selects a tab. Initial focus on entry must preserve the page.
-        widget.attrib.pop("selectAction", None)
-        if widget.tag=="button":
-            props={p.get("id"):p for p in widget.findall("properties/property")}
-            for key,source,target,offset in (("20",1172,1280,24),("21",446,480,13),
-                                             ("9",1172,1280,0),("10",446,480,0)):
-                prop=props[key]
-                prop.set("value",str(round((int(prop.get("value"))-offset)*target/source)))
-    for tab in standard.findall("components/button[@selectAction]"):
-        tab.attrib.pop("selectAction")
-    options = expanded.find("optionComponents")
-    options.clear()
-    ET.SubElement(options, "checkbox", id="2302", action="62", model="153", text="SupraLink on full screen")
-    ET.SubElement(standard.find("optionComponents"), "checkbox", id="302",
-                  action="61", model="153", text="SupraLink on full screen")
-    states.append(expanded)
+        button = root.find(f"components/button[@id='{350 + page}']")
+        selection = str(2480 + page)
+        ET.SubElement(events, "focusEvent", id=str(2500 + page), target=button.get("id"))
+        ET.SubElement(actions, "raAction", id=selection)
+        button.set("selectAction", selection)
+    ET.SubElement(root.find("optionComponents"), "checkbox", id="302", action="63",
+                  model="153", text="SupraLink on full screen")
+
+
+def sprite_png(image):
+    """Use a single IDAT with unfiltered RGBA rows, shared by RHMI and Screen."""
+    def chunk(kind, data):
+        return (struct.pack(">I", len(data)) + kind + data
+                + struct.pack(">I", zlib.crc32(kind + data)))
+
+    stride = image.width * 4
+    pixels = image.tobytes()
+    rows = b"".join(b"\0" + pixels[i:i+stride] for i in range(0, len(pixels), stride))
+    header = struct.pack(">IIBBBBB", image.width, image.height, 8, 6, 0, 0, 0)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
+            + chunk(b"IDAT", zlib.compress(rows, 6)) + chunk(b"IEND", b""))
 
 
 def build(payload, dest):
-    state = ET.parse(payload/"BoostDeck.xml").find(".//hmiState[@id='100']")
+    tree = ET.parse(payload/"BoostDeck.xml")
+    state = tree.find(".//hmiState[@id='100']")
     with dest.open("w") as out, ZipFile(payload/"BoostDeck_ALL_Images.zip") as images:
         specs = []
         offset = 0
         out.write("static const unsigned char packed[]={\n")
         for key in sorted(int(Path(n).stem) for n in images.namelist()):
             img = Image.open(BytesIO(images.read(f"{key}.png"))).convert("RGBA")
-            data = zlib.compress(img.tobytes(), 6)
+            data = sprite_png(img)
             specs.append((key, img.width, img.height, offset, len(data)))
             for i in range(0, len(data), 64):
                 out.write(",".join(map(str, data[i:i+64])) + ",\n")
@@ -65,6 +66,24 @@ def build(payload, dest):
             props = {int(p.get("id")): int(p.get("value")) for p in
                      img.findall("properties/property") if p.get("id") in ("20","21")}
             out.write("{%s,%d,%d},\n" % (img.get("model"),props[20]-24,props[21]-13))
+        out.write("};\n")
+        out.write("static const ButtonBounds buttonBounds[]={\n")
+        for button in state.findall("components/button"):
+            props = {p.get("id"): int(p.get("value")) for p in button.findall("properties/property")
+                     if p.get("id") in ("20", "21", "9", "10")}
+            x, y, w, h = (props[key] for key in ("20", "21", "9", "10"))
+            if int(button.get("action")) in TAB_ACTIONS:
+                # Footer actions are local to the ID6 dashboard at (180,62)
+                # on its logical 1440 x 540 canvas. Both the canvas and the
+                # fullscreen artwork scale to the physical CID at presentation.
+                width, height, origin_x, origin_y = 1440, 540, 180, 62
+            else:
+                width, height, origin_x, origin_y = 1280, 480, 0, 0
+            left, right = (round((edge-24)*width/1172)-origin_x for edge in (x, x+w))
+            top, bottom = (round((edge-13)*height/446)-origin_y for edge in (y, y+h))
+            full = (left, top, right-left, bottom-top)
+            bounds = (",".join(map(str, rect)) for rect in ((x, y, w, h), full))
+            out.write("{%s,{%s},{%s}},\n" % (button.get("id"), *bounds))
         out.write("};\n")
 
 

@@ -88,6 +88,7 @@ private:
 
 // --- Variant type tags (from ObjectContainer<T>::type() constants)
 template <class T> struct VariantTag;                                   // primary (undefined)
+template <> struct VariantTag<bool>                { enum { value = 19 }; };  // 0x13
 template <> struct VariantTag< BasicString<char> > { enum { value = 34 }; };  // 0x22
 template <> struct VariantTag< TextID >            { enum { value = 40 }; };  // 0x28
 

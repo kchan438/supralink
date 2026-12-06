@@ -5,6 +5,7 @@ extern "C" int uncompress(unsigned char*,unsigned long*,const unsigned char*,uns
 extern "C" int snprintf(char*,__SIZE_TYPE__,const char*,...);
 namespace topics {
 enum { WIDTH=1172, HEIGHT=400, PIXELS=WIDTH*HEIGHT };
+enum PageMotion { Slide, Immediate };
 enum Operation { VALUE, BAR, THERMAL, STATUS, SCALE, SIGNEDBAR, DELTA };
 struct Slot { int page,kind,key,x,y,width,size; double low,high; };
 struct Glyph { unsigned offset,width; };
@@ -15,21 +16,26 @@ struct Backplate { const unsigned char* data; unsigned size; };
 namespace topics {
 struct Screen {
     unsigned char back[PIXELS], next[PIXELS], prior[PIXELS], raw[PIXELS+HEIGHT], png[PIXELS+4096];
-    int page, direction;
+    int page, direction, backgroundPage;
     uint64_t began;
     snapshot painted;
     unsigned long lastHash, meterHash;
     bool hasFrame, force;
-    Screen():page(0),direction(0),began(0),painted(),lastHash(0),meterHash(0),hasFrame(false),force(true) {
+    Screen():page(0),direction(0),backgroundPage(0),began(0),painted(),lastHash(0),meterHash(0),hasFrame(false),force(true) {
         memset(next,0,PIXELS); memset(back,0,PIXELS);
     }
-    void select(int target,uint64_t now) {
+    void select(int target,uint64_t now,PageMotion motion=Slide) {
         if(target<0 || target>=int(sizeof art/sizeof art[0]) || target==page) return;
-        memcpy(prior,next,PIXELS);
-        direction=target>page?1:-1; page=target; began=now; force=true;
-        unsigned long size=PIXELS;
-        if(page==0 || uncompress(back,&size,art[page].data,art[page].size)!=0 || size!=PIXELS)
-            memset(back,0,PIXELS);
+        direction=0;
+        if(motion==Slide) {
+            // Continue an interrupted slide from the last visible frame.
+            if(hasFrame) {
+                for(unsigned y=0;y<HEIGHT;++y)
+                    memcpy(prior+y*WIDTH,raw+y*(WIDTH+1)+1,WIDTH);
+            } else memcpy(prior,next,PIXELS);
+            direction=target>page?1:-1;
+        }
+        page=target; began=now; force=true;
     }
     static unsigned ink(int band,int shade=16) { return 145+16*band+shade-1; }
     void rect(int x,int y,int w,int h,int color) {
@@ -64,7 +70,9 @@ struct Screen {
         Reading a=v.r[k]; if(!a.ok) return 0;
         double n=a.value;
         if(k>=IGN_FIRE_ANGLE_CYL_1 && k<=IGN_FIRE_ANGLE_CYL_6) {
-            double d=n-v.median.value; if(d<0) d=-d;
+            Reading delta=v.deviation[k-IGN_FIRE_ANGLE_CYL_1];
+            if(!delta.ok) return 1;
+            double d=delta.value; if(d<0) d=-d;
             return d>=6?4:d>=3?3:1;
         }
         if(k==OIL_PRESSURE_MARGIN) return n<0?4:2;
@@ -93,7 +101,8 @@ struct Screen {
             Reading marker;
             if(k==OIL_PRESSURE) marker=v.r[OIL_PRESSURE_MIN];
             if(k==WATER_PUMP_ACTUAL) marker=v.r[WATER_PUMP_TARGET];
-            if(k>=IGN_FIRE_ANGLE_CYL_1 && k<=IGN_FIRE_ANGLE_CYL_6) marker=v.median;
+            if(k>=IGN_FIRE_ANGLE_CYL_1 && k<=IGN_FIRE_ANGLE_CYL_6 &&
+               v.deviation[k-IGN_FIRE_ANGLE_CYL_1].ok) marker=v.median;
             if(marker.ok) rect(s.x+int(scale(marker.value,low,high)*(s.width-2)),s.y-4,2,s.size+8,ink(3));
             return;
         }
@@ -105,7 +114,8 @@ struct Screen {
             label(s.x,s.y,s.size,0,text,s.width); return;
         }
         if(s.kind==DELTA) {
-            if(a.ok) snprintf(text,sizeof text,"~ %+.1f^",n-v.median.value);
+            Reading delta=v.deviation[k-IGN_FIRE_ANGLE_CYL_1];
+            if(delta.ok) snprintf(text,sizeof text,"~ %+.1f^",delta.value);
             else snprintf(text,sizeof text,"--");
             label(s.x,s.y,s.size,c,text,s.width); return;
         }
@@ -126,33 +136,51 @@ struct Screen {
         label(s.x+used+8,s.y+s.size*43/100,small,0,unit,s.width-used-8);
     }
     void paintMeter(const gm::View&);
-    unsigned draw(const snapshot& data,bool fahrenheit,uint64_t now,const gm::View* meter=0) {
+    bool render(const snapshot& data,bool fahrenheit,uint64_t now,const gm::View* meter=0) {
         uint64_t relevant=data.valid & page_channels(page);
         bool changed=page && relevant!=(painted.valid & page_channels(page));
         for(unsigned ch=0;page && !changed && ch<CHANNELS;++ch)
             if((relevant & BIT(ch)) && data.value[ch]!=painted.value[ch]) changed=true;
+        uint64_t comparable=page==4 ? comparable_cylinders(&data,now) : 0;
+        if(page==4) {
+            if(comparable!=painted.ignition.comparable ||
+               (comparable && data.ignition.median!=painted.ignition.median)) changed=true;
+            for(unsigned i=0;!changed && i<6;++i)
+                if((comparable & (1u<<i)) && data.ignition.deviation[i]!=painted.ignition.deviation[i])
+                    changed=true;
+        }
         if(page==G_METER_PAGE) {
             unsigned long hash=meter?crc32(0,(const unsigned char*)meter,sizeof *meter):0;
             changed=hash!=meterHash;
             meterHash=hash;
         }
-        if(!force && !direction && !changed) return 0;
+        if(!force && !direction && !changed) return false;
+        if(backgroundPage!=page) {
+            // Read the latest selected page once even if several detents arrived
+            // between presentations.
+            unsigned long size=PIXELS;
+            if(!page || uncompress(back,&size,art[page].data,art[page].size)!=0 || size!=PIXELS)
+                memset(back,0,PIXELS);
+            backgroundPage=page;
+        }
         if(force || changed) {
             memcpy(next,back,PIXELS);
             if(page==G_METER_PAGE) {
                 static const gm::View missing={};
                 paintMeter(meter?*meter:missing);
             } else if(page) {
-                Values values(data);
+                Values values(data,comparable);
                 for(unsigned i=0;i<sizeof slots/sizeof slots[0];++i)
                     if(slots[i].page==page) paint(slots[i],values,fahrenheit);
             }
             painted=data;
+            painted.ignition.comparable=comparable;
         }
         force=false;
         int dx=0;
         if(direction) {
-            double t=now-began>=320?1:double((unsigned)(now-began))/320.;
+            const uint64_t elapsed=now>=began?now-began:0;
+            double t=elapsed>=320?1:double((unsigned)elapsed)/320.;
             dx=int(WIDTH*(1-t)*(1-t)+.5);
             if(!dx) direction=0;
         }
@@ -166,7 +194,11 @@ struct Screen {
             else { memcpy(dest,current+dx,WIDTH-dx); memcpy(dest+WIDTH-dx,old+WIDTH-dx,dx); }
         }
         unsigned long hash=crc32(0,raw,sizeof raw);
-        if(hasFrame && hash==lastHash) return 0;
+        if(hasFrame && hash==lastHash) return false;
+        hasFrame=true; lastHash=hash;
+        return true;
+    }
+    unsigned encode() {
         unsigned char hdr[13]={0},alpha=0;
         readout::word(hdr,WIDTH); readout::word(hdr+4,HEIGHT); hdr[8]=8; hdr[9]=3;
         const unsigned char sig[]={137,80,78,71,13,10,26,10};
@@ -174,10 +206,15 @@ struct Screen {
         unsigned char *p=readout::chunk(png+8,"IHDR",hdr,13);
         p=readout::chunk(p,"PLTE",palette,sizeof palette); p=readout::chunk(p,"tRNS",&alpha,1);
         unsigned long capacity=sizeof png-(p-png)-24;
-        if(compress2(p+8,&capacity,raw,sizeof raw,1)) return 0;
+        if(compress2(p+8,&capacity,raw,sizeof raw,1)) {
+            hasFrame=false; force=true;
+            return 0;
+        }
         p=readout::chunk(p,"IDAT",p+8,capacity);
-        hasFrame=true; lastHash=hash;
         return readout::chunk(p,"IEND",0,0)-png;
+    }
+    unsigned draw(const snapshot& data,bool fahrenheit,uint64_t now,const gm::View* meter=0) {
+        return render(data,fahrenheit,now,meter)?encode():0;
     }
 };
 }

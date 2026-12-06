@@ -1,5 +1,6 @@
 #ifndef SUPRALINK_TOPIC_VALUES_H
 #define SUPRALINK_TOPIC_VALUES_H
+#include "ignition_sweep.h"
 namespace topics {
 struct Reading {
     double value;
@@ -14,8 +15,8 @@ inline bool temperature(int key) {
 inline bool deltaTemp(int key) { return key==HEAT_SOAK_DELTA || key==COOLANT_RADIATOR_DELTA; }
 inline double toF(double c) { return c*1.8+32; }
 struct Values {
-    Reading r[KEY_COUNT],median;
-    Values(const snapshot& s) {
+    Reading r[KEY_COUNT],median,deviation[6];
+    Values(const snapshot& s,uint64_t comparable) {
         static const int channelsForKey[]={PRESSURE,-1,-1,OIL,::RPM,COOLANT,RADIATOR,-1,-1,
             PUMP_TARGET,PUMP_ACTUAL,PUMP_AMPS,INTAKE,OUTSIDE,-1,MANIFOLD,
             CYL1,CYL2,CYL3,CYL4,CYL5,CYL6,IGN_OUTPUT,IGN_ACTUAL,IGN_TARGET};
@@ -42,14 +43,10 @@ struct Values {
         }
         if(r[INTAKE_TEMP].ok && r[AMBIENT_TEMP].ok)
             r[HEAT_SOAK_DELTA]=Reading(r[INTAKE_TEMP].value-r[AMBIENT_TEMP].value,true);
-        double sorted[6]; unsigned n=0;
-        for(int i=IGN_FIRE_ANGLE_CYL_1;i<=IGN_FIRE_ANGLE_CYL_6;++i) {
-            if(!r[i].ok) continue;
-            unsigned j=n++;
-            while(j && sorted[j-1]>r[i].value) { sorted[j]=sorted[j-1]; --j; }
-            sorted[j]=r[i].value;
-        }
-        if(n) median=Reading((sorted[n/2]+sorted[(n-1)/2])*.5,true);
+        if(comparable) median=Reading(s.ignition.median,true);
+        for(unsigned i=0;i<6;++i)
+            if((comparable & (1u<<i)) && r[IGN_FIRE_ANGLE_CYL_1+i].ok)
+                deviation[i]=Reading(s.ignition.deviation[i],true);
     }
 };
 }

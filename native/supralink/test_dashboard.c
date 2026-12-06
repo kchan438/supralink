@@ -41,6 +41,16 @@ int main(void) {
     double c;
     for(unsigned i=0;i<sizeof channels/sizeof channels[0];++i) {
         assert(!scalar_value(channels+i,tire,channels[i].bytes-1,&c));
+        if(channels[i].channel==OIL) {
+            for(unsigned raw=254;raw<=256;++raw) {
+                unsigned char encoded[2]={(unsigned char)(raw>>8),(unsigned char)raw};
+                assert(scalar_value(channels+i,encoded,2,&c) && c==raw*.75-48);
+            }
+        }
+        if(channels[i].channel==INTAKE) {
+            unsigned char missing=255;
+            assert(!scalar_value(channels+i,&missing,1,&c));
+        }
     }
     puts("PASS: shift lights, independent wheel fields and scalar lengths");
     return 0;

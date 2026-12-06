@@ -1,0 +1,44 @@
+#ifndef SUPRALINK_DASHBOARD_PREFERENCES_H
+#define SUPRALINK_DASHBOARD_PREFERENCES_H
+#include "guest_io.h"
+
+struct DashboardPreferences {
+    enum { Fullscreen = 1u << 11 };
+    // Preserve both versions of the on-disk record, including the legacy calibration.
+    unsigned bits;
+    int legacyTravel[2];
+
+    DashboardPreferences():bits(1),legacyTravel() {}
+    bool fullscreen() const { return (bits & Fullscreen)!=0; }
+    bool showFullscreen(bool visible,bool focused) const { return fullscreen() && visible && focused; }
+
+#if __STDC_HOSTED__
+    typedef FILE File;
+#else
+    typedef void File;
+#endif
+    void load(const char* path) {
+        File* f=fopen(path,"rb");
+        if(!f) return;
+        DashboardPreferences record;
+        unsigned n=fread(&record,1,sizeof record,f);
+        char extra;
+        if((n==sizeof bits || n==sizeof record) && !fread(&extra,1,1,f) && record.bits<(Fullscreen<<1))
+            *this=record;
+        fclose(f);
+    }
+    bool save(const char* path,const char* temporary) const {
+        File* f=fopen(temporary,"wb");
+        if(!f) return false;
+        bool written=fwrite(this,sizeof *this,1,f)==1;
+        return fclose(f)==0 && written && rename(temporary,path)==0;
+    }
+    bool toggleFullscreen(const char* path,const char* temporary) {
+        DashboardPreferences next=*this;
+        next.bits^=Fullscreen;
+        if(!next.save(path,temporary)) return false;
+        *this=next;
+        return true;
+    }
+};
+#endif

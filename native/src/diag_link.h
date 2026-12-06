@@ -35,8 +35,9 @@ int  diag_link_request(struct diag_link *, unsigned ecu, const unsigned char *ud
                        unsigned timeout_ms, unsigned *negative);
 void diag_link_drop(struct diag_link *);       /* HSFZ: release fd+lock, retry later; MOST: no-op */
 int  diag_link_on_most(const struct diag_link *);
-/* 1 restored, 0 retry later, -1 retire this worker after failed tunnel teardown. */
-int  diag_link_restore_hsfz(struct diag_link *);
+/* Take ownership of an already verified HSFZ socket. 1 restored, 0 when no longer
+   eligible, -1 to retire this worker after failed tunnel teardown. */
+int  diag_link_restore_hsfz(struct diag_link *, int fd);
 int  diag_link_lost(const struct diag_link *); /* MOST link gone: a loop worker should exit 1 */
 /* Session mode on HSFZ: 1 when the lease should go to a waiting worker; the link has then released it
    and backs off. 0 on MOST. */

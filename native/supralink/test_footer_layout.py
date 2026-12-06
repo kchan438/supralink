@@ -9,41 +9,57 @@ class FooterLayoutTest(unittest.TestCase):
         payload = Path(__file__).resolve().parents[2] / "installer/payload/BoostDeck"
         cls.app = ET.parse(payload / "BoostDeck.xml").getroot().find("pluginApp")
 
+    def test_entry_and_fullscreen_option_route_through_app_actions(self):
+        entry = self.app.find("entryButton")
+        self.assertEqual(entry.get("action"), "10")
+        root = self.app.find("hmiStates/hmiState[@id='100']")
+        navigate = self.app.find("actions/hmiAction[@id='10']")
+        self.assertIsNotNone(navigate, "entry should open the same dashboard root in either mode")
+        self.assertEqual(navigate.get("target"), root.get("id"))
+        self.assertIsNone(root.get("parentId"))
+        self.assertIsNone(self.app.find("hmiStates/hmiState[@id='102']"))
+        self.assertEqual(self.app.find(f"models/raPreviewModel[@id='{entry.get('previewModel')}']").get("previewState"), "100")
+        options = root.findall("optionComponents/checkbox[@model='153']")
+        self.assertEqual(len(options), 1)
+        self.assertIsNotNone(self.app.find(f"actions/raAction[@id='{options[0].get('action')}']"))
+        self.assertEqual({item.get("text") for item in root.findall("optionComponents/*")},
+                         {"Tire temperature", "Tire pressure", "Toggle shift lights", "SupraLink on full screen"})
+
     def test_only_dashboard_states_disable_the_cursor_link(self):
         states = self.app.findall("hmiStates/hmiState")
         self.assertEqual({state.get("id") for state in states
-                          if state.get("disableCursorLink") == "true"}, {"100", "102"})
+                          if state.get("disableCursorLink") == "true"}, {"100"})
 
-    def test_footer_focus_and_touch_share_six_targets_with_theme_clearance(self):
-        # y coordinates are in each native state's coordinate system. The J29
-        # default cursor rectangle offsets the supplied vertical position by 7.
-        for state_id, first_id, footer_top, bottom in [(100, 350, 413, 459), (102, 2350, 430, 480)]:
-            with self.subTest(state=state_id):
-                buttons = self.app.findall(f"hmiStates/hmiState[@id='{state_id}']/components/button")
-                focusable = []
-                previous_right = 0
-                for button in buttons:
-                    props = {int(p.get("id")): p.get("value") for p in button.findall("properties/property")}
-                    if props.get(2) == "false":
-                        continue
-                    focusable.append(int(button.get("id")))
-                    self.assertEqual(int(button.get("action")), (48,49,50,51,52,54)[len(focusable)-1])
-                    self.assertEqual(props[25], "1")
-                    x, y, width, height = (int(props[key]) for key in (20, 21, 9, 10))
-                    self.assertGreater(x, previous_right)
-                    self.assertGreaterEqual(width, 54)
-                    self.assertGreaterEqual(height, 32)
-                    self.assertGreater(y - 7, footer_top)
-                    self.assertLessEqual(y + height, bottom)
-                    previous_right = x + width
-                self.assertEqual(focusable, list(range(first_id, first_id + 6)))
+    def test_rotation_dispatches_selection_separately_from_a_press(self):
+        actions = {a.get("id") for a in self.app.findall("actions/raAction")}
+        for page in range(6):
+            with self.subTest(page=page):
+                button = self.app.find(f"hmiStates/hmiState[@id='100']/components/button[@id='{350 + page}']")
+                selection = button.get("selectAction")
+                self.assertEqual(selection, str(2480 + page))
+                self.assertIn(selection, actions)
+                self.assertNotEqual(selection, button.get("action"))
 
-    def test_fullscreen_focus_events_target_each_page_button(self):
+    def test_footer_targets_cover_whole_icon_slots_without_gaps(self):
+        buttons = self.app.findall("hmiStates/hmiState[@id='100']/components/button")
+        targets = [button for button in buttons if button.find(
+            "properties/property[@id='2'][@value='false']") is None]
+        self.assertEqual([int(button.get("id")) for button in targets], list(range(350, 356)))
+        for i, button in enumerate(targets):
+            with self.subTest(page=i):
+                props = {int(prop.get("id")): prop.get("value")
+                         for prop in button.findall("properties/property")}
+                self.assertEqual(int(button.get("action")), (48, 49, 50, 51, 52, 54)[i])
+                self.assertEqual(props[25], "1")
+                rect = tuple(int(props[key]) for key in (20, 21, 9, 10))
+                self.assertEqual(rect, (322 + 96*i, 413, 96, 46))
+
+    def test_focus_events_target_each_page_button(self):
         for page, action in enumerate((48,49,50,51,52,54)):
             with self.subTest(page=page):
-                event = self.app.find(f"events/focusEvent[@id='{2400 + page}']")
+                event = self.app.find(f"events/focusEvent[@id='{2500 + page}']")
                 self.assertIsNotNone(event)
-                button = self.app.find(f"hmiStates/hmiState[@id='102']/components/button[@id='{event.get('target')}']")
+                button = self.app.find(f"hmiStates/hmiState[@id='100']/components/button[@id='{event.get('target')}']")
                 self.assertIsNotNone(button)
                 self.assertEqual(int(button.get("action")), action)
 

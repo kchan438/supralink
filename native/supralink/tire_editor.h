@@ -18,8 +18,7 @@ inline unsigned menuParent(unsigned state) {
 }
 
 inline unsigned gaugeState(unsigned slot) {
-    const unsigned widget=slot%8;
-    return (slot<8?3200:3400)+widget/2+(widget>=4?1:0);
+    return 3200+slot/2+(slot>=4?1:0);
 }
 
 inline unsigned axleFor(Field field) { return (field - FrontLow) / 2; }
@@ -48,13 +47,13 @@ inline int gaugeValue(const Settings& s, Field field) {
 }
 
 class RotaryInput {
-    // The XML initializes all sixteen independent controls at their midpoint.
+    // The XML initializes all eight independent controls at their midpoint.
     // Keep their last native position across edits, context changes and Back.
-    int last[16];
+    int last[8];
 public:
-    RotaryInput() { for(unsigned i=0;i<16;++i) last[i]=32767; }
+    RotaryInput() { for(unsigned i=0;i<8;++i) last[i]=32767; }
     bool observe(unsigned slot,int raw,int& detents) {
-        if(slot>=16 || raw<0 || raw>65534) return false;
+        if(slot>=8 || raw<0 || raw>65534) return false;
         detents=raw-last[slot];
         last[slot]=raw;
         return true;

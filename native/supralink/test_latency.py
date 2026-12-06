@@ -10,7 +10,7 @@ import threading
 import time
 
 from fixture import payload
-from test_replay import FRAME, OIL_GROUP, OVERVIEW_GROUP
+from test_replay import CYLINDER_GROUP, EXCHANGE, FRAME, OIL_GROUP, OVERVIEW_GROUP, packets
 
 
 # Change these signals on every read so repeated snapshots cannot hide old data.
@@ -21,6 +21,9 @@ SIGNALS = {
         ("224a49", "224a4a", "224a4c", "224a4d", "224a4e", "224a4f",
          "225624", "2259fa", "2259fd"))},
 }
+CYLINDERS = tuple(SIGNALS[f"ign{i}"][1] for i in range(6))
+CYLINDER_BITS = 63 << 25
+IGNITION = struct.Struct("<QQ7d")
 
 
 class PacedECU(socketserver.StreamRequestHandler):
@@ -38,23 +41,127 @@ class PacedECU(socketserver.StreamRequestHandler):
                 reply[-1] = counters[single]
             return reply
 
+        def grouped_reading(addr, single):
+            if single == getattr(self.server, "group_unavailable", None):
+                return bytes.fromhex(single[2:] + "ffff")
+            return reading(addr, single)[1:]
+
         while header := self.rfile.read(6):
             size, _ = struct.unpack(">IH", header)
             req = self.rfile.read(size)
             addr, pid = req[1], req[2:].hex()
+            if getattr(self.server, "disconnect_after", None) == pid:
+                self.server.disconnect_after = None
+                return
             did_count = 1
-            if addr == 0x12 and pid in (OVERVIEW_GROUP, OIL_GROUP):
+            received = time.monotonic()
+            if addr == 0x12 and pid in (OVERVIEW_GROUP, OIL_GROUP, CYLINDER_GROUP):
                 did_count = (len(pid) - 2) // 4
                 if self.server.single_only:
                     reply = bytes.fromhex("7f2231")
                 else:
-                    reply = b"\x62" + b"".join(reading(addr, "22" + pid[i:i+4])[1:]
+                    reply = b"\x62" + b"".join(grouped_reading(addr, "22" + pid[i:i+4])
                                                 for i in range(2, len(pid), 4))
+            elif addr == 0x12 and pid == getattr(self.server, "single_nrc", None):
+                reply = bytes.fromhex("7f2231")
             else:
                 reply = reading(addr, pid)
             time.sleep(self.reply_delay(pid, did_count))
             body = bytes((addr, req[0])) + reply
             self.wfile.write(struct.pack(">IH", len(body), 1) + body)
+            if hasattr(self.server, "trace"):
+                self.server.trace.append((pid, received, time.monotonic()))
+
+
+def p95(samples):
+    return sorted(samples)[math.ceil(.95 * len(samples)) - 1]
+
+
+def cylinder_cadence(child, server, seconds=4):
+    """Measure native publication intervals and first-request-to-last-reply sweep time."""
+    server.trace = []
+    child.stdin.write(bytes([4]))
+    valid_times = [[] for _ in CYLINDERS]
+    comparisons = []
+    cutoff = time.monotonic() + .6
+    while time.monotonic() < cutoff + seconds:
+        if not select.select([child.stdout], [], [], 2)[0]:
+            raise AssertionError("collector stopped publishing ignition data")
+        packet = child.stdout.read(FRAME.size)
+        if struct.unpack_from("<I", packet, 20)[0] != 4 or time.monotonic() < cutoff:
+            continue
+        timestamp, valid, *_ = FRAME.unpack(packet)
+        updated, _, _ = EXCHANGE.unpack_from(packet, FRAME.size - EXCHANGE.size)
+        sweep_time, comparable, *_ = IGNITION.unpack_from(packet, FRAME.size - EXCHANGE.size - IGNITION.size)
+        for i, times in enumerate(valid_times):
+            if valid & updated & (1 << (25 + i)):
+                times.append(timestamp)
+        if comparable and sweep_time and (not comparisons or comparisons[-1] != sweep_time):
+            comparisons.append(sweep_time)
+    first = None
+    seen = set()
+    spans = []
+    for pid, started, finished in server.trace:
+        if started < cutoff:
+            continue
+        if pid == CYLINDER_GROUP and not server.single_only:
+            spans.append(1000 * (finished - started))
+            first, seen = None, set()
+        elif pid in CYLINDERS:
+            if pid == CYLINDERS[0]:
+                first, seen = started, set()
+            if first is None:
+                continue
+            seen.add(pid)
+            if len(seen) == 6:
+                spans.append(1000 * (finished - first))
+                first, seen = None, set()
+    def interval(times):
+        assert len(times) >= 3, f"too few fresh updates: {times}"
+        return p95([b-a for a, b in zip(times, times[1:])])
+    assert len(spans) >= 3, "fewer than three six-cylinder sweeps"
+    gaps = [interval(times) for times in valid_times]
+    comparison_gap = interval(comparisons) if len(comparisons) >= 3 else None
+    print(f"Cylinder p95 (ms): individual {gaps}, full sweep {p95(spans):.1f}, "
+          f"valid comparison interval {comparison_gap}", flush=True)
+    return gaps, p95(spans), comparison_gap
+
+
+def check_cylinder_comparisons(collector, server):
+    server.single_only = False
+    server.per_did = False
+    server.delay = .005
+    server.group_delay = None
+    server.slow_once = set()
+    server.requests = []
+    server.group_unavailable = None
+    with subprocess.Popen([collector], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as child:
+        def observe(predicate):
+            for packet in packets(child.stdout, timeout=3):
+                _, valid, *_ = FRAME.unpack(packet)
+                updated, _, _ = EXCHANGE.unpack_from(packet, FRAME.size - EXCHANGE.size)
+                sweep, comparable, *_ = IGNITION.unpack_from(packet, FRAME.size - EXCHANGE.size - IGNITION.size)
+                if predicate(updated, valid & CYLINDER_BITS, sweep, comparable):
+                    return
+        try:
+            child.stdin.write(bytes([4]))
+            def complete(updated, valid, sweep, comparable):
+                return updated == valid == CYLINDER_BITS and sweep and comparable == 63
+            observe(complete)
+            server.group_delay = .150
+            observe(lambda updated, valid, sweep, _: updated == valid == CYLINDER_BITS and not sweep)
+            server.group_delay = None
+            observe(complete)
+            server.group_unavailable = CYLINDERS[2]
+            observe(lambda updated, valid, sweep, _: updated == CYLINDER_BITS and
+                    valid == (CYLINDER_BITS ^ (1 << 27)) and not sweep)
+            # On repeated partial groups, the working single requests recover
+            # both the missing raw angle and the complete six-way comparison.
+            observe(lambda updated, valid, sweep, comparable: updated == 1 << 30 and
+                    valid == CYLINDER_BITS and sweep and comparable == 63)
+        finally:
+            child.terminate()
+    print("PASS: partial and slow cylinder groups withhold comparisons; working single reads recover")
 
 
 def measure(child, page, names, seconds=4):
@@ -90,21 +197,26 @@ class GroupCostECU(PacedECU):
         if pid in self.server.slow_once:
             self.server.slow_once.remove(pid)
             return 0.100
+        if did_count>1 and self.server.group_delay is not None:
+            return self.server.group_delay
         return super().reply_delay(pid, did_count)
 
 
 def check_group_costs(collector, server):
-    pages = ((0, OVERVIEW_GROUP, ("boost", "rpm", "oil")), (1, OIL_GROUP, ("rpm", "oil")))
-    for mode, delay in (("per DID", .022), ("single outlier", .005), ("flat 45 ms", .045)):
+    pages = ((0, OVERVIEW_GROUP, ("boost", "rpm", "oil")), (1, OIL_GROUP, ("rpm", "oil")),
+             (5, OIL_GROUP, ("rpm", "oil")))
+    for mode, delay in (("per DID", .022), ("single outlier", .005), ("flat 45 ms", .045),
+                        ("partial group savings", .028)):
         server.per_did = mode == "per DID"
         server.delay = delay
+        server.group_delay = .047 if mode == "partial group savings" else None
         server.slow_once = {group for _, group, _ in pages} if mode == "single outlier" else set()
         server.requests = []
         with subprocess.Popen([collector], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as child:
             try:
                 for page, group, names in pages:
                     start = len(server.requests)
-                    _, acknowledged = measure(child, page, names, seconds=2.5)
+                    gaps, acknowledged = measure(child, page, names, seconds=2.5)
                     requests = server.requests[start:]
                     assert acknowledged and group in requests, f"page {page} never tried its group"
                     if server.per_did:
@@ -123,14 +235,50 @@ def check_group_costs(collector, server):
                                 indices = [i for i, pid in enumerate(individual) if pid == SIGNALS[name][1]]
                                 gaps = [b - a for a, b in zip(indices, indices[1:])]
                                 assert gaps and max(gaps) <= 3, f"{name} delayed for {max(gaps, default=0)} reads"
+                        if page == 5:
+                            # A new transport may complete the same group efficiently.
+                            server.per_did = False
+                            server.delay = .010
+                            start = len(server.requests)
+                            server.disconnect_after = SIGNALS["rpm"][1]
+                            measure(child, page, names, seconds=2.5)
+                            assert server.requests[start:].count(group) >= 4, "group cost survived reconnect"
                     else:
                         fast = {SIGNALS[name][1] for name in names} | {group}
                         last_fast = next(req for req in reversed(requests) if req in fast)
                         assert group not in server.slow_once and requests.count(group) >= 4 and last_fast == group, (
                             f"page {page} stopped grouping on {mode} replies")
+                        if mode == "partial group savings" and page == 5:
+                            print(f"G-meter at 28 ms per single / 47 ms per group: p95 gaps {gaps}", flush=True)
             finally:
                 child.terminate()
-    print("PASS: both pages switch to fresh singles for per-DID costs and keep groups on flat or one-off slow replies")
+    print("PASS: Overview, Oil and G-meter adapt to sustained group costs and keep useful groups")
+
+
+def check_group_with_single_nrc(collector, server):
+    server.single_only = False
+    server.per_did = False
+    server.delay = .028
+    server.group_delay = .120
+    server.slow_once = set()
+    server.single_nrc = SIGNALS["oil"][1]
+    for group_only in (False, True):
+        server.group_unavailable = None if group_only else server.single_nrc
+        server.requests = []
+        names = ("rpm", "oil") if group_only else ("rpm",)
+        with subprocess.Popen([collector], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as child:
+            try:
+                _, acknowledged = measure(child, 5, names, seconds=2)
+                assert acknowledged and OIL_GROUP in server.requests
+                fast = {OIL_GROUP, SIGNALS["rpm"][1], SIGNALS["oil"][1]}
+                last_fast = next(req for req in reversed(server.requests) if req in fast)
+                if group_only:
+                    assert last_fast == OIL_GROUP, "timing fallback lost oil only available in grouped replies"
+                else:
+                    assert last_fast != OIL_GROUP, "an individual NRC prevented timing an otherwise costly group"
+            finally:
+                child.terminate()
+    print("PASS: completed refusals count toward polling cost, while groups preserve otherwise unavailable values")
 
 
 if __name__ == "__main__":
@@ -143,6 +291,7 @@ if __name__ == "__main__":
                         help="apply the simulated delay to each DID in a grouped read")
     parser.add_argument("--check-group-costs", action="store_true",
                         help="check the response to sustained and one-off expensive grouped reads")
+    parser.add_argument("--cylinders-only", action="store_true")
     parser.add_argument("--reply-ms", type=float, default=10,
                         help="simulated ECU reply delay in milliseconds (default 10)")
     args = parser.parse_args()
@@ -158,11 +307,22 @@ if __name__ == "__main__":
         threading.Thread(target=server.serve_forever, daemon=True).start()
         if args.check_group_costs:
             check_group_costs(args.collector.resolve(), server)
+            check_group_with_single_nrc(args.collector.resolve(), server)
+            check_cylinder_comparisons(args.collector.resolve(), server)
             raise SystemExit
         with subprocess.Popen([args.collector.resolve()], stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE, bufsize=0) as child:
             failures = []
             try:
+                gaps, span, comparison_gap = cylinder_cadence(child, server)
+                if not (args.single_only or args.per_did) and args.reply_ms == 10:
+                    if max(gaps) > 60 or span > 40 or comparison_gap is None or comparison_gap > 60:
+                        failures.append("six-cylinder polling fell behind the fast gauges")
+                if args.single_only and args.reply_ms == 20 and (comparison_gap is None or comparison_gap > 240):
+                    failures.append("individual cylinder sweeps stopped providing fresh comparisons")
+                if args.cylinders_only:
+                    assert args.report_only or not failures, failures
+                    raise SystemExit
                 # At 20 ms, three separate reads alone exceed a 50 ms budget.
                 # Protect boost and shift-light RPM when the single-read link fills.
                 separate_reads = args.single_only or args.per_did
@@ -174,6 +334,7 @@ if __name__ == "__main__":
                 oil_rpm_limit = 55 if separate_reads and args.reply_ms > 10 else 40
                 for page, limits in ((0, overview),
                                      (1, {"rpm": oil_rpm_limit, "oil": 90}),
+                                     (5, {"rpm": oil_rpm_limit, "oil": 90}),
                                      (3, {"manifold": 45}),
                                      (4, {f"ign{i}": 240 for i in range(9)})):
                     results, acknowledged = measure(child, page, limits)
