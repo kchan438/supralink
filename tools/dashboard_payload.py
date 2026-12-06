@@ -47,7 +47,7 @@ def required_dashboard_images(layout):
         (51900, 5), (52000, 6),    # tire colors and selected footer tab
         (53000, 299), (53300, 299),  # pedal bars
     )
-    ids = {5100}
+    ids = {5100, 5101}            # imperial and metric Overview faces
     for first, count in ranges:
         ids.update(range(first, first + count))
     names = {f"{image_id}.png" for image_id in ids}
@@ -74,7 +74,8 @@ def read_dashboard_payload(directory):
     check_arm_elf(dashboard, 3, "libBoostDeck.so")
     check_snapshot_pair(collector, dashboard)
     symbols = (b"--factory-tires\0", b"driving.acceleratorPedal\0",
-               b"driving.brakeContact\0", b"driving.acceleration\0", b"screen_post_window", b"WARMED UP PSI\0")
+               b"driving.brakeContact\0", b"driving.acceleration\0", b"screen_post_window",
+               b"WARMED UP %s\0", b"PSI\0", b"bar\0")
     if any(symbol not in dashboard for symbol in symbols):
         raise ValueError("Rebuild the SupraLink native dashboard before packaging")
     if b"SupraLink live boost arc v1\0" not in dashboard:
@@ -85,8 +86,8 @@ def read_dashboard_payload(directory):
         raise ValueError("Expected the BoostDeck plugin manifest")
     layout = ElementTree.fromstring(files["BoostDeck.xml"])
     menu_labels = {widget.get("text") for widget in layout.iter()}
-    if not {"SupraLink on full screen", "Tire temperature", "Tire pressure"} <= menu_labels:
-        raise ValueError("Rebuild the SupraLink dashboard and its manual tire settings layout before packaging")
+    if not {"SupraLink on full screen", "Tire temperature", "Tire pressure", "Units", "Imperial", "Metric"} <= menu_labels:
+        raise ValueError("Rebuild the SupraLink dashboard and its tire and unit settings layout before packaging")
     image_db = files["BoostDeck_ALL_Images.zip"]
     if len(image_db) >= 1000 * 1024:
         raise ValueError(f"Dashboard image database must be below 1000 KiB (got {len(image_db)} bytes)")

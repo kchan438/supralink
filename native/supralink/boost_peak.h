@@ -3,11 +3,18 @@
 
 struct BoostPeak {
     double value;
-    BoostPeak(): value(0) {}
+private:
+    double halfStepPsi;
+public:
+    BoostPeak(): value(0),halfStepPsi(0.05) {}
 
-    // The gauge displays tenths of a PSI. Normalize both signs of displayed zero.
-    static double displayPsi(double psi) {
-        return psi > -0.05 && psi < 0.05 ? 0.0 : psi;
+    // Retain raw PSI for a qualifying peak. Display resolution is 0.1 PSI or 0.01 bar.
+    void setMetric(bool metric) {
+        halfStepPsi=metric ? 0.005*14.5038 : 0.05;
+        value=displayPsi(value);
+    }
+    double displayPsi(double psi) const {
+        return psi > -halfStepPsi && psi < halfStepPsi ? 0.0 : psi;
     }
     void reset(bool valid,double psi) {
         value=valid ? displayPsi(psi) : 0.0;

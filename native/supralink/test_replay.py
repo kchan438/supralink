@@ -45,18 +45,6 @@ class GroupedDME(Handler):
         return super().response(target, req, mode)
 
 
-class WheelReplay(Handler):
-    def response(self, target, req, mode):
-        if mode != "partial-wheels":
-            return super().response(target, req, mode)
-        response = bytearray(payload(target, req, 0))
-        if target == 0x29 and req == "22dc98":  # FR pressure only
-            response[3+7] = 0xff
-        elif target == 0x29 and req == "22dc99":  # RL temperature only
-            response[3+5:3+7] = b"\xff\xff"
-        return response
-
-
 def packets(stream, timeout=10):
     deadline=time.monotonic()+timeout
     while time.monotonic()<deadline:
@@ -234,7 +222,7 @@ def compare_reference(tree, values, phase, valid):
         assert math.isclose(values[slot],expected,abs_tol=1e-6),(name,values[slot],expected)
 
 def main(executable, reference=None):
-    with tempfile.TemporaryDirectory() as tmp, Gateway(("127.0.0.1",46801),WheelReplay) as server:
+    with tempfile.TemporaryDirectory() as tmp, Gateway(("127.0.0.1",46801),Handler) as server:
         server.phase=Path(tmp)/"phase"
         def set_phase(value):
             pending=Path(tmp)/"phase.next"
@@ -269,6 +257,26 @@ def main(executable, reference=None):
             partial=expected & ~((1<<13)|(1<<14))
             receive(receiver,lambda bits,v: bits==partial and
                     math.isclose(v[12],2300*.0145037738) and v[15]==26)
+            set_phase("no-wheels")
+            receive(receiver,lambda bits,v: bits==expected & ~(((1 << 8)-1) << 10))
+            set_phase("oil-failed")
+            receive(receiver,lambda bits,v: bits==expected & ~(1 << 18) and v[1]==5000)
+            set_phase("disconnect")
+            # Wait until the fixture has actually closed one collector connection.
+            deadline=time.monotonic()+8
+            while not any(entry[0]=="disconnect" for entry in
+                          map(json.loads,server.trace.read_text().splitlines())):
+                assert time.monotonic()<deadline, "collector did not hit the scripted disconnect"
+                time.sleep(.02)
+            set_phase("oil-failed")
+            for frame in packets(receiver):
+                _,link,_=EXCHANGE.unpack_from(frame,FRAME.size-EXCHANGE.size)
+                _,bits,*values=FRAME.unpack(frame)
+                if link>1 and bits & 2:
+                    assert not bits & (1<<18) and values[1]==5000
+                    break
+            set_phase(1)
+            receive(receiver,lambda bits,v: bits==expected and math.isclose(v[18],0xb00*.0145038))
             set_phase("parked")
             receive(receiver,lambda bits,v: bits==expected and
                     [v[i] for i in (11,13,15,17)]==[17,17,16,15],stale_wheels=15)

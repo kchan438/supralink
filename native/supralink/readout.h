@@ -10,8 +10,15 @@ namespace readout {
 struct Row { unsigned width,height,align,face; };
 struct Glyph { unsigned offset,width; };
 #include "readout_atlas.inc"
-static const char symbols[]="0123456789-.^FCPSI %OLDWARMEU";
+static const char symbols[]="0123456789-.^FCPSI %OLDWARMEUbar";
 static const unsigned colors[]={0x97aab4,0x00a9fa,0x00f53a,0xffc51b,0xff393e,0xfafafa};
+// Test the formatted digits so the result follows the active unit and precision.
+static inline const char* unsignedZero(const char* text) {
+    if(text[0]!='-' || text[1]!='0') return text;
+    const char* p=text+2;
+    while(*p=='0' || *p=='.') ++p;
+    return (*p>='1' && *p<='9')?text:text+1;
+}
 static void word(unsigned char *p,unsigned v) {
     p[0]=v>>24; p[1]=v>>16; p[2]=v>>8; p[3]=v;
 }
@@ -23,10 +30,12 @@ static unsigned char *chunk(unsigned char *p,const char *name,const unsigned cha
 }
 struct Renderer {
     unsigned char pixels[20000], png[21000];
-    unsigned rasterize(unsigned index,const char *text,unsigned band) {
+    unsigned rasterize(unsigned index,const char *text,unsigned band,bool stale=false) {
         const Row& row=rows[index];
         const unsigned stride=row.width+1, length=stride*row.height;
         if(length>sizeof pixels || band>=sizeof colors/sizeof colors[0]) return 0;
+        if(stale && (row.width<58 || row.height<=15)) return 0;
+        text=unsignedZero(text);
         unsigned glyph_ids[16], count=0, width=0;
         for(;*text;++text) {
             unsigned g=0;
@@ -36,13 +45,38 @@ struct Renderer {
             width+=glyphs[row.face][g].width;
         }
         if(width>row.width) return 0;
-        unsigned x=(row.width-width)*row.align/2;
+        const unsigned height=stale?row.height-15:row.height;
+        const unsigned renderedWidth=width*height/row.height;
+        unsigned x=(row.width-renderedWidth)*row.align/2;
         memset(pixels,0,length);
+        unsigned sourceX=0;
         for(unsigned i=0;i<count;++i) {
             const Glyph& g=glyphs[row.face][glyph_ids[i]];
-            for(unsigned y=0;y<row.height;++y)
-                memcpy(pixels+y*stride+1+x,masks+g.offset+y*g.width,g.width);
-            x+=g.width;
+            if(!stale) {
+                for(unsigned y=0;y<row.height;++y)
+                    memcpy(pixels+y*stride+1+x,masks+g.offset+y*g.width,g.width);
+                x+=g.width;
+            } else {
+                unsigned start=sourceX*height/row.height;
+                unsigned end=(sourceX+g.width)*height/row.height;
+                for(unsigned y=0;y<height;++y)
+                    for(unsigned col=start;col<end;++col)
+                        pixels[y*stride+1+x+col]=masks[g.offset+(y*row.height/height)*g.width+
+                            (col-start)*g.width/(end-start)];
+                sourceX+=g.width;
+            }
+        }
+        if(stale) {
+            // Five 5x7 letters at two pixels per dot. Retain the reading's warning color.
+            static const unsigned char tag[5][7]={
+                {15,16,16,14,1,1,30},{31,4,4,4,4,4,4},{14,17,17,31,17,17,17},
+                {16,16,16,16,16,16,31},{31,16,16,30,16,16,31}};
+            unsigned left=(row.width-58)*row.align/2;
+            for(unsigned letter=0;letter<5;++letter)
+                for(unsigned y=0;y<14;++y)
+                    for(unsigned col=0;col<10;++col)
+                        if(tag[letter][y/2] & (16u>>(col/2)))
+                            pixels[(row.height-14+y)*stride+1+left+12*letter+col]=255;
         }
         return length;
     }
@@ -67,8 +101,8 @@ struct Renderer {
         p=chunk(p,"IDAT",p+8,capacity);
         return chunk(p,"IEND",0,0)-png;
     }
-    unsigned draw(unsigned index,const char *text,unsigned band) {
-        const unsigned length=rasterize(index,text,band);
+    unsigned draw(unsigned index,const char *text,unsigned band,bool stale=false) {
+        const unsigned length=rasterize(index,text,band,stale);
         return length?encode(index,length,band):0;
     }
 };

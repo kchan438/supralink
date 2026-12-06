@@ -23,7 +23,21 @@ class FooterLayoutTest(unittest.TestCase):
         self.assertEqual(len(options), 1)
         self.assertIsNotNone(self.app.find(f"actions/raAction[@id='{options[0].get('action')}']"))
         self.assertEqual({item.get("text") for item in root.findall("optionComponents/*")},
-                         {"Tire temperature", "Tire pressure", "Toggle shift lights", "SupraLink on full screen"})
+                         {"Tire temperature", "Tire pressure", "Toggle shift lights", "SupraLink on full screen", "Units"})
+
+    def test_units_menu_returns_to_the_shared_dashboard(self):
+        home = self.app.find("hmiStates/hmiState[@id='100']")
+        buttons = home.findall("optionComponents/button[@text='Units']")
+        self.assertEqual(len(buttons), 1)
+        action = self.app.find(f"actions/hmiAction[@id='{buttons[0].get('action')}']")
+        menu = self.app.find(f"hmiStates/hmiState[@id='{action.get('target')}']")
+        self.assertEqual(menu.get("parentId"), home.get("id"))
+        radios = menu.findall("components/radiobutton")
+        self.assertEqual([(r.get("text"), r.get("action")) for r in radios],
+                         [("Imperial", "56"), ("Metric", "55")])
+        for radio in radios:
+            self.assertIsNotNone(self.app.find(f"actions/raAction[@id='{radio.get('action')}']"))
+            self.assertIsNotNone(self.app.find(f"models/raBoolModel[@id='{radio.get('model')}']"))
 
     def test_only_dashboard_states_disable_the_cursor_link(self):
         states = self.app.findall("hmiStates/hmiState")
