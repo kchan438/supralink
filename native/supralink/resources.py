@@ -24,7 +24,7 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
     ET.SubElement(ET.SubElement(entry,"properties"),"property",id="23",value="2")
     actions = ET.SubElement(app,"actions")
     ET.SubElement(actions,"hmiAction",id="10",target="100")
-    for i in range(15):
+    for i in range(17):
         ET.SubElement(actions,"raAction",id=str(40+i))
     models = ET.SubElement(app,"models")
     # The J29 theme draws an extended link from the native cursor. Keep the
@@ -72,38 +72,43 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
         im.save(buf,format="PNG")
         z.writestr(f"{idx}.png",buf.getvalue())
     with ZipFile(out/"BoostDeck_ALL_Images.zip","w",ZIP_DEFLATED) as z:
-        im=Image.new("RGBA",(W,H),BG)
-        d=ImageDraw.Draw(im)
-        def panel(box): d.rounded_rectangle(box,9,fill=PANEL,outline=EDGE)
-        panel((0,20,407,391)); panel((415,20,472,391))
-        for j,caption in enumerate(("AFR","OIL PRESSURE (PSI)","INTAKE AIR","OUTSIDE")):
-            y=20+j*94
-            panel((480,y,693,y+89))
-            d.text((586,y+7),caption,font=fonts[20],fill=CAPTION,anchor="mt")
-        for j,sym in enumerate(("oil","cool","gear")):
-            panel((701,20+j*56,1171,71+j*56))
-            cx,cy=733,45+j*56
-            if sym=="gear":
-                ring=[(cx+math.cos(t*math.pi/16)*(19 if t%4 in (0,1) else 15),cy+math.sin(t*math.pi/16)*(19 if t%4 in (0,1) else 15)) for t in range(32)]
-                d.polygon(ring,fill=WHITE); d.ellipse((cx-7,cy-7,cx+7,cy+7),fill=PANEL)
-            else:
-                asset="oil-can.png" if sym=="oil" else "coolant-thermometer.png"
-                with Image.open(Path(__file__).with_name(asset)) as icon:
-                    im.alpha_composite(icon,(cx-icon.width//2,cy-icon.height//2))
-            d.line((773,cy-18,773,cy+18),fill=WHITE,width=2)
-            for x,caption,color in [(971,"COLD",BLUE),(1053,"NORMAL",GREEN),(1138,"HOT",RED)]:
-                d.text((x,cy+9),caption,font=fonts[13],fill=color,anchor="mt")
-        d.text((393,28),"PEAK",font=fonts[16],fill=AMBER,anchor="rt")
-        d.text((200,222),"PSI",font=fonts[30],fill=CAPTION,anchor="mt")
-        turbo=Image.open(Path(__file__).with_name("turbo-cluster.png")).convert("RGBA")
-        im.alpha_composite(turbo.resize((77,77),Image.Resampling.LANCZOS),(263,269))
-        for i,corner in enumerate(("FRONT LEFT","FRONT RIGHT","REAR LEFT","REAR RIGHT")):
-            right=i%2; top=190+103*(i//2); left=701+238*right
-            panel((left,top,left+232,top+97))
-            d.text((left+(220 if right else 12),top+6),corner,font=fonts[16],fill=CAPTION,anchor="rt" if right else "lt")
-            tx=left+(24 if right else 207)
-            d.rounded_rectangle((tx-19,top+27,tx+19,top+89),radius=10,fill="#465561")
-        store(z,5100,im); pic(7,5100,0,0,W,H)
+        # Two background variants: 5100 captions the pressure with PSI, 5101 (metric) with bar.
+        # plugin.cpp refresh() picks one via image(7, barUnit()?5101:5100).
+        for bg_id,unit in ((5100,"PSI"),(5101,"bar")):
+            im=Image.new("RGBA",(W,H),BG)
+            d=ImageDraw.Draw(im)
+            def panel(box): d.rounded_rectangle(box,9,fill=PANEL,outline=EDGE)
+            panel((0,20,407,391)); panel((415,20,472,391))
+            # "(bar)" in lower case: the unit's proper spelling, same width as "(PSI)" ("BAR" overflows the panel).
+            for j,caption in enumerate(("AFR",f"OIL PRESSURE ({unit})","INTAKE AIR","OUTSIDE")):
+                y=20+j*94
+                panel((480,y,693,y+89))
+                d.text((586,y+7),caption,font=fonts[20],fill=CAPTION,anchor="mt")
+            for j,sym in enumerate(("oil","cool","gear")):
+                panel((701,20+j*56,1171,71+j*56))
+                cx,cy=733,45+j*56
+                if sym=="gear":
+                    ring=[(cx+math.cos(t*math.pi/16)*(19 if t%4 in (0,1) else 15),cy+math.sin(t*math.pi/16)*(19 if t%4 in (0,1) else 15)) for t in range(32)]
+                    d.polygon(ring,fill=WHITE); d.ellipse((cx-7,cy-7,cx+7,cy+7),fill=PANEL)
+                else:
+                    asset="oil-can.png" if sym=="oil" else "coolant-thermometer.png"
+                    with Image.open(Path(__file__).with_name(asset)) as icon:
+                        im.alpha_composite(icon,(cx-icon.width//2,cy-icon.height//2))
+                d.line((773,cy-18,773,cy+18),fill=WHITE,width=2)
+                for x,caption,color in [(971,"COLD",BLUE),(1053,"NORMAL",GREEN),(1138,"HOT",RED)]:
+                    d.text((x,cy+9),caption,font=fonts[13],fill=color,anchor="mt")
+            d.text((393,28),"PEAK",font=fonts[16],fill=AMBER,anchor="rt")
+            d.text((200,222),unit,font=fonts[30],fill=CAPTION,anchor="mt")
+            turbo=Image.open(Path(__file__).with_name("turbo-cluster.png")).convert("RGBA")
+            im.alpha_composite(turbo.resize((77,77),Image.Resampling.LANCZOS),(263,269))
+            for i,corner in enumerate(("FRONT LEFT","FRONT RIGHT","REAR LEFT","REAR RIGHT")):
+                right=i%2; top=190+103*(i//2); left=701+238*right
+                panel((left,top,left+232,top+97))
+                d.text((left+(220 if right else 12),top+6),corner,font=fonts[16],fill=CAPTION,anchor="rt" if right else "lt")
+                tx=left+(24 if right else 207)
+                d.rounded_rectangle((tx-19,top+27,tx+19,top+89),radius=10,fill="#465561")
+            store(z,bg_id,im)
+        pic(7,5100,0,0,W,H)
         for i,c in enumerate(("#465561",BLUE,GREEN,"#FF801E",RED)):
             tire=canvas((41,65))
             ImageDraw.Draw(tire).rounded_rectangle((1,1,39,63),10,fill=c)
@@ -200,6 +205,18 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
     from fullscreen_art import add_view
     add_view(app)
     add_tire_menus(app)
+    # Units submenu (Imperial/Metric) with a radio indicator, same pattern as "Tire pressure".
+    u_actions, u_models, u_states = (app.find(n) for n in ("actions","models","hmiStates"))
+    ET.SubElement(u_models,"raBoolModel",id="3600")  # indicator: Imperial active
+    ET.SubElement(u_models,"raBoolModel",id="3601")  # indicator: Metric active
+    for dashboard,base,link_act in ((100,3700,63),(102,3900,64)):
+        u_opts = u_states.find(f"hmiState[@id='{dashboard}']/optionComponents")
+        ET.SubElement(u_actions,"hmiAction",id=str(link_act),target=str(base))
+        ET.SubElement(u_opts,"button",id=str(base+10),action=str(link_act),text="Units")
+        u_state = ET.SubElement(u_states,"hmiState",id=str(base),parentId=str(dashboard),text="Units")
+        u_comps = ET.SubElement(u_state,"components")
+        ET.SubElement(u_comps,"radiobutton",id=str(base+20),model="3600",action="56",text="Imperial")
+        ET.SubElement(u_comps,"radiobutton",id=str(base+21),model="3601",action="55",text="Metric")
     ET.indent(tree)
     (out/"BoostDeck.xml").write_bytes(ET.tostring(tree.getroot(), encoding="utf-8", xml_declaration=True))
     export_topics(out.parent/"topic_atlas.inc",font)

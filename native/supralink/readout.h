@@ -10,7 +10,7 @@ namespace readout {
 struct Row { unsigned width,height,align,face; };
 struct Glyph { unsigned offset,width; };
 #include "readout_atlas.inc"
-static const char symbols[]="0123456789-.^FCPSI %OLDWARMEU";
+static const char symbols[]="0123456789-.^FCPSI %OLDWARMEUbar";
 static const unsigned colors[]={0x97aab4,0x00a9fa,0x00f53a,0xffc51b,0xff393e,0xfafafa};
 static void word(unsigned char *p,unsigned v) {
     p[0]=v>>24; p[1]=v>>16; p[2]=v>>8; p[3]=v;

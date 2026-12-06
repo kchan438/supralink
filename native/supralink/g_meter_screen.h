@@ -66,15 +66,17 @@ inline void plot(Screen& screen,const gm::View& v) {
 enum Format { SignedG,HeldG,Pressure,EngineRPM };
 inline void value(Screen& screen,int x,int baseline,int size,int width,const gm::Value& v,Format format,int band) {
     char text[32];
+    const bool bar=format==Pressure && screen.bar;   // metric oil pressure in bar
     const char* unit="g";
-    if(format==Pressure) unit="PSI";
+    if(format==Pressure) unit=bar?"bar":"PSI";
     if(format==EngineRPM) unit="RPM";
     if(!v.valid) snprintf(text,sizeof text,"--");
     else if(format==EngineRPM) {
         unsigned rpm=(unsigned)(v.value+.5);
         if(rpm>=1000) snprintf(text,sizeof text,"%u,%03u",rpm/1000,rpm%1000);
         else snprintf(text,sizeof text,"%u",rpm);
-    } else snprintf(text,sizeof text,format==Pressure?"%.1f":format==SignedG?"%+.2f":"%.2f",v.value);
+    } else snprintf(text,sizeof text,format==Pressure?(bar?"%.2f":"%.1f"):format==SignedG?"%+.2f":"%.2f",
+                    bar?barFromPsi(v.value):v.value);
     const int unitSize=format==HeldG?18:21;
     const int reserved=unitSize*(format==Pressure || format==EngineRPM?2:1)+8;
     int used=screen.label(x,baseline-size*59/64,size,v.valid?band:0,text,width-reserved);
@@ -92,9 +94,10 @@ inline void Screen::paintMeter(const gm::View& v) {
     meter::value(*this,955,124,47,178,v.rpm,meter::EngineRPM,5);
     meter::value(*this,714,328,66,227,v.lastPressure,meter::Pressure,3);
     meter::value(*this,955,328,47,178,v.lastRpm,meter::EngineRPM,3);
-    if(v.pressure.valid) rect(718,151,meter::nearest(412*scale(v.pressure.value,0,90)),7,ink(1));
+    const double top=bar?BAR_SCALE_TOP_PSI:90;   // Skala 0..6 bar bzw. 0..90 PSI
+    if(v.pressure.valid) rect(718,151,meter::nearest(412*scale(v.pressure.value,0,top)),7,ink(1));
     if(v.lastPressure.valid)
-        rect(717+meter::nearest(412*scale(v.lastPressure.value,0,90)),144,3,21,ink(3));
+        rect(717+meter::nearest(412*scale(v.lastPressure.value,0,top)),144,3,21,ink(3));
     if(v.lastSide) label(873,348,18,0,v.lastSide<0?"Left":"Right",110);
 }
 }

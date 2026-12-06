@@ -255,6 +255,10 @@ class SupraLink: public bmw::PluginApp {
         images[i]=resource;
     }
     bool fahrenheit(unsigned bit) const { return !(settings & (1u<<bit)); }
+    // Pressure unit: bit 11 set = metric (bar), otherwise imperial (PSI).
+    bool barUnit() const { return (settings>>11)&1u; }
+    double pressure(double psi) const { return barUnit()?psi/14.5038:psi; }
+    const char *psiUnit() const { return barUnit()?"bar":"PSI"; }
     void temp(unsigned label,unsigned ch,unsigned bit,unsigned band=5) {
         char s[48];
         const bool f=fahrenheit(bit);
@@ -266,12 +270,13 @@ class SupraLink: public bmw::PluginApp {
         char s[48];
         select_tire_source(&data,&primary,&factory,now);
         if(valid(BOOST)) {
-            snprintf(s,sizeof s,"%.1f",data.value[BOOST]);
+            snprintf(s,sizeof s,barUnit()?"%.2f":"%.1f",pressure(data.value[BOOST]));
         } else snprintf(s,sizeof s,"--");
         if(visible) {
             gm::View view;
             const bool showMeter=topics.page==G_METER_PAGE;
             if(showMeter) meter.view(now,view);
+            topics.bar=barUnit();   // topic pages: pressure in bar/PSI like the overview
             unsigned size=topics.draw(data,fahrenheit(7+topics.page),now,showMeter?&view:0);
             if(size) updateModel(150,bmw::Image(topics.png,size));
             if(fullscreen.active() && size)
@@ -279,27 +284,31 @@ class SupraLink: public bmw::PluginApp {
         }
         if(topics.page && !topics.direction) { fullscreen.present(); syncFullscreenCheckbox(); return; }
         text(0,s);
-        if(have_peak) snprintf(s,sizeof s,"%.1f",peak);
+        if(have_peak) snprintf(s,sizeof s,barUnit()?"%.2f":"%.1f",pressure(peak));
         else snprintf(s,sizeof s,"--");
         text(1,s,3);
         if(valid(AFR)) snprintf(s,sizeof s,"%.1f",data.value[AFR]);
         else snprintf(s,sizeof s,"--");
         text(2,s);
-        if(valid(PRESSURE)) snprintf(s,sizeof s,"%.1f",data.value[PRESSURE]);
+        if(valid(PRESSURE)) snprintf(s,sizeof s,barUnit()?"%.2f":"%.1f",pressure(data.value[PRESSURE]));
         else snprintf(s,sizeof s,"--");
         text(17,s);
         temp(3,INTAKE,1);
         temp(4,OUTSIDE,2);
-        text(19,tireSettings.mode==tires::Cold ? "COLD PSI" :
-                tireSettings.mode==tires::Warmed ? "WARMED UP PSI" : "");
+        if(tireSettings.mode==tires::Cold) snprintf(s,sizeof s,"COLD %s",psiUnit());
+        else if(tireSettings.mode==tires::Warmed) snprintf(s,sizeof s,"WARMED UP %s",psiUnit());
+        else s[0]=0;
+        text(19,s);
         for(unsigned i=0;i<4;++i) {
             unsigned ch=FL_P+2*i;
-            if(valid(ch)) snprintf(s,sizeof s,"%.1f PSI",data.value[ch]); else snprintf(s,sizeof s,"-- PSI");
+            if(valid(ch)) snprintf(s,sizeof s,"%.1f %s",pressure(data.value[ch]),psiUnit()); else snprintf(s,sizeof s,"-- %s",psiUnit());
             const unsigned heat=tires::temperatureBand(tireSettings,valid(ch+1),data.value[ch+1]);
             text(8+2*i,s,tires::pressureBand(tireSettings,i,valid(ch),data.value[ch]));
             temp(9+2*i,ch+1,6,heat);
             image(9+i,51900+heat);
         }
+        // Background with the pressure caption for the active unit: 5100 "PSI", 5101 "bar".
+        image(7,barUnit()?5101:5100);
         image(8,51800+(have_peak?1+step(peak,-14.5038,29.0076,90):0));
         unsigned degree=step(data.value[BOOST],-14.5038,29.0076,270);
         // The fine 1-degree in-between frames (55000+degree) were removed to keep the
@@ -399,7 +408,7 @@ public:
         uint64_t now=milliseconds();
         if(State==102) {
             if(shown && fullscreen.open()) {
-                fullscreen.image(77,5100);
+                fullscreen.image(77,barUnit()?5101:5100);
                 fullscreen.image(151,52000+topics.page);
                 memset(previous_band,0xff,sizeof previous_band);
                 topics.force=true;
@@ -460,8 +469,22 @@ public:
             select(Page);
         return true;
     }
+    // When the Units submenu opens, show the current setting as the radio indicator.
+    bool unitsMenuShown(const bmw::Parcel& p) {
+        bool shown;
+        if(p.readBool(shown) && shown) {
+            updateModel(3600u,!barUnit()); updateModel(3601u,barUnit());
+        }
+        return true;
+    }
     template<unsigned A> bool action(const bmw::Parcel&) {
         uint64_t now=milliseconds();
+        if(A==15||A==16) {            // units switch as in ShiftDeck: 15=metric, 16=imperial
+            const unsigned U=0xFFEu;  // all temperature bits (1..10) and the pressure bit (11)
+            if(A==15) settings|=U; else settings&=~U;
+            updateModel(3600u,!barUnit()); updateModel(3601u,barUnit()); // radio indicator in the Units menu
+            save(); refresh(now); return true;
+        }
         if(A==13) {
             if(topics.page>0 && topics.page<=3) {
                 settings^=1u<<(7+topics.page); save(); topics.force=true; refresh(now);
@@ -571,7 +594,7 @@ public:
         if(f) {
             unsigned n=fread(&disk,1,sizeof disk,f);
             char extra;
-            if((n==sizeof disk.bits || n==sizeof disk) && !fread(&extra,1,1,f) && disk.bits<2048) {
+            if((n==sizeof disk.bits || n==sizeof disk) && !fread(&extra,1,1,f) && disk.bits<4096) {
                 settings=disk.bits;
             }
             fclose(f);
@@ -585,7 +608,11 @@ public:
 #define REGISTER(bit) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::action<bit> >; addHandler(40+bit,h)
         REGISTER(0); REGISTER(1); REGISTER(2); REGISTER(3); REGISTER(4); REGISTER(5); REGISTER(6); REGISTER(7);
         REGISTER(8); REGISTER(9); REGISTER(10); REGISTER(11); REGISTER(12); REGISTER(13); REGISTER(14);
+        REGISTER(15); REGISTER(16);
 #undef REGISTER
+        // Units submenu visibility (both dashboards) -> refresh the radio indicator.
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::unitsMenuShown>;
+        addHandler(3700,11,h); addHandler(3900,11,h);
 #define TIRE_STATE(id) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::tireVisibility<id> >; addHandler(id,11,h)
         TIRE_STATE(3200); TIRE_STATE(3201); TIRE_STATE(3202); TIRE_STATE(3203); TIRE_STATE(3204);
         TIRE_STATE(3400); TIRE_STATE(3401); TIRE_STATE(3402); TIRE_STATE(3403); TIRE_STATE(3404);

@@ -24,6 +24,9 @@ LAYOUT.append((818,191,112,22,2,CAPTION_FACE))  # Pressure context beside FRONT 
 FONTS = [(56,73,57),(30,40,30),(52,69,55),(33,44,33),(29,37,30),(25,32,26),(44,56,45),(12,22,16)]
 SYMBOLS = "0123456789-.^FCPSI %"
 CAPTION_ONLY = "OLDWARMEU"
+# The metric pressure unit is appended after the caption letters in every face,
+# matching readout.h symbols[] and the committed atlas layout.
+METRIC_UNIT = "bar"
 
 def export_atlas(dest, bold, regular):
     rows=[]
@@ -31,7 +34,7 @@ def export_atlas(dest, bold, regular):
     for index,(size,height,baseline) in enumerate(FONTS):
         font=ImageFont.truetype(regular if index==5 else bold,size)
         face=[]
-        for symbol in SYMBOLS + CAPTION_ONLY:
+        for symbol in SYMBOLS + CAPTION_ONLY + METRIC_UNIT:
             if symbol in CAPTION_ONLY and index != CAPTION_FACE:
                 face.append((0,0))
                 continue
@@ -44,7 +47,7 @@ def export_atlas(dest, bold, regular):
         rows.append("{"+",".join("{%d,%d}"%g for g in face)+"}")
     with Path(dest).open("w",encoding="ascii") as f:
         f.write("static const Row rows[]={"+",".join("{%d,%d,%d,%d}"%(w,h,a,s) for x,y,w,h,a,s in LAYOUT)+"};\n")
-        f.write(f"static const Glyph glyphs[][{len(SYMBOLS + CAPTION_ONLY)}]={{"+",".join(rows)+"};\n")
+        f.write(f"static const Glyph glyphs[][{len(SYMBOLS + CAPTION_ONLY + METRIC_UNIT)}]={{"+",".join(rows)+"};\n")
         f.write("static const unsigned char masks[]={\n")
         for i in range(0,len(atlas),48):
             f.write(",".join(map(str,atlas[i:i+48]))+",\n")
