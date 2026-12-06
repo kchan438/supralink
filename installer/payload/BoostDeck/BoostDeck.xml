@@ -23,6 +23,8 @@
       <raAction id="52" />
       <raAction id="53" />
       <raAction id="54" />
+      <raAction id="55" />
+      <raAction id="56" />
       <hmiAction id="61" target="102" />
       <hmiAction id="62" target="100" />
       <raAction id="4020" />
@@ -72,6 +74,8 @@
       <hmiAction id="3412" target="3402" />
       <hmiAction id="3413" target="3403" />
       <hmiAction id="3414" target="3404" />
+      <hmiAction id="63" target="3700" />
+      <hmiAction id="64" target="3900" />
     </actions>
     <models>
       <imageIdModel id="77" imageId="5100" />
@@ -133,6 +137,8 @@
       <raDataModel id="3151" modelType="Richtext" />
       <raDataModel id="3152" modelType="Richtext" />
       <raDataModel id="3153" modelType="Richtext" />
+      <raBoolModel id="3600" />
+      <raBoolModel id="3601" />
     </models>
     <events>
       <focusEvent id="2400" target="2350" />
@@ -149,6 +155,7 @@
           <button id="3222" text="Tire pressure" action="3212" />
           <button id="300" action="40" text="Toggle shift lights" />
           <checkbox id="302" action="61" model="153" text="SupraLink on full screen" />
+          <button id="3710" action="63" text="Units" />
         </optionComponents>
         <components>
           <image id="217" model="77">
@@ -665,6 +672,7 @@
           <button id="3420" text="Tire temperature" action="3410" />
           <button id="3422" text="Tire pressure" action="3412" />
           <checkbox id="2302" action="62" model="153" text="SupraLink on full screen" />
+          <button id="3910" action="64" text="Units" />
         </optionComponents>
         <components>
           <image id="2217" model="77">
@@ -1256,6 +1264,18 @@
           <gauge id="3446" text="Low" model="4014" changeAction="4034" action="4054" />
           <gauge id="3447" text="High" model="4015" changeAction="4035" action="4055" />
           <button id="3456" action="3144" text="Clear range" />
+        </components>
+      </hmiState>
+      <hmiState id="3700" parentId="100" text="Units">
+        <components>
+          <radiobutton id="3720" model="3600" action="56" text="Imperial" />
+          <radiobutton id="3721" model="3601" action="55" text="Metric" />
+        </components>
+      </hmiState>
+      <hmiState id="3900" parentId="102" text="Units">
+        <components>
+          <radiobutton id="3920" model="3600" action="56" text="Imperial" />
+          <radiobutton id="3921" model="3601" action="55" text="Metric" />
         </components>
       </hmiState>
     </hmiStates>
