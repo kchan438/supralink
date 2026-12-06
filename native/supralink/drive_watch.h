@@ -40,6 +40,7 @@ public:
     Watch():revisionCount(0) { reset(); }
     void reset() {
         __builtin_memset(at,0,sizeof at);
+        __builtin_memset(value,0,sizeof value);
         __builtin_memset(latched,0,sizeof latched);
         sweepAt=marginAt=0;
         peakSet=retardSet=0;
@@ -121,16 +122,19 @@ public:
         return b;
     }
     // Footer marker of a tab: the worst band since the tab was last on screen.
-    // blink is set while the condition is still present.
+    // blink is set while the condition is still present, and for a red value
+    // until the tab is opened: a short event such as one knocking cylinder
+    // must not go unnoticed while the driver looks at the road.
     unsigned marker(unsigned tab,uint64_t now,bool& blink) const {
         const unsigned active=tab<TABS ? band(tab,now) : 0;
-        blink=active!=0;
+        blink=active!=0 || (tab<TABS && latched[tab]==4);
         return tab<TABS ? higher(active,latched[tab]) : 0;
     }
     // The visible tab shows its own values.
     void seen(unsigned tab) { if(tab<TABS) latched[tab]=0; }
+    // Red on any tab, now or since that tab was last opened.
     bool redAlert(uint64_t now) const {
-        for(unsigned tab=0;tab<TABS;++tab) if(band(tab,now)==4) return true;
+        for(unsigned tab=0;tab<TABS;++tab) if(band(tab,now)==4 || latched[tab]==4) return true;
         return false;
     }
 

@@ -177,7 +177,7 @@ static void update_wheels(struct snapshot *sample,const struct wheel_record reco
         seen |= r->corner_bit;
     }
 }
-struct page_subscription { unsigned page, generation; };
+struct page_subscription { unsigned page, generation; int full_load; };
 
 static int collect(struct diag_link *link,int parent,struct page_subscription *subscription,
                    unsigned link_generation,unsigned *disabled_groups,
@@ -209,7 +209,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
     /* MOST reads take about 300 ms, so the watch reads there are rarer. */
     const unsigned watch_scale=on_most ? 4 : 1, busy_lend_ms=on_most ? 4000 : 2000;
     uint64_t watch_last[COUNT(channels)]={0}, watch_sweep_due=started+1000, watch_cost=0, busy_lend_at=started;
-    unsigned watch_cylinder=0, watch_sweeps=0;
+    unsigned watch_cylinder=0, watch_sweeps=0, sweep_ms=0;
     int watch_follow=-1;
     if(chassis_due<*chassis_retry_at) chassis_due=*chassis_retry_at;
     while(diag_running && getppid()==parent) {
@@ -233,7 +233,17 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
         struct pollfd control={0,POLLIN,0};
         if(poll(&control,1,0)>0 && (control.revents&POLLIN)) {
             unsigned char selected;
-            if(read(0,&selected,1)==1 && selected<=G_METER_PAGE) {
+            const int got=(int)read(0,&selected,1);
+            if(got==1 && (selected==CONTROL_FULL_LOAD || selected==CONTROL_PART_LOAD)) {
+                /* The load state spans pages and reconnects; it only changes
+                 * how often a hidden cylinder sweep is due. */
+                const int was=subscription->full_load;
+                subscription->full_load=selected==CONTROL_FULL_LOAD;
+                if(subscription->full_load && !was) {
+                    const uint64_t soon=now+watch_sweep_interval(1,sweep_ms);
+                    if(watch_sweep_due>soon) watch_sweep_due=soon;
+                }
+            } else if(got==1 && selected<=G_METER_PAGE) {
                 /* A repeated G-meter selection can represent a new visit after
                  * the user switched away and back before the previous ack. */
                 sample.page_generation=++subscription->generation;
@@ -367,12 +377,13 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                     if(result==0 || !(confirmed_groups & cylinder_page)) *disabled_groups |= cylinder_page;
                     if(result<0) return COLLECT_RETRY;
                     watch_cylinder=watch_sweeps=0;
-                    watch_sweep_due=now+watch_interval(CYL1);
+                    watch_sweep_due=now+watch_sweep_interval(subscription->full_load,sweep_ms);
                     continue;
                 }
                 confirmed_groups |= cylinder_page;
                 read_channels=cylinders;
                 const uint64_t completed=bd_mono_ms();
+                sweep_ms=(unsigned)(completed-now);
                 ignition.seen=0;
                 if((sample.valid & cylinders)==cylinders && completed-now<=IGNITION_SWEEP_MS) {
                     for(unsigned ch=CYL1;ch<=CYL6;++ch)
@@ -389,6 +400,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                     record_cylinder(&ignition,&sample,r->channel,bd_mono_ms());
                     swept=r->channel==CYL6;
                     watch_cylinder=swept ? 0 : r->channel+1;
+                    if(swept) sweep_ms=(unsigned)(bd_mono_ms()-ignition.first);
                 }
             }
             if(swept) {
@@ -396,7 +408,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                 if(ignition.candidates && !watch_sweeps) { watch_sweeps=1; watch_cylinder=CYL1; }
                 else {
                     watch_cylinder=watch_sweeps=0;
-                    watch_sweep_due=now+watch_interval(CYL1);
+                    watch_sweep_due=now+watch_sweep_interval(subscription->full_load,sweep_ms);
                 }
             }
             watch_follow=r->channel==PRESSURE && (hidden & BIT(RPM)) ? channel_index(RPM) : -1;
@@ -566,7 +578,7 @@ int main(int argc,char **argv) {
 #endif
         return run_mhd(&cfg,argv[2]);
     }
-    struct page_subscription subscription={0,0};
+    struct page_subscription subscription={0,0,0};
     unsigned link_generation=0,disabled_groups=0;
     struct hsfz_probe probe={0};
     probe.usable=pthread_mutex_init(&probe.lock,NULL)==0;

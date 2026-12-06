@@ -42,6 +42,17 @@ static inline unsigned watch_interval(unsigned ch) {
     if(ch>=CYL1 && ch<=CYL6) return 1000;
     return 2000;
 }
+/* Besides a page number, the plugin sends these bytes on the control pipe
+ * when the accelerator crosses the full-load thresholds (full_load.h). */
+enum { CONTROL_FULL_LOAD = 0x80, CONTROL_PART_LOAD = 0x81, FULL_LOAD_SWEEP_MS = 250 };
+/* Knock control pulls timing under load, so a background cylinder sweep at
+ * full load runs every 250 ms instead of every second. A slow link keeps the
+ * sweep below a fifth of its time and never slower than at part load. */
+static inline unsigned watch_sweep_interval(int full_load,unsigned sweep_ms) {
+    const unsigned normal=watch_interval(CYL1), fastest=FULL_LOAD_SWEEP_MS, spaced=5*sweep_ms;
+    if(!full_load) return normal;
+    return spaced<fastest ? fastest : spaced>normal ? normal : spaced;
+}
 /* Comparisons are derived from one complete cylinder sweep. Raw angles in
  * value[] continue to update on each individual reply. */
 struct ignition_comparison {

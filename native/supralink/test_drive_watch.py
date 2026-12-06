@@ -15,6 +15,7 @@ PAGES = {1: (1, 7, 18), 2: (8, 19, 20, 21, 22, 23), 3: (5, 6, 24)}
 WATCH = {"boost": 0, "rpm": 1, "intake": 5, "oil": 7, "coolant": 8, "transmission": 9,
          "oil pressure": 18, "radiator": 19}
 CYLINDERS = 63 << 25
+CONTROL_FULL_LOAD, CONTROL_PART_LOAD = 0x80, 0x81
 
 
 def frames(child, page, seconds):
@@ -68,6 +69,18 @@ def check(child, page, seconds, cylinders):
     return len(sweeps), time.monotonic() - started
 
 
+def sweep_gap(child, page, seconds, load):
+    """Median time between background ignition comparisons at a pedal state."""
+    child.stdin.write(bytes([load]))
+    times = []
+    for timestamp, valid, updated, sweep, comparable in frames(child, page, seconds):
+        if sweep and comparable and valid & updated & CYLINDERS and sweep not in times:
+            times.append(sweep)
+    gaps = sorted(b - a for a, b in zip(times, times[1:]))
+    assert len(gaps) >= 2, f"page {page}: {len(times)} background ignition comparisons"
+    return gaps[len(gaps) // 2]
+
+
 def main(collector):
     class Server(socketserver.ThreadingTCPServer):
         allow_reuse_address = True
@@ -87,9 +100,19 @@ def main(collector):
                         mode = "separate" if single_only else "grouped"
                         print(f"{mode} reads, page {page}: all watched values in {elapsed:.1f} s, "
                               f"{sweeps} ignition comparisons", flush=True)
+                    if not single_only:
+                        # The busiest page: oil pressure and engine speed every 20 ms.
+                        part = sweep_gap(child, 1, 6, CONTROL_PART_LOAD)
+                        full = sweep_gap(child, 1, 4, CONTROL_FULL_LOAD)
+                        back = sweep_gap(child, 1, 6, CONTROL_PART_LOAD)
+                        print(f"grouped reads, page 1: a hidden cylinder sweep every {part} ms, "
+                              f"{full} ms at full load, then {back} ms", flush=True)
+                        assert part >= 900 and back >= 900, (part, back)
+                        assert full <= 400, full
                 finally:
                     child.terminate()
-    print("PASS: spare turns read the other pages' watched values; a watch value is valid only in its own snapshot")
+    print("PASS: spare turns read the other pages' watched values; a watch value is valid only in its own snapshot; "
+          "full load sweeps the hidden cylinders every 250 ms")
 
 
 if __name__ == "__main__":

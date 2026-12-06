@@ -66,17 +66,21 @@ static void checkMarkers() {
     watch.observe(read(1000,COOLANT,121,1));
     assert(watch.band(2,1000)==4 && watch.redAlert(1000));
     assert(watch.marker(2,1000,blink)==4 && blink);
-    // Back in range: the marker stays until the tab is opened.
+    // Back in range: a red marker keeps blinking, and Overview keeps its red
+    // strip, until the tab is opened.
     watch.observe(read(3000,COOLANT,98,1));
-    assert(watch.band(2,3000)==0 && !watch.redAlert(3000));
-    assert(watch.marker(2,3000,blink)==4 && !blink);
+    assert(watch.band(2,3000)==0 && watch.redAlert(3000));
+    assert(watch.marker(2,3000,blink)==4 && blink);
+    assert(watch.marker(2,3000+60000,blink)==4 && blink && watch.redAlert(3000+60000));
     watch.seen(2);
-    assert(watch.marker(2,3000,blink)==0);
+    assert(watch.marker(2,3000,blink)==0 && !watch.redAlert(3000));
     // An old reading is no current warning, but it was latched.
     watch.observe(read(4000,INTAKE,60,1));
     assert(watch.band(3,4000)==3);
     assert(watch.band(3,4000+drive::expiry(INTAKE)+1)==0);
+    // An amber marker stays steady and does not light the red strip.
     assert(watch.marker(3,4000+drive::expiry(INTAKE)+1,blink)==3 && !blink);
+    assert(!watch.redAlert(4000+drive::expiry(INTAKE)+1));
     // Cold fluids are no warning; gearbox heat marks Home.
     watch.observe(read(5000,OIL,30,2));
     assert(watch.band(1,5000)==0);
@@ -112,8 +116,12 @@ static void checkIgnition() {
     watch.observe(repeat);
     assert(watch.band(4,2150)==4);
     assert(watch.band(4,2100+drive::ALERT_MS+1)==0);
+    // The knock is over, but the warning stays until Ignition is opened.
     bool blink;
-    assert(watch.marker(4,2100+drive::ALERT_MS+1,blink)==4 && !blink);
+    assert(watch.marker(4,2100+drive::ALERT_MS+1,blink)==4 && blink);
+    assert(watch.redAlert(2100+drive::ALERT_MS+1));
+    watch.seen(4);
+    assert(!watch.redAlert(2100+drive::ALERT_MS+1));
     // The most negative value stays for the drive.
     watch.observe(sweep(9000,63,calm));
     assert(watch.retard(1)==-6.4);

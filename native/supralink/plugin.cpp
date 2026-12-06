@@ -2,6 +2,7 @@
 #include "dashboard.h"
 #include "factory_tires.h"
 #include "cds_pedals.h"
+#include "full_load.h"
 #include "cds_acceleration.h"
 #include "g_meter.h"
 #include "reading_hold.h"
@@ -68,6 +69,8 @@ class SupraLink: public bmw::PluginApp {
     bool watching;
     int control[2];
     unsigned sentPage,sentGeneration;
+    FullLoad load;
+    bool sentFullLoad;
     bool newGVisit;
     tires::Settings tireSettings;
     tires::Editor tireEditor;
@@ -267,6 +270,14 @@ class SupraLink: public bmw::PluginApp {
             primary.valid=0;
         }
     }
+    // Tell the collector when the driver is at full load, so a hidden
+    // cylinder sweep runs more often while knock control is most active.
+    void sendLoad(uint64_t now) {
+        const bool full=load.update(pedals.percent(0),now);
+        if(control[1]<0 || full==sentFullLoad) return;
+        const unsigned char byte=full?CONTROL_FULL_LOAD:CONTROL_PART_LOAD;
+        if(write(control[1],&byte,1)==1) sentFullLoad=full;
+    }
     void stopChild() { if(child>0) kill(child,15); closeInput(); }
     void closeTires() {
         if(tireInput>=0) close(tireInput);
@@ -337,6 +348,7 @@ class SupraLink: public bmw::PluginApp {
                 close(ends[1]);
                 input=ends[0];
                 if(child>0) {
+                    sentFullLoad=false;
                     sentPage=primary.page=data.page=0;
                     sentGeneration=primary.page_generation=primary.link_generation=0;
                     newGVisit=topics.page==G_METER_PAGE;
@@ -394,7 +406,8 @@ class SupraLink: public bmw::PluginApp {
     }
     bool fahrenheit(unsigned bit) const { return !(preferences.bits & (1u<<bit)); }
     // A marker above a footer tab while one of its values is beyond a limit
-    // (blinking) and afterwards until the tab is opened (steady).
+    // (blinking) and afterwards until the tab is opened: steady after amber,
+    // still blinking after red.
     static bool blinkOn(uint64_t now) { return (now/500)%2==0; }
     void warningMarkers(uint64_t now) {
         const unsigned tab=unsigned(topics.page);
@@ -501,7 +514,7 @@ class SupraLink: public bmw::PluginApp {
                                    band==2?11+step(v,cold,hot,22):34+step(v,hot,hot+limits::HOT_SPAN_C,9);
             image(3+i,51400+frame);
         }
-        // A red warning on any tab takes over the shift lights.
+        // A red warning on any tab takes over the shift lights until that tab is opened.
         if(watch.redAlert(now)) image(6,51600+(blinkOn(now)?13:15));
         else image(6,51600+((preferences.bits&1)?(valid(RPM) && !stale(RPM)?lights(data.value[RPM],now):0):15));
     }
@@ -509,7 +522,10 @@ class SupraLink: public bmw::PluginApp {
         // Options takes focus without hiding the dashboard. Leave the factory menu
         // and its fullscreen checkbox alone until the dashboard regains focus.
         if(dashboardFocusKnown && !dashboardFocused) return;
-        if(!topics.page) pedals.consume();
+        // Every page reads the pedals: Overview shows them, and all pages
+        // report full load to the collector.
+        pedals.consume();
+        sendLoad(now);
         drawFrame(now);
         const bool wasFullscreen=fullscreenVisible;
         fullscreen.present(now);
@@ -563,7 +579,7 @@ class SupraLink: public bmw::PluginApp {
 public:
     SupraLink(bmw::IDispatcher& d,bmw::BasicString<char> n,unsigned a,unsigned b,bmw::RHMIInterfaceVersion v,
               const bmw::Bundle& cfg,const bmw::Bundle& res)
-       : PluginApp(d,n,a,b,v,cfg,res),child(-1),input(-1),watcher(0),streamGeneration(0),watching(false),sentPage(0),sentGeneration(0),newGVisit(false),tireSettings(),focusedTireField(tires::NoField),tireState(0),used(0),pending(),primary(),
+       : PluginApp(d,n,a,b,v,cfg,res),child(-1),input(-1),watcher(0),streamGeneration(0),watching(false),sentPage(0),sentGeneration(0),load(),sentFullLoad(false),newGVisit(false),tireSettings(),focusedTireField(tires::NoField),tireState(0),used(0),pending(),primary(),
          tireChild(-1),tireInput(-1),tireUsed(0),tireRetry(0),tireCompleteAt(0),tirePending(),factory(),visible(false),preferences(),
          generation(0),images(),pedals(),acceleration(accelerationChanged,this),meterSince(0),cdsFault(0),retry(0),peak(),data(),boostArcNeedsPublish(true),mhd(mhdui::idle()),mhdChild(-1),mhdClosing(-1),mhdInput(-1),mhdUsed(0),mhdIncoming(),mhdStarted(0),dashboardVisible(false),pageFramePending(false),hideAt(0),dashboardFocused(false),dashboardFocusKnown(false),fullscreenVisible(false),fullscreenGeometry(false),previous_text(),previous_band() {
         control[0]=control[1]=-1; topics.watch=&watch;
@@ -638,7 +654,7 @@ public:
             if(!visible) {
                 visible=true; retry=0; tireRetry=now+DIAGNOSTIC_TTL_MS;
                 ++generation; schedule();
-                if(!topics.page) pedals.connect(*this,now);
+                pedals.connect(*this,now);
                 start(now);
             }
             if(!wasShown && topics.page==G_METER_PAGE) sendPage();
@@ -677,8 +693,8 @@ public:
         if(newGVisit && dashboardVisible) {
             meterSince=now; acceleration.connect(*this,now);
         }
-        if(page) { pedals.disconnect(*this); stopTires(); }
-        else pedals.connect(*this,milliseconds());
+        if(page) stopTires();
+        pedals.connect(*this,milliseconds());
         sendPage();
         // Selection callbacks share the RHMI dispatcher. Queue one immediate
         // presentation behind already delivered detents; the footer and body
@@ -1042,7 +1058,7 @@ public:
             if(dashboardVisible && topics.page==G_METER_PAGE) meter.acceleration(now,false,0,false,0);
         }
         if(visible) {
-            if(!topics.page) pedals.connect(*this,now);
+            pedals.connect(*this,now);
             if(dashboardVisible && topics.page==G_METER_PAGE) acceleration.connect(*this,now);
             start(now);
         }
