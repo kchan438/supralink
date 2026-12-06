@@ -72,8 +72,15 @@ def build(payload, dest):
             props = {p.get("id"): int(p.get("value")) for p in button.findall("properties/property")
                      if p.get("id") in ("20", "21", "9", "10")}
             x, y, w, h = (props[key] for key in ("20", "21", "9", "10"))
-            left, top = round((x-24)*1280/1172), round((y-13)*480/446)
-            right, bottom = round((x+w-24)*1280/1172), round((y+h-13)*480/446)
+            if int(button.get("action")) in TAB_ACTIONS:
+                # Footer actions are local to the ID6 dashboard at (180,62)
+                # on its logical 1440 x 540 canvas. Both the canvas and the
+                # fullscreen artwork scale to the physical CID at presentation.
+                width, height, origin_x, origin_y = 1440, 540, 180, 62
+            else:
+                width, height, origin_x, origin_y = 1280, 480, 0, 0
+            left, right = (round((edge-24)*width/1172)-origin_x for edge in (x, x+w))
+            top, bottom = (round((edge-13)*height/446)-origin_y for edge in (y, y+h))
             full = (left, top, right-left, bottom-top)
             bounds = (",".join(map(str, rect)) for rect in ((x, y, w, h), full))
             out.write("{%s,{%s},{%s}},\n" % (button.get("id"), *bounds))

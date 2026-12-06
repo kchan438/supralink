@@ -196,12 +196,22 @@ static void checkFullscreenPreference() {
 
 int main() {
     checkFullscreenPreference();
-    const expanded::ButtonBounds *meter=0;
-    for(unsigned i=0;i<sizeof expanded::buttonBounds/sizeof *expanded::buttonBounds;++i)
-        if(expanded::buttonBounds[i].id==355) meter=expanded::buttonBounds+i;
-    assert(meter && expanded::boundsProperties[0]==20 && expanded::boundsProperties[1]==21);
-    assert(meter->standard[0]==802 && meter->standard[1]==413);
-    assert(meter->fullscreen[0]==850 && meter->fullscreen[1]==430);
+    // Glyph centers measured on the live 1280 x 480 fullscreen dashboard.
+    const int iconX[]={377,483,587,693,797,902};
+    unsigned checked=0;
+    assert(expanded::boundsProperties[0]==20 && expanded::boundsProperties[1]==21);
+    for(const expanded::ButtonBounds& button : expanded::buttonBounds) {
+        if(button.id<350 || button.id>355) continue;
+        const unsigned page=button.id-350;
+        assert(button.standard[0]==322+96*page && button.standard[1]==413);
+        // RHMI first offsets into the ID6 canvas, then scales it to the CID.
+        const unsigned *r=button.fullscreen;
+        const int centerX=(180+r[0]+r[2]/2)*1280/1440;
+        const int centerY=(62+r[1]+r[3]/2)*480/540;
+        assert(abs(centerX-iconX[page])<=2 && abs(centerY-455)<=2);
+        checked|=1u<<page;
+    }
+    assert(checked==0x3f);
     expanded::FooterFocus footer;
     assert(!footer.selects(0)); // initial selection may precede dashboard entry
     footer.visibility(true);
