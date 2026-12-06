@@ -25,6 +25,23 @@
       <raAction id="54" />
       <raAction id="55" />
       <raAction id="56" />
+      <raAction id="57" />
+      <raAction id="3800" />
+      <raAction id="3801" />
+      <raAction id="3802" />
+      <raAction id="3803" />
+      <raAction id="3804" />
+      <raAction id="3805" />
+      <raAction id="3806" />
+      <raAction id="3807" />
+      <raAction id="3808" />
+      <raAction id="3810" />
+      <raAction id="3811" />
+      <raAction id="3812" />
+      <raAction id="3813" />
+      <raAction id="3814" />
+      <raAction id="3815" />
+      <raAction id="3816" />
       <raAction id="63" />
       <raAction id="2480" />
       <raAction id="2481" />
@@ -32,6 +49,7 @@
       <raAction id="2483" />
       <raAction id="2484" />
       <raAction id="2485" />
+      <raAction id="2486" />
       <raAction id="4020" />
       <raAction id="4040" />
       <raAction id="4021" />
@@ -59,6 +77,28 @@
       <hmiAction id="3213" target="3203" />
       <hmiAction id="3214" target="3204" />
       <hmiAction id="3710" target="3700" />
+      <hmiAction id="3760" target="3750" />
+      <raAction id="4120" />
+      <raAction id="4140" />
+      <raAction id="4121" />
+      <raAction id="4141" />
+      <raAction id="4122" />
+      <raAction id="4142" />
+      <raAction id="4123" />
+      <raAction id="4143" />
+      <raAction id="4124" />
+      <raAction id="4144" />
+      <raAction id="4125" />
+      <raAction id="4145" />
+      <raAction id="4126" />
+      <raAction id="4146" />
+      <raAction id="4127" />
+      <raAction id="4147" />
+      <raAction id="3961" />
+      <raAction id="3913" />
+      <hmiAction id="3910" target="3900" />
+      <hmiAction id="3915" target="3901" />
+      <hmiAction id="3917" target="3902" />
     </actions>
     <models>
       <raImageModel id="77" />
@@ -115,6 +155,27 @@
       <raDataModel id="3153" modelType="Richtext" />
       <raBoolModel id="3600" />
       <raBoolModel id="3601" />
+      <raDataModel id="3620" modelType="Richtext" />
+      <raBoolModel id="3610" />
+      <raBoolModel id="3611" />
+      <raBoolModel id="3612" />
+      <raBoolModel id="3613" />
+      <raBoolModel id="3614" />
+      <raBoolModel id="3615" />
+      <raBoolModel id="3616" />
+      <raBoolModel id="3617" />
+      <raBoolModel id="3618" />
+      <raGaugeModel id="4100" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4101" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4102" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4103" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4104" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4105" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4106" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4107" increment="1" min="0" max="65534" value="32767" />
+      <raDataModel id="3950" modelType="Richtext" />
+      <raDataModel id="3951" modelType="Richtext" />
+      <raDataModel id="3952" modelType="Richtext" />
     </models>
     <events>
       <focusEvent id="2500" target="350" />
@@ -123,6 +184,7 @@
       <focusEvent id="2503" target="353" />
       <focusEvent id="2504" target="354" />
       <focusEvent id="2505" target="355" />
+      <focusEvent id="2506" target="356" />
     </events>
     <hmiStates>
       <hmiState id="100" text="SupraLink" disableCursorLink="true">
@@ -132,6 +194,9 @@
           <button id="300" action="40" text="Toggle shift lights" />
           <checkbox id="302" action="63" model="153" text="SupraLink on full screen" />
           <button id="3711" action="3710" text="Units" />
+          <button id="3761" action="3760" text="MHD+ controls" />
+          <button id="3911" action="3910" text="Warning limits" />
+          <button id="3912" action="3913" text="Reset peak values" />
         </optionComponents>
         <components>
           <image id="217" model="77">
@@ -206,9 +271,9 @@
           </image>
           <image id="211" model="71">
             <properties>
-              <property id="20" value="473" />
+              <property id="20" value="471" />
               <property id="21" value="69" />
-              <property id="9" value="12" />
+              <property id="9" value="16" />
               <property id="10" value="298" />
               <property id="2" value="false" />
               <property id="3" value="true" />
@@ -216,9 +281,9 @@
           </image>
           <image id="212" model="72">
             <properties>
-              <property id="20" value="450" />
+              <property id="20" value="448" />
               <property id="21" value="69" />
-              <property id="9" value="12" />
+              <property id="9" value="16" />
               <property id="10" value="298" />
               <property id="2" value="false" />
               <property id="3" value="true" />
@@ -486,7 +551,7 @@
           </image>
           <button id="350" action="48" selectAction="2480" text=" ">
             <properties>
-              <property id="20" value="322" />
+              <property id="20" value="274" />
               <property id="21" value="413" />
               <property id="9" value="96" />
               <property id="10" value="46" />
@@ -495,7 +560,7 @@
           </button>
           <button id="351" action="49" selectAction="2481" text=" ">
             <properties>
-              <property id="20" value="418" />
+              <property id="20" value="370" />
               <property id="21" value="413" />
               <property id="9" value="96" />
               <property id="10" value="46" />
@@ -504,7 +569,7 @@
           </button>
           <button id="352" action="50" selectAction="2482" text=" ">
             <properties>
-              <property id="20" value="514" />
+              <property id="20" value="466" />
               <property id="21" value="413" />
               <property id="9" value="96" />
               <property id="10" value="46" />
@@ -513,7 +578,7 @@
           </button>
           <button id="353" action="51" selectAction="2483" text=" ">
             <properties>
-              <property id="20" value="610" />
+              <property id="20" value="562" />
               <property id="21" value="413" />
               <property id="9" value="96" />
               <property id="10" value="46" />
@@ -522,7 +587,7 @@
           </button>
           <button id="354" action="52" selectAction="2484" text=" ">
             <properties>
-              <property id="20" value="706" />
+              <property id="20" value="658" />
               <property id="21" value="413" />
               <property id="9" value="96" />
               <property id="10" value="46" />
@@ -531,7 +596,16 @@
           </button>
           <button id="355" action="54" selectAction="2485" text=" ">
             <properties>
-              <property id="20" value="802" />
+              <property id="20" value="754" />
+              <property id="21" value="413" />
+              <property id="9" value="96" />
+              <property id="10" value="46" />
+              <property id="25" value="1" />
+            </properties>
+          </button>
+          <button id="356" action="57" selectAction="2486" text=" ">
+            <properties>
+              <property id="20" value="850" />
               <property id="21" value="413" />
               <property id="9" value="96" />
               <property id="10" value="46" />
@@ -641,6 +715,76 @@
               <property id="3" value="false" />
             </properties>
           </button>
+          <button id="370" action="3810" text=" ">
+            <properties>
+              <property id="20" value="64" />
+              <property id="21" value="71" />
+              <property id="9" value="248" />
+              <property id="10" value="111" />
+              <property id="2" value="false" />
+              <property id="3" value="false" />
+            </properties>
+          </button>
+          <button id="371" action="3811" text=" ">
+            <properties>
+              <property id="20" value="328" />
+              <property id="21" value="71" />
+              <property id="9" value="248" />
+              <property id="10" value="111" />
+              <property id="2" value="false" />
+              <property id="3" value="false" />
+            </properties>
+          </button>
+          <button id="372" action="3812" text=" ">
+            <properties>
+              <property id="20" value="64" />
+              <property id="21" value="193" />
+              <property id="9" value="248" />
+              <property id="10" value="111" />
+              <property id="2" value="false" />
+              <property id="3" value="false" />
+            </properties>
+          </button>
+          <button id="373" action="3813" text=" ">
+            <properties>
+              <property id="20" value="328" />
+              <property id="21" value="193" />
+              <property id="9" value="248" />
+              <property id="10" value="111" />
+              <property id="2" value="false" />
+              <property id="3" value="false" />
+            </properties>
+          </button>
+          <button id="374" action="3814" text=" ">
+            <properties>
+              <property id="20" value="645" />
+              <property id="21" value="71" />
+              <property id="9" value="512" />
+              <property id="10" value="81" />
+              <property id="2" value="false" />
+              <property id="3" value="false" />
+            </properties>
+          </button>
+          <button id="375" action="3815" text=" ">
+            <properties>
+              <property id="20" value="645" />
+              <property id="21" value="270" />
+              <property id="9" value="248" />
+              <property id="10" value="81" />
+              <property id="2" value="false" />
+              <property id="3" value="false" />
+            </properties>
+          </button>
+          <button id="376" action="3816" text=" ">
+            <properties>
+              <property id="20" value="909" />
+              <property id="21" value="270" />
+              <property id="9" value="248" />
+              <property id="10" value="81" />
+              <property id="2" value="false" />
+              <property id="3" value="false" />
+            </properties>
+          </button>
         </components>
       </hmiState>
       <hmiState id="3200" parentId="100" text="Tire temperature">
@@ -688,6 +832,46 @@
         <components>
           <radiobutton id="3720" model="3600" action="56" text="Imperial" />
           <radiobutton id="3721" model="3601" action="55" text="Metric" />
+        </components>
+      </hmiState>
+      <hmiState id="3750" parentId="100" text="MHD+ controls">
+        <components>
+          <label id="3780" model="3620" />
+          <radiobutton id="3770" model="3610" action="3800" text="Map 1" />
+          <radiobutton id="3771" model="3611" action="3801" text="Map 2" />
+          <radiobutton id="3772" model="3612" action="3802" text="Map 3" />
+          <radiobutton id="3773" model="3613" action="3803" text="Map 4" />
+          <radiobutton id="3774" model="3614" action="3804" text="Max Cooling off" />
+          <radiobutton id="3775" model="3615" action="3805" text="Max Cooling on" />
+          <radiobutton id="3776" model="3616" action="3806" text="Exhaust flap auto" />
+          <radiobutton id="3777" model="3617" action="3807" text="Exhaust flap open" />
+          <radiobutton id="3778" model="3618" action="3808" text="Exhaust flap closed" />
+        </components>
+      </hmiState>
+      <hmiState id="3900" parentId="100" text="Warning limits">
+        <components>
+          <label id="3930" model="3951" />
+          <button id="3914" action="3915" text="Temperatures" />
+          <button id="3916" action="3917" text="Oil pressure and ignition" />
+          <button id="3960" action="3961" text="Restore defaults" />
+        </components>
+      </hmiState>
+      <hmiState id="3901" parentId="3900" text="Temperatures">
+        <components>
+          <label id="3931" model="3950" />
+          <gauge id="3940" text="Oil hot" model="4100" changeAction="4120" action="4140" />
+          <gauge id="3941" text="Coolant hot" model="4101" changeAction="4121" action="4141" />
+          <gauge id="3942" text="Gearbox hot" model="4102" changeAction="4122" action="4142" />
+          <gauge id="3943" text="Intake caution" model="4103" changeAction="4123" action="4143" />
+          <gauge id="3944" text="Intake critical" model="4104" changeAction="4124" action="4144" />
+        </components>
+      </hmiState>
+      <hmiState id="3902" parentId="3900" text="Oil pressure and ignition">
+        <components>
+          <label id="3932" model="3952" />
+          <gauge id="3945" text="Pressure margin" model="4105" changeAction="4125" action="4145" />
+          <gauge id="3946" text="Ignition caution" model="4106" changeAction="4126" action="4146" />
+          <gauge id="3947" text="Ignition critical" model="4107" changeAction="4127" action="4147" />
         </components>
       </hmiState>
     </hmiStates>
