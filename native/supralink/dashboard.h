@@ -45,6 +45,16 @@ static inline void put(struct snapshot *s, unsigned ch, double value) {
     s->value[ch] = value;
 }
 struct scalar { unsigned channel, target, service, id, bytes, interval; };
+static inline unsigned page_interval(unsigned page, const struct scalar *r,int grouped) {
+    unsigned ch=r->channel;
+    if(page==0 && (ch==BOOST || ch==RPM || ch==PRESSURE)) return grouped ? 20 : 40;
+    if((page==1 || page==G_METER_PAGE) && ch==RPM) return 20;
+    if((page==1 || page==G_METER_PAGE) && ch==PRESSURE) return 50;
+    if(page==3 && ch==MANIFOLD) return 33;
+    if(page==4 && ch>=CYL1 && ch<=CYL6) return 20;
+    if(page==4 && ch>=IGN_OUTPUT && ch<=IGN_TARGET) return 100;
+    return r->interval;
+}
 /* supra-can origin/main 351aeee: config/pids.json, diagnostic_readings.json.
  * Keep temperatures in Celsius until the last display conversion. */
 static const struct scalar channels[] = {

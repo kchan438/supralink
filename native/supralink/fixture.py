@@ -102,6 +102,20 @@ def parked_payload(target,req,mode):
 
 class Handler(socketserver.StreamRequestHandler):
     def response(self, target, req, mode):
+        if mode=="disconnect":
+            return None
+        if mode=="oil-failed":
+            return payload(target,req,2 if target==0x12 and req=="224436" else 0)
+        if mode=="no-wheels":
+            missing=target==0x29 and req in ("22dc98","22dc99","22dc9a","22dc9b")
+            return payload(target,req,2 if missing else 0)
+        if mode=="partial-wheels":
+            response=bytearray(payload(target,req,0))
+            if target==0x29 and req=="22dc98":  # FR pressure only
+                response[3+7]=0xff
+            elif target==0x29 and req=="22dc99":  # RL temperature only
+                response[3+5:3+7]=b"\xff\xff"
+            return bytes(response)
         if mode=="tire-profiles" and target==0x29 and req in ("22dc98","22dc99","22dc9a","22dc9b"):
             sample=bytearray(color_payload(target,req))
             # FL, FR, RL, RR all cross a threshold on the 4 S -> RE-71RZ change.
@@ -132,15 +146,15 @@ class Handler(socketserver.StreamRequestHandler):
             mode=self.server.phase.read_text().strip()
             req=b[2:].hex()
             answer=self.response(b[1],req,mode)
-            if answer is None: return
-            body=bytes((b[1],b[0]))+answer
-            self.wfile.write(struct.pack(">IH",len(body),1)+body)
             phase=int(mode) if mode.isdigit() else mode
             key=(phase,b[1],req)
             if key not in self.server.seen:
                 self.server.seen.add(key)
                 with self.server.trace.open("a") as f:
-                    print(json.dumps([phase,hex(b[1]),req,answer.hex()]),file=f)
+                    print(json.dumps([phase,hex(b[1]),req,answer.hex() if answer is not None else None]),file=f)
+            if answer is None: return
+            body=bytes((b[1],b[0]))+answer
+            self.wfile.write(struct.pack(">IH",len(body),1)+body)
 class Gateway(socketserver.ThreadingTCPServer):
     allow_reuse_address=True
     daemon_threads=True

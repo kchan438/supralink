@@ -44,6 +44,24 @@ static void check_png() {
 }
 int main() {
     BoostPeak peak;
+    for(int sign=-1;sign<=1;sign+=2) {
+        const double near=sign*.06;
+        peak.setMetric(false);
+        peak.reset(true,near);
+        assert(peak.value==near);               // +/-0.1 PSI
+        peak.setMetric(true);
+        assert(!peak.value);                    // +/-0.00 bar; no peak or marker
+        peak.observe(near);
+        assert(!peak.value);
+        peak.observe(12.5);
+        peak.reset(true,near);
+        assert(!peak.value);
+        peak.observe(sign*.073);
+        assert(peak.value==sign*.073);          // +/-0.01 bar
+        peak.setMetric(false);
+        assert(peak.value==sign*.073);
+        peak.reset(false,0);
+    }
     const double zeros[]={0.0,-0.0,-0.049999,0.049999};
     for(unsigned i=0;i<sizeof zeros/sizeof zeros[0];++i) {
         peak.observe(14.3);
@@ -52,7 +70,7 @@ int main() {
         assert(!peak.value);
         peak.observe(zeros[i]);
         assert(!peak.value);
-        assert(!std::signbit(BoostPeak::displayPsi(zeros[i])));
+        assert(!std::signbit(peak.displayPsi(zeros[i])));
         peak.observe(0.05);
         peak.observe(-0.2);
         assert(peak.value==0.05);

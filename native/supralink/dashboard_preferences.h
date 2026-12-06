@@ -3,13 +3,18 @@
 #include "guest_io.h"
 
 struct DashboardPreferences {
-    enum { Fullscreen = 1u << 11 };
+    enum { Fullscreen = 1u << 11, MetricPressure = 1u << 12 };
     // Preserve both versions of the on-disk record, including the legacy calibration.
     unsigned bits;
     int legacyTravel[2];
 
     DashboardPreferences():bits(1),legacyTravel() {}
     bool fullscreen() const { return (bits & Fullscreen)!=0; }
+    bool metric() const { return (bits & MetricPressure)!=0; }
+    void setMetric(bool enabled) {
+        const unsigned units=MetricPressure | 0x7feu; // temperature bits 1 through 10
+        if(enabled) bits|=units; else bits&=~units;
+    }
     bool showFullscreen(bool visible,bool focused) const { return fullscreen() && visible && focused; }
 
 #if __STDC_HOSTED__
@@ -23,7 +28,7 @@ struct DashboardPreferences {
         DashboardPreferences record;
         unsigned n=fread(&record,1,sizeof record,f);
         char extra;
-        if((n==sizeof bits || n==sizeof record) && !fread(&extra,1,1,f) && record.bits<(Fullscreen<<1))
+        if((n==sizeof bits || n==sizeof record) && !fread(&extra,1,1,f) && record.bits<(MetricPressure<<1))
             *this=record;
         fclose(f);
     }
