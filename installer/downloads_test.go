@@ -18,7 +18,19 @@ import (
 	"time"
 )
 
-func TestOfflineReleaseAndChart(t *testing.T) {
+const validDownloadManifest = `<plugin><name>SupraLink</name><file>{pluginDir}/SupraLink</file>
+<config><dependencies><pluginAppConnector><id>243</id></pluginAppConnector></dependencies>
+<parameters><DescFile>{pluginDir}/SupraLink.xml</DescFile><ImageDBFile>{pluginDir}/SupraLink_ALL_Images.zip</ImageDBFile></parameters></config></plugin>`
+
+func downloadFixtureFile(name, manifest, prefix string) string {
+	if name == "SupraLink.manifest" {
+		return manifest
+	}
+	return prefix + name
+}
+
+func dashboardFixtureArchive(t *testing.T, manifest string) []byte {
+	t.Helper()
 	var buf bytes.Buffer
 	z := zip.NewWriter(&buf)
 	for _, name := range dashboardFiles {
@@ -26,13 +38,20 @@ func TestOfflineReleaseAndChart(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		fmt.Fprint(w, "downloaded "+name)
+		if _, err := fmt.Fprint(w, downloadFixtureFile(name, manifest, "downloaded ")); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := z.Close(); err != nil {
 		t.Fatal(err)
 	}
+	return buf.Bytes()
+}
+
+func TestOfflineReleaseAndChart(t *testing.T) {
+	originalArchive := dashboardFixtureArchive(t, validDownloadManifest)
 	chart := bytes.ReplaceAll(compatibilityData, []byte("NBTevo_K17052I"), []byte("NBTevo_Z24000I"))
-	archive := buf.Bytes()
+	archive := originalArchive
 	goodDigest := digest(archive)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "" {
@@ -102,7 +121,7 @@ func TestOfflineReleaseAndChart(t *testing.T) {
 	}
 	for _, name := range dashboardFiles {
 		data, err := fs.ReadFile(b.source, "payload/SupraLink/"+name)
-		if err != nil || string(data) != "downloaded "+name {
+		if err != nil || string(data) != downloadFixtureFile(name, validDownloadManifest, "downloaded ") {
 			t.Fatal(name, err)
 		}
 	}
@@ -116,7 +135,7 @@ func TestOfflineReleaseAndChart(t *testing.T) {
 	if _, err := offline.build("1"); err != nil {
 		t.Fatal("verified payload without archive should install", err)
 	}
-	if err := os.WriteFile(archivePath, buf.Bytes(), 0600); err != nil {
+	if err := os.WriteFile(archivePath, originalArchive, 0600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := offline.build("2"); err == nil {
@@ -140,7 +159,7 @@ func TestOfflineReleaseAndChart(t *testing.T) {
 	}
 	for _, name := range dashboardFiles {
 		got, err := os.ReadFile(filepath.Join(store.root, "releases", "1", "payload", "SupraLink", name))
-		if err != nil || string(got) != "downloaded "+name {
+		if err != nil || string(got) != downloadFixtureFile(name, validDownloadManifest, "downloaded ") {
 			t.Fatalf("repair %s: %v", name, err)
 		}
 	}
@@ -159,8 +178,69 @@ func TestOfflineReleaseAndChart(t *testing.T) {
 	}
 	// A concurrent cache repair or loss after verification cannot change a running install.
 	data, err := fs.ReadFile(repaired.source, "payload/SupraLink/"+dashboardFiles[0])
-	if err != nil || string(data) != "downloaded "+dashboardFiles[0] {
+	if err != nil || string(data) != downloadFixtureFile(dashboardFiles[0], validDownloadManifest, "downloaded ") {
 		t.Fatal("verified build changed on disk", err)
+	}
+}
+
+func TestDownloadRejectsIncompatibleManifest(t *testing.T) {
+	archive := dashboardFixtureArchive(t, strings.Replace(validDownloadManifest, "<id>243</id>", "<id>242</id>", 1))
+	release := releaseOption{ID: "8", Tag: "wrong-connector", Digest: digest(archive), Archive: dashboardArchive}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write(archive) }))
+	defer server.Close()
+	store := offlineStore{root: t.TempDir(), api: server.URL, client: server.Client(), releases: []releaseOption{release}}
+	if err := store.download(context.Background(), release.ID); err != errIncompatibleManifest {
+		t.Errorf("expected a manifest error for the wrong connector, got %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(store.root, "releases", release.ID)); !os.IsNotExist(err) {
+		t.Fatalf("incompatible download published: %v", err)
+	}
+}
+
+func TestSavedReleaseRejectsIncompatibleManifest(t *testing.T) {
+	const malformed = "<plugin>"
+	archive := dashboardFixtureArchive(t, malformed)
+	release := releaseOption{ID: "8", Tag: "bad-manifest", Digest: digest(archive), Archive: dashboardArchive}
+	for state, missing := range map[string]string{"intact": "", "recover-manifest": "SupraLink.manifest", "recover-other-file": "SupraLink.xml"} {
+		t.Run(state, func(t *testing.T) {
+			store := offlineStore{root: t.TempDir()}
+			dir := filepath.Join(store.root, "releases", release.ID)
+			payload := filepath.Join(dir, "payload", "SupraLink")
+			if err := os.MkdirAll(payload, 0700); err != nil {
+				t.Fatal(err)
+			}
+			meta := preparedRelease{Release: release, Files: make(map[string]string)}
+			for _, name := range dashboardFiles {
+				data := []byte(downloadFixtureFile(name, malformed, "downloaded "))
+				meta.Files[name] = digest(data)
+				if name != missing {
+					if err := os.WriteFile(filepath.Join(payload, name), data, 0600); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			encoded, err := json.Marshal(meta)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "release.json"), encoded, 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, dashboardArchive), archive, 0600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := store.build(release.ID); err != errIncompatibleManifest {
+				t.Errorf("expected a manifest error for the saved dashboard, got %v", err)
+			}
+			if view := store.view(""); len(view.Saved) != 0 || view.PreferredID != "" || !strings.Contains(view.Message, release.Tag) {
+				t.Errorf("incompatible saved dashboard in library: %+v", view)
+			}
+			if missing != "" {
+				if _, err := os.Stat(filepath.Join(payload, missing)); !os.IsNotExist(err) {
+					t.Fatalf("published repaired file from incompatible release: %v", err)
+				}
+			}
+		})
 	}
 }
 
@@ -206,7 +286,7 @@ func TestLegacyDownloadExtractsVerifiedDashboard(t *testing.T) {
 	}
 	for _, name := range dashboardFiles {
 		got, err := os.ReadFile(filepath.Join(dir, name))
-		if err != nil || string(got) != "released "+name {
+		if err != nil || string(got) != downloadFixtureFile(name, validDownloadManifest, "released ") {
 			t.Fatalf("legacy repair %s: %v", name, err)
 		}
 	}
@@ -273,7 +353,7 @@ func legacyFixture(t *testing.T, names []string) []byte {
 	next := 48 * len(names)
 	for i, name := range names {
 		path := "payload/SupraLink/" + name
-		data := "released " + name
+		data := downloadFixtureFile(name, validDownloadManifest, "released ")
 		rec := section[i*48:]
 		binary.LittleEndian.PutUint64(rec, uint64(sectionVA+next))
 		binary.LittleEndian.PutUint64(rec[8:], uint64(len(path)))

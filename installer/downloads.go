@@ -31,6 +31,7 @@ const backupPrefix = ".previous-"
 var dashboardFiles = []string{"SupraLink.manifest", "SupraLink.xml", "SupraLink_ALL_Images.zip", "supralink-collector-qnx", "libSupraLink.so"}
 
 var errLegacyDashboard = errors.New("this dashboard uses the old BoostDeck slot. Select Bundled dashboard or download an independent SupraLink release")
+var errIncompatibleManifest = errors.New("dashboard manifest does not match the independent SupraLink registration. Select Bundled dashboard or download a compatible release")
 
 type releaseOption struct {
 	ID, Tag, Digest string
@@ -208,6 +209,7 @@ func (s *offlineStore) view(message string) offlineView {
 	v := offlineView{Releases: s.releases, Chart: chart, ChartDigest: chartDigest, Message: message}
 	var damaged []string
 	var legacy []string
+	var incompatible []string
 	dirs, _ := os.ReadDir(filepath.Join(s.root, "releases"))
 	seen := make(map[string]bool, len(dirs))
 	var recent time.Time
@@ -227,6 +229,9 @@ func (s *offlineStore) view(message string) offlineView {
 
 		if _, err := readyPayload(dir, meta); errors.Is(err, errLegacyDashboard) {
 			legacy = append(legacy, meta.Release.Tag)
+			continue
+		} else if errors.Is(err, errIncompatibleManifest) {
+			incompatible = append(incompatible, meta.Release.Tag)
 			continue
 		} else if err != nil {
 			damaged = append(damaged, meta.Release.Tag)
@@ -249,6 +254,9 @@ func (s *offlineStore) view(message string) offlineView {
 	if len(legacy) != 0 {
 		v.Message = strings.TrimSpace(v.Message + "\nSaved releases using the old BoostDeck slot: " + strings.Join(legacy, ", ") + ". Choose Bundled dashboard or download an independent SupraLink release.")
 	}
+	if len(incompatible) != 0 {
+		v.Message = strings.TrimSpace(v.Message + "\nSaved releases with incompatible dashboard manifests: " + strings.Join(incompatible, ", ") + ". Choose Bundled dashboard or download a compatible SupraLink release.")
+	}
 	sort.Slice(v.Saved, func(i, j int) bool {
 		a, _ := strconv.ParseInt(v.Saved[i].ID, 10, 64)
 		b, _ := strconv.ParseInt(v.Saved[j].ID, 10, 64)
@@ -270,7 +278,7 @@ func (s *offlineStore) build(id string) (dashboardBuild, error) {
 		return b, err
 	}
 	source, err := readyPayload(dir, meta)
-	if errors.Is(err, errLegacyDashboard) {
+	if errors.Is(err, errLegacyDashboard) || errors.Is(err, errIncompatibleManifest) {
 		return b, err
 	}
 	if err != nil {
@@ -295,7 +303,9 @@ func readyPayload(dir string, meta preparedRelease) (fstest.MapFS, error) {
 			missing = append(missing, name)
 			continue
 		}
-		files[path] = &fstest.MapFile{Data: data}
+		if err := addDashboardFile(files, name, data); err != nil {
+			return nil, err
+		}
 	}
 	if len(missing) == 0 {
 		return files, nil
@@ -545,12 +555,22 @@ func readDashboardArchive(archive []byte, names []string) (fstest.MapFS, error) 
 		if err != nil {
 			return nil, err
 		}
-		if len(data) == 0 {
-			return nil, fmt.Errorf("empty dashboard file %s", name)
+		if err := addDashboardFile(files, name, data); err != nil {
+			return nil, err
 		}
-		files[path] = &fstest.MapFile{Data: data}
 	}
 	return files, nil
+}
+
+func addDashboardFile(files fstest.MapFS, name string, data []byte) error {
+	if name == "SupraLink.manifest" && !independentManifest(data) {
+		return errIncompatibleManifest
+	}
+	if len(data) == 0 {
+		return fmt.Errorf("empty dashboard file %s", name)
+	}
+	files["payload/SupraLink/"+name] = &fstest.MapFile{Data: data}
+	return nil
 }
 
 func readZipFile(z *zip.Reader, name string, limit int64) ([]byte, error) {

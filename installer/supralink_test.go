@@ -13,7 +13,7 @@ import (
 type readbackFailure struct{ shellFixture }
 
 func (f readbackFailure) run(cmd string, data []byte, limit int) ([]byte, error) {
-	if cmd == "/bin/sh -s" && bytes.Contains(data, []byte("mode=publish\n")) {
+	if guardedTransactionCommand(cmd) && bytes.Contains(data, []byte("mode=publish\n")) {
 		data = bytes.Replace(data, []byte("same_files \"$tx/ref-new\""), []byte("echo damaged > \"$plugins/SupraLink/libSupraLink.so\"\nsame_files \"$tx/ref-new\""), 1)
 	}
 	return f.shellFixture.run(cmd, data, limit)

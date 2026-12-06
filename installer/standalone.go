@@ -60,9 +60,13 @@ func independentManifest(data []byte) bool {
 }
 
 func (d dashboardTransaction) script(body string) ([]byte, error) {
-	header := fmt.Sprintf("set -eu\ntx=%s\nplugins=%s/Plugins\nlock=%s\nowner=%s/%s\nops=%s/%s\n",
-		d.tx, root, installLock, installLock, path.Base(d.tx), d.tx, fileOpsName)
-	return d.r.run("/bin/sh -s", []byte(header+body), 4096)
+	return d.runScript("/bin/sh -s", body)
+}
+
+func (d dashboardTransaction) runScript(command, body string) ([]byte, error) {
+	header := fmt.Sprintf("set -eu\ntx=%s\nplugins=%s/Plugins\nlock=%s\nowner=%s/%s\nops=%s/%s\njournalops=%s/%s\n",
+		d.tx, root, installLock, installLock, path.Base(d.tx), d.tx, fileOpsName, d.tx, journalOpsName)
+	return d.r.run(command, []byte(header+body), 4096)
 }
 
 // Inspect direct children, including dotfiles, without following links. Only
@@ -77,11 +81,13 @@ func (d dashboardTransaction) ownership(app string) (string, error) {
 	body := `dir="$plugins/` + app + `"
 if test -L "$dir"; then echo unknown; exit; fi
 if test ! -e "$dir"; then echo absent; exit; fi
-if ! test -d "$dir" || ! test -r "$dir" || ! test -x "$dir"; then echo unknown; exit; fi
+if ! test -d "$dir"; then echo unknown; exit; fi
+test -r "$dir" && test -x "$dir" || exit 1
 for file in "$dir"/* "$dir"/.[!.]* "$dir"/..?*; do
     if test -L "$file"; then echo unknown; exit; fi
     test -e "$file" || continue
-    if ! test -f "$file" || ! test -r "$file"; then echo unknown; exit; fi
+    if ! test -f "$file"; then echo unknown; exit; fi
+    test -r "$file" || exit 1
     case "${file##*/}" in
         ` + strings.Join(names, "|") + `|gateway-ip.txt|supralink.prefs|tire-profile` + extras + `) ;;
         *) echo unknown; exit ;;
@@ -90,6 +96,7 @@ done
 for name in ` + strings.Join(names, " ") + `; do
     if ! test -f "$dir/$name"; then echo unknown; exit; fi
 done
+if test "${dir##*/}" = SupraLink && test ! -f "$dir/supralink-install.sha256"; then echo unknown; exit; fi
 echo candidate
 `
 	out, err := d.script(body)
@@ -109,7 +116,7 @@ echo candidate
 		file := dir + name
 		data, err := d.r.run("test ! -L "+file+" && test -f "+file+" && cat "+file, nil, 32<<20)
 		if err != nil {
-			return "unknown", nil
+			return "", fmt.Errorf("could not identify %s: %w", name, err)
 		}
 		files[name] = data
 	}
@@ -120,7 +127,10 @@ echo candidate
 	} else {
 
 		receipt, err := d.r.run("cat "+dir+receiptName, nil, 256)
-		if err == nil && bytes.Equal(receipt, dashboardReceipt(files)) && independentManifest(files["SupraLink.manifest"]) {
+		if err != nil {
+			return "", fmt.Errorf("could not read installation receipt: %w", err)
+		}
+		if bytes.Equal(receipt, dashboardReceipt(files)) && independentManifest(files["SupraLink.manifest"]) {
 			files[receiptName] = receipt
 			return d.saveReference(app, files)
 		}
@@ -154,14 +164,11 @@ func (d dashboardTransaction) saveReference(app string, files map[string][]byte)
 }
 
 func (d dashboardTransaction) transaction(mode string) ([]byte, error) {
-	return d.script("mode=" + mode + "\n" + transactionShell)
+	command := d.tx + "/" + journalOpsName + " guard " + root + "/GaugeDeck-publisher-guard /bin/sh -s"
+	return d.runScript(command, "mode="+mode+"\n"+transactionShell)
 }
 
-func publishSupraLink(r remoteRunner, tx string, expected map[string][]byte, progress func(int, string)) error {
-	d := dashboardTransaction{r, tx}
-	if err := checkConnectors(r, supraLink); err != nil {
-		return err
-	}
+func (d dashboardTransaction) prepare() error {
 	current, err := d.ownership("SupraLink")
 	if err != nil {
 		return err
@@ -172,17 +179,23 @@ func publishSupraLink(r remoteRunner, tx string, expected map[string][]byte, pro
 	if _, err = d.ownership("BoostDeck"); err != nil {
 		return err
 	}
+	registry, err := checkedManifests(d.r, supraLink)
+	if err != nil {
+		return err
+	}
+	for file, data := range registry {
+		reference := d.tx + "/ref-registry/" + strings.TrimPrefix(file, root+"/Plugins/")
+		if _, err := d.r.run("umask 077; mkdir -p "+path.Dir(reference)+" && set -C && cat > "+reference, data, 512); err != nil {
+			return fmt.Errorf("could not save plugin registration: %w", err)
+		}
+	}
+	return nil
+}
+
+func (d dashboardTransaction) verifyStaging(expected map[string][]byte) error {
 	files := make(map[string][]byte, len(expected))
 	for file, want := range expected {
 		files[path.Base(file)] = want
 	}
-	if err = d.reference("new", tx+"/new-SupraLink", files); err != nil {
-		return err
-	}
-	progress(85, "Publishing and verifying the dashboard")
-	if _, err = d.transaction("publish"); err != nil {
-		return fmt.Errorf("could not publish SupraLink: %w", err)
-	}
-	progress(99, "Installed files verified")
-	return nil
+	return d.reference("new", d.tx+"/new-SupraLink", files)
 }

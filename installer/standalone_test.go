@@ -22,7 +22,7 @@ type interruptedPublisher struct {
 }
 
 func (f interruptedPublisher) run(cmd string, data []byte, limit int) ([]byte, error) {
-	if cmd == "/bin/sh -s" && bytes.Contains(data, []byte("mode=publish\n")) {
+	if guardedTransactionCommand(cmd) && bytes.Contains(data, []byte("mode=publish\n")) {
 		data = bytes.Replace(data, []byte(f.after), []byte(f.after+"\ntrap - 0; exit 1\n"), 1)
 	}
 	return f.shellFixture.run(cmd, data, limit)
@@ -45,7 +45,11 @@ func TestNextInstallRecoversInterruptedMigration(t *testing.T) {
 			}
 			slot := filepath.Join(dir, "Plugins", "SupraLink")
 			legacy := filepath.Join(dir, "Plugins", "BoostDeck")
-			if err := os.CopyFS(legacy, os.DirFS("payload/BoostDeck")); err != nil {
+			legacySource, err := fs.Sub(archivedInstallerSource(), "payload/BoostDeck")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.CopyFS(legacy, legacySource); err != nil {
 				t.Fatal(err)
 			}
 			if err := os.WriteFile(filepath.Join(legacy, "tire-profile"), []byte("legacy"), 0600); err != nil {

@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 from zipfile import ZipFile, ZIP_DEFLATED
 
-from dashboard_payload import read_dashboard_payload
+from dashboard_payload import check_arm_elf, read_dashboard_payload
 
 
 def check_exe(data, machine, embedded):
@@ -35,6 +35,12 @@ out = root/'build'
 out.mkdir(exist_ok=True)
 payload = {f'SupraLink/{name}': data for name, data in read_dashboard_payload(args.payload).items()}
 payload['tools/gaugedeck-fileops'] = (root/'installer/payload/tools/gaugedeck-fileops').read_bytes()
+journal_dir = root/'installer/payload/tools'
+if args.payload.resolve() == (out/'native/SupraLink').resolve():
+    journal_dir = out/'native/tools'
+journal_helper = (journal_dir/'supralink-journal-lock').read_bytes()
+check_arm_elf(journal_helper, 2, 'supralink-journal-lock')
+payload['tools/supralink-journal-lock'] = journal_helper
 if not all(payload.values()):
     raise ValueError('Installer payload contains an empty file')
 payload_manifest = ''.join(f'{sha256(data).hexdigest()}  {name}\n' for name, data in sorted(payload.items()))
