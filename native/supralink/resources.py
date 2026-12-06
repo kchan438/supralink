@@ -11,6 +11,12 @@ from topic_art import ART, export as export_topics
 from footer_layout import BUTTON_GAP, BUTTON_WIDTH, TAB_ACTIONS, button_left
 from readout_art import AMBER, BLUE, CAPTION, GREEN, LAYOUT, RED, WHITE, export_atlas
 from tire_menu import add_tire_menus
+from limit_menu import add_limit_menus
+from mhd_art import TILES as MHD_TILES
+
+# Tile, radiobutton and message names, in mhd_controls order (mhd_view.h).
+MHD_NAMES = ("Map 1", "Map 2", "Map 3", "Map 4", "Max Cooling off", "Max Cooling on",
+             "Exhaust flap auto", "Exhaust flap open", "Exhaust flap closed")
 
 W, H = 1172, 400
 BG, PANEL, EDGE, TRACK = "#000000", "#010303", "#175363", "#0D252D"
@@ -48,8 +54,14 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
     ET.SubElement(ET.SubElement(entry,"properties"),"property",id="23",value="2")
     actions = ET.SubElement(app,"actions")
     ET.SubElement(actions,"hmiAction",id="10",target="100")
-    for i in range(17):
+    for i in range(18):
         ET.SubElement(actions,"raAction",id=str(40+i))
+    # MHD+ requests from the Options radiobuttons (3800-3808) and tile presses
+    # on the page (3810-3816), which the plugin resolves to a request.
+    for i in range(len(MHD_NAMES)):
+        ET.SubElement(actions,"raAction",id=str(3800+i))
+    for i in range(len(MHD_TILES)):
+        ET.SubElement(actions,"raAction",id=str(3810+i))
     models = ET.SubElement(app,"models")
     # The J29 theme draws an extended link from the native cursor. Keep the
     # tab focusable, and let the dashboard artwork indicate the active page.
@@ -150,20 +162,37 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
             store(z,51800+j,marker)
         pic(0,18,32,358,337)
         pic(8,18,32,358,337)
-        for idx,(color,x) in enumerate(((BLUE,449),(RED,426))):
+        # Pedal bars: 14 px wide, centred in the narrow card between the dial and AFR.
+        for idx,(color,x) in enumerate(((BLUE,447),(RED,424))):
             for j in range(299):
-                im=canvas((12,298)); d=ImageDraw.Draw(im)
-                d.rounded_rectangle((1,0,10,297),4,fill=TRACK)
-                if j>1: d.rounded_rectangle((1,298-j,10,297),min(3,(j-1)//2),fill=color)
-                if not j: d.line((2,293,9,288),fill=CAPTION,width=2)
+                im=canvas((16,298)); d=ImageDraw.Draw(im)
+                d.rounded_rectangle((1,0,14,297),5,fill=TRACK)
+                if j>1: d.rounded_rectangle((1,298-j,14,297),min(5,(j-1)//2),fill=color)
+                if not j: d.line((3,293,12,286),fill=CAPTION,width=2)
                 store(z,53000+idx*300+j,im)
-            pic(1+idx,x,56,12,298)
-        for j in range(42):
-            im=canvas((213,20)); d=ImageDraw.Draw(im)
-            for x,end,c in [(2,46,BLUE),(48,166,GREEN),(168,210,RED)]:
-                d.rectangle((x,9,end,14),fill=c if j else EDGE)
-            if j:
-                x=3+round((j-1)*205/40); d.polygon([(x-5,1),(x+5,1),(x,8)],fill=WHITE)
+            pic(1+idx,x,56,16,298)
+        # Fluid temperature bars. The track keeps the COLD/NORMAL/HOT zones in a
+        # dim tint; the fill runs from the left in the colour of the current zone,
+        # the same colour as the number beside it, and a white tick marks the value.
+        # Frame 0 has no reading; 1-10 cold, 11-33 normal, 34-43 hot (plugin.cpp).
+        zones=((2,46,BLUE),(48,166,GREEN),(168,210,RED))
+        def dim(c,a=.28):
+            return tuple(round(int(c[i:i+2],16)*a+int(PANEL[i:i+2],16)*(1-a)) for i in (1,3,5))
+        shape=Image.new("L",(213,20),0)
+        ImageDraw.Draw(shape).rounded_rectangle((2,4,210,15),3,fill=255)
+        frames=[(None,0)]
+        frames+=[(0,max(5,2+round(n*44/9))) for n in range(10)]
+        frames+=[(1,48+round(n*118/22)) for n in range(23)]
+        frames+=[(2,168+round(n*42/9)) for n in range(10)]
+        for j,(zone,end) in enumerate(frames):
+            bar=canvas((213,20)); d=ImageDraw.Draw(bar)
+            for x,stop,c in zones:
+                d.rectangle((x,4,stop,15),fill=dim(c))
+                if zone is not None and x<=end:
+                    d.rectangle((x,4,min(stop,end),15),fill=zones[zone][2])
+            im=canvas((213,20)); im.paste(bar,(0,0),shape)
+            if zone is not None:
+                ImageDraw.Draw(im).rectangle((end-1,1,end+1,18),fill=WHITE)
             store(z,51400+j,im)
         for i in range(3): pic(3+i,947,26+56*i,213,20)
         for j in range(16):
@@ -204,6 +233,12 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
         props=component("button",360+j,*box,action="53",text=" ")
         ET.SubElement(props,"property",id="2",value="false")
         ET.SubElement(props,"property",id="3",value="false")
+    # MHD+ tiles take touches on their page only; the plugin shows them there.
+    # ID6 ignores components after the 60th of a state, which caps the tiles at seven.
+    for j,box in enumerate(MHD_TILES):
+        props=component("button",370+j,*box,action=str(3810+j),text=" ")
+        ET.SubElement(props,"property",id="2",value="false")
+        ET.SubElement(props,"property",id="3",value="false")
     from fullscreen_art import add_view
     add_view(app)
     add_tire_menus(app)
@@ -216,6 +251,21 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
                                         ("3601", "3721", "55", "Metric")):
         ET.SubElement(models, "raBoolModel", id=model)
         ET.SubElement(choices, "radiobutton", id=widget, model=model, action=action, text=name)
+    # MHD+ controls for the controller: the status line, then one radiobutton
+    # per request. Each indicator shows the last value the DME accepted.
+    ET.SubElement(actions, "hmiAction", id="3760", target="3750")
+    ET.SubElement(opts, "button", id="3761", action="3760", text="MHD+ controls")
+    mhd = ET.SubElement(app.find("hmiStates"), "hmiState", id="3750", parentId="100", text="MHD+ controls")
+    mhd_items = ET.SubElement(mhd, "components")
+    ET.SubElement(models, "raDataModel", id="3620", modelType="Richtext")
+    ET.SubElement(mhd_items, "label", id="3780", model="3620")
+    for i, name in enumerate(MHD_NAMES):
+        ET.SubElement(models, "raBoolModel", id=str(3610+i))
+        ET.SubElement(mhd_items, "radiobutton", id=str(3770+i), model=str(3610+i),
+                      action=str(3800+i), text=name)
+    add_limit_menus(app)
+    if len(components) > 60:
+        raise ValueError(f"ID6 handles only 60 dashboard components, not {len(components)}")
     ET.indent(tree)
     (out/"BoostDeck.xml").write_bytes(ET.tostring(tree.getroot(), encoding="utf-8", xml_declaration=True))
     export_topics(out.parent/"topic_atlas.inc",font)

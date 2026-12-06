@@ -55,7 +55,7 @@ flags=(--target=armv7-none-eabi -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=softf
 "$cc" "${flags[@]}" -c "$inputs/libc-imports.S" -o "$out/obj/imports.o"
 "$ld" -shared -m armelf --hash-style=sysv -soname libc.so.3 "$out/obj/imports.o" -o "$out/obj/libc-import.so"
 objects=()
-for file in "$src/supralink/collector.c" "$src/supralink/factory_tire_worker.c" "$src/src/diag_link.c" "$src/src/gauge_core.c" "$src/src/most/"*.c "$src/supralink/arm_memory.c" "$known/arm-builtins.c"; do
+for file in "$src/supralink/collector.c" "$src/supralink/factory_tire_worker.c" "$src/supralink/mhd_worker.c" "$src/src/diag_link.c" "$src/src/gauge_core.c" "$src/src/most/"*.c "$src/supralink/arm_memory.c" "$known/arm-builtins.c"; do
   obj="$out/obj/$(basename "$file" .c).o"
   "$cc" "${flags[@]}" -std=c99 -nostdinc -isystem "$("$cc" -print-resource-dir)/include" -I"$known/include" -I"$src/src" -DSUPRALINK_INSTALLER_GATEWAY -Wall -Wextra -Werror -c "$file" -o "$obj"
   objects+=("$obj")

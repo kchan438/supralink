@@ -10,11 +10,14 @@ enum channel { BOOST, RPM, PEDAL, BRAKE, AFR, INTAKE, OUTSIDE, OIL, COOLANT, TRA
                PRESSURE, RADIATOR, PUMP_TARGET, PUMP_ACTUAL, PUMP_AMPS, SPEED, MANIFOLD, CYL1, CYL2, CYL3, CYL4, CYL5, CYL6, IGN_OUTPUT, IGN_ACTUAL, IGN_TARGET, CHANNELS };
 #define BIT(ch) ((uint64_t)1 << (ch))
 #define WHEEL_BITS ((uint64_t)255 << FL_P)
-enum { G_METER_PAGE = 5 };
+/* MHD_PAGE: the plugin asks the collector for the Overview set there (its
+ * engine speed gates Max Cooling), so the collector loop needs no new page. */
+enum { G_METER_PAGE = 5, MHD_PAGE = 6, LAST_PAGE = MHD_PAGE };
 static inline uint64_t page_channels(unsigned page) {
     switch(page) {
     case 0: return BIT(BOOST)|BIT(RPM)|BIT(AFR)|BIT(PRESSURE)|BIT(INTAKE)|
                    BIT(OUTSIDE)|BIT(OIL)|BIT(COOLANT)|BIT(TRANS)|WHEEL_BITS;
+    case MHD_PAGE: return BIT(RPM);
     case 1: return BIT(PRESSURE)|BIT(RPM)|BIT(OIL);
     case 2: return BIT(COOLANT)|BIT(RADIATOR)|BIT(PUMP_TARGET)|BIT(PUMP_ACTUAL)|BIT(PUMP_AMPS)|BIT(SPEED);
     case 3: return BIT(INTAKE)|BIT(OUTSIDE)|BIT(MANIFOLD);
@@ -22,6 +25,22 @@ static inline uint64_t page_channels(unsigned page) {
     case G_METER_PAGE: return BIT(RPM)|BIT(PRESSURE);
     default: return 0;
     }
+}
+/* Drive watch: the values behind the drive peaks and the warning markers of
+ * pages that are not on screen. The collector reads the ones the visible page
+ * does not poll in spare turns. A MOST read takes about 300 ms, too slow for
+ * boost peaks or comparable cylinder sweeps. RPM is read right after oil
+ * pressure so the two give one pressure margin. */
+static inline uint64_t watch_channels(int on_most) {
+    uint64_t watch=BIT(OIL)|BIT(COOLANT)|BIT(TRANS)|BIT(INTAKE)|BIT(RADIATOR)|BIT(PRESSURE)|BIT(RPM);
+    if(!on_most) watch|=BIT(BOOST)|((BIT(CYL6)<<1)-BIT(CYL1));
+    return watch;
+}
+static inline unsigned watch_interval(unsigned ch) {
+    if(ch==BOOST) return 250;
+    if(ch==PRESSURE) return 500;
+    if(ch>=CYL1 && ch<=CYL6) return 1000;
+    return 2000;
 }
 /* Comparisons are derived from one complete cylinder sweep. Raw angles in
  * value[] continue to update on each individual reply. */

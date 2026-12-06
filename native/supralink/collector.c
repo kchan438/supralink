@@ -16,6 +16,7 @@ static const char *installer_host(char host[16]);
 
 #define COUNT(a) (sizeof(a)/sizeof((a)[0]))
 int run_factory_tires(int parent);
+int run_mhd(const struct diag_link_cfg *base, const char *control);
 
 enum { DME_TIMEOUT_MS=650, CHASSIS_TIMEOUT_MS=150, CHASSIS_RETRY_MS=10000, HSFZ_PROBE_INTERVAL_MS=30000 };
 enum { COLLECT_RETRY=-1, COLLECT_STOP, COLLECT_RESTORED, COLLECT_CHASSIS_FAILED };
@@ -97,6 +98,11 @@ static int query(struct diag_link *link, unsigned ecu, unsigned service, unsigne
     unsigned payload = (unsigned)n - size;
     memcpy(result, reply + size, payload);
     return (int)payload;
+}
+
+static int channel_index(unsigned ch) {
+    for(unsigned i=0;i<COUNT(channels);++i) if(channels[i].channel==ch) return (int)i;
+    return -1;
 }
 
 static uint64_t fast_group(unsigned page) {
@@ -196,6 +202,15 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
     uint64_t previous_read=0,penultimate_read=0;
     uint64_t started=bd_mono_ms(), last[COUNT(channels)]={0}, chassis_due=started;
     uint64_t check_hsfz=started+HSFZ_PROBE_INTERVAL_MS;
+    /* Drive watch (dashboard.h). watch_last records every read from either
+     * source and spans page changes; last[] keeps the visible page's turns. */
+    const uint64_t watch=watch_channels(on_most);
+    const unsigned cylinder_page=1u<<4;
+    /* MOST reads take about 300 ms, so the watch reads there are rarer. */
+    const unsigned watch_scale=on_most ? 4 : 1, busy_lend_ms=on_most ? 4000 : 2000;
+    uint64_t watch_last[COUNT(channels)]={0}, watch_sweep_due=started+1000, watch_cost=0, busy_lend_at=started;
+    unsigned watch_cylinder=0, watch_sweeps=0;
+    int watch_follow=-1;
     if(chassis_due<*chassis_retry_at) chassis_due=*chassis_retry_at;
     while(diag_running && getppid()==parent) {
         unsigned char data[64];
@@ -236,6 +251,8 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                 memset(records,0,sizeof records);
                 chassis_step=0;
                 chassis_due=now<*chassis_retry_at?*chassis_retry_at:now;
+                watch_cylinder=watch_sweeps=0;
+                watch_follow=-1;
             }
         }
         int selected=-1;
@@ -251,6 +268,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
         int reserved_selected=0;
         int read_wheels=!on_most && sample.page==0;
         uint64_t earliest=read_wheels ? chassis_due : UINT64_MAX, best=0;
+        unsigned fastest=~0u;
         unsigned chassis=read_wheels && now>=chassis_due;
         if(chassis) best=1+now-chassis_due;
         for(unsigned i=0;i<COUNT(channels);++i) {
@@ -261,6 +279,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
             if(sample.page==4 && !grouped && r->channel!=next_cylinder &&
                (next_cylinder!=CYL1 || r->channel<=CYL6)) continue;
             unsigned interval=page_interval(sample.page,r,grouped);
+            if(interval<fastest) fastest=interval;
             uint64_t due=last[i]?last[i]+interval:started;
             if(due<earliest) earliest=due;
             if(now<due) continue;
@@ -282,13 +301,108 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                 selected=(int)i; chassis=0; best=score; reserved_selected=needs_turn;
             }
         }
-        if(!best) {
-            unsigned wait=(unsigned)(earliest-now);
+        /* Spare turns read one drive-watch value that the visible page does
+         * not poll: in an idle gap long enough for the read, and on a busy
+         * link one turn every two seconds (four over MOST), which the visible
+         * gauges' latency budgets allow. A reserved boost or RPM turn and a
+         * cylinder sweep of the visible page keep priority. A started watch
+         * sweep and the RPM paired with oil pressure continue first. */
+        const uint64_t visible_due=earliest, hidden=watch & ~wanted;
+        int background=-1, cylinder_turn=0;
+        if(watch_follow>=0 && (hidden & BIT(channels[watch_follow].channel))) background=watch_follow;
+        else if(watch_cylinder && (hidden & BIT(watch_cylinder))) background=channel_index(watch_cylinder);
+        else {
+            /* The cylinder group is tried only once another group has worked
+             * on this link: a DME that ignores grouped reads would stall the
+             * visible gauges for a whole timeout. Separate cylinder reads hold
+             * the link for a whole sweep, which only a page without fast
+             * gauges can spare. */
+            const int group_sweeps=!(*disabled_groups & cylinder_page) && confirmed_groups;
+            const int sweeps=(hidden & BIT(CYL1)) && (group_sweeps || fastest>=250);
+            uint64_t oldest=UINT64_MAX;
+            watch_follow=-1;
+            watch_cylinder=watch_sweeps=0;
+            for(unsigned i=0;i<COUNT(channels);++i) {
+                const unsigned ch=channels[i].channel;
+                if(!(hidden & BIT(ch)) || ch==RPM || (ch>=CYL1 && ch<=CYL6 && (ch!=CYL1 || !sweeps))) continue;
+                const uint64_t due=ch==CYL1 ? watch_sweep_due :
+                                   watch_last[i] ? watch_last[i]+watch_interval(ch)*watch_scale : started;
+                if(due<earliest) earliest=due;
+                if(now>=due && due<oldest) { oldest=due; background=(int)i; }
+            }
+            /* A grouped cylinder sweep is one exchange. It keeps its own
+             * one-second clock, so a short knock correction on another page
+             * is not left waiting behind the slowly changing temperatures. */
+            if(sweeps && group_sweeps && now>=watch_sweep_due) {
+                background=channel_index(CYL1);
+                cylinder_turn=1;
+            }
+        }
+        const int continuing=watch_follow>=0 || watch_cylinder;
+        const int visible_sweep=sample.page==4 && !grouped && next_cylinder!=CYL1;
+        const int idle=!best && visible_due>=now+watch_cost;
+        /* Overview with separate reads already shares its third turn
+         * between all other gauges; it only lends idle gaps. */
+        const int lend=now>=busy_lend_at && !(sample.page==0 && !grouped);
+        const int spare=background>=0 && !reserved_selected && !visible_sweep &&
+            (continuing || idle || lend || cylinder_turn);
+        if(spare && !continuing && !idle && !cylinder_turn) busy_lend_at=now+busy_lend_ms;
+        if(!spare && !best) {
+            /* A due watch read that does not fit waits for the visible read. */
+            const uint64_t until=background>=0 ? visible_due : earliest;
+            const unsigned wait=until>now ? (unsigned)(until-now) : 0;
             poll(NULL,0,wait<20?(int)wait:20);
             continue;
         }
-        uint64_t read_channels=chassis ? 0 : BIT(channels[selected].channel);
-        if(chassis) {
+        uint64_t read_channels=spare || chassis ? 0 : BIT(channels[selected].channel);
+        if(spare) {
+            const struct scalar *r=channels+background;
+            int swept=0;
+            read_channels=BIT(r->channel);
+            if(r->channel==CYL1 && !(*disabled_groups & cylinder_page) && confirmed_groups) {
+                const uint64_t cylinders=fast_group(4);
+                int result=read_fast_group(link,cylinders,&sample,watch_last,now);
+                if(result<=0) {
+                    /* The same rule as the Cylinder page's own group. */
+                    if(result==0 || !(confirmed_groups & cylinder_page)) *disabled_groups |= cylinder_page;
+                    if(result<0) return COLLECT_RETRY;
+                    watch_cylinder=watch_sweeps=0;
+                    watch_sweep_due=now+watch_interval(CYL1);
+                    continue;
+                }
+                confirmed_groups |= cylinder_page;
+                read_channels=cylinders;
+                const uint64_t completed=bd_mono_ms();
+                ignition.seen=0;
+                if((sample.valid & cylinders)==cylinders && completed-now<=IGNITION_SWEEP_MS) {
+                    for(unsigned ch=CYL1;ch<=CYL6;++ch)
+                        record_cylinder(&ignition,&sample,ch,ch==CYL1?now:completed);
+                } else sample.ignition.time=0;
+                swept=1;
+            } else {
+                sample.valid &= ~BIT(r->channel);
+                int n=query(link,r->target,r->service,r->id,data);
+                if(n<0) return COLLECT_RETRY;
+                double v;
+                if(scalar_value(r,data,n,&v)) put(&sample,r->channel,v);
+                if(r->channel>=CYL1 && r->channel<=CYL6) {
+                    record_cylinder(&ignition,&sample,r->channel,bd_mono_ms());
+                    swept=r->channel==CYL6;
+                    watch_cylinder=swept ? 0 : r->channel+1;
+                }
+            }
+            if(swept) {
+                /* A large deviation counts only when the next sweep repeats it. */
+                if(ignition.candidates && !watch_sweeps) { watch_sweeps=1; watch_cylinder=CYL1; }
+                else {
+                    watch_cylinder=watch_sweeps=0;
+                    watch_sweep_due=now+watch_interval(CYL1);
+                }
+            }
+            watch_follow=r->channel==PRESSURE && (hidden & BIT(RPM)) ? channel_index(RPM) : -1;
+            const uint64_t elapsed=bd_mono_ms()-now;
+            watch_cost=watch_cost ? (3*watch_cost+elapsed+2)/4 : elapsed;
+        } else if(chassis) {
             int n=query(link,0x29,0x22,chassis_step?0xdc97+chassis_step:0xf150,data);
             if(n<0) {
                 /* Retire the stream before a delayed chassis reply can be mistaken for a new one. */
@@ -384,17 +498,22 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                 primed |= BIT(r->channel);
             }
         }
+        for(unsigned i=0;i<COUNT(channels);++i)
+            if(read_channels & BIT(channels[i].channel)) watch_last[i]=now;
         penultimate_read=previous_read;
         previous_read=read_channels;
         sample.time=bd_mono_ms();
         sample.updated=read_channels;
         for(unsigned i=0;i<COUNT(channels);++i) {
             unsigned ttl=channels[i].interval*3;
-            if(sample.time-last[i]>(ttl<1800?1800:ttl)) sample.valid &= ~BIT(channels[i].channel);
+            if(sample.time-watch_last[i]>(ttl<1800?1800:ttl)) sample.valid &= ~BIT(channels[i].channel);
         }
         update_wheels(&sample,records,sample.time);
         if(on_most) sample.recent_tires |= SNAPSHOT_DME_MOST;
         if(write(1,&sample,sizeof sample)!=sizeof sample) return COLLECT_STOP;
+        /* A watch value is valid only in the snapshot of its own read, so
+         * every other snapshot still carries exactly the page's channels. */
+        sample.valid &= ~hidden;
         if(!reported) { trace_event("SupraLink snapshot published\n"); reported=1; }
     }
     return COLLECT_STOP;
@@ -440,6 +559,13 @@ int main(int argc,char **argv) {
     cfg.host="127.0.0.1";
 #endif
 #endif
+    /* One explicit MHD+ request, then exit. The telemetry loop below stays read-only. */
+    if(argc==3 && !strcmp(argv[1],"--mhd")) {
+#ifdef SUPRALINK_INSTALLER_GATEWAY
+        cfg.host=installer_host(host);
+#endif
+        return run_mhd(&cfg,argv[2]);
+    }
     struct page_subscription subscription={0,0};
     unsigned link_generation=0,disabled_groups=0;
     struct hsfz_probe probe={0};

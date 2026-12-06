@@ -14,6 +14,7 @@
 #include "fullscreen.h"
 #include "dashboard_preferences.h"
 #include "tire_editor.h"
+#include "limit_settings.h"
 
 namespace bmw {
 // F32 libCoreFramework.A stores the image path followed by its 24-byte buffer.
@@ -40,6 +41,7 @@ int fclose(void*),rename(const char*,const char*);
 }
 namespace {
 const char profilePreference[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/tire-profile";
+const char limitPreference[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/warning-limits";
 const unsigned poll_key=0x53554c4b;
 const unsigned sample_key=0x53554c53;
 const unsigned page_frame_key=0x53554c50;
@@ -91,11 +93,23 @@ class SupraLink: public bmw::PluginApp {
     unsigned cdsFault;
     uint64_t retry;
     BoostPeak peak;
+    // Drive peaks and footer warning markers, across all pages.
+    drive::Watch watch;
+    // Options > Warning limits.
+    warnings::Editor limitEditor;
+    tires::RotaryInput limitKnob;
+    unsigned focusedLimit;
     snapshot data;
     readout::Renderer renderer;
     boost_arc::Renderer boostArc;
     bool boostArcNeedsPublish;
     topics::DashboardScreen topics;
+    // MHD+ requests run one at a time in the collector's one-shot --mhd mode.
+    mhdui::View mhd;
+    int mhdChild, mhdClosing, mhdInput;
+    unsigned mhdUsed;
+    mhd_result mhdIncoming;
+    uint64_t mhdStarted;
     expanded::View fullscreen;
     bool dashboardVisible, pageFramePending;
     uint64_t hideAt;
@@ -165,10 +179,87 @@ class SupraLink: public bmw::PluginApp {
             control[i]=-1;
         }
     }
+    // The MHD+ page shows engine speed from the Overview set, which the collector already polls.
+    unsigned collectorPage() const { return topics.page==MHD_PAGE?0u:unsigned(topics.page); }
+    // The Options submenu mirrors the page: radio indicators and the status line.
+    void mhdModels() {
+        for(unsigned i=0;i<MHD_CONTROLS;++i) updateModel(3610u+i,mhdui::active(mhd,i));
+        char text[64];
+        int band;
+        mhdui::status(mhd,text,sizeof text,band);
+        updateModel(3620u,bmw::BasicString<char>(text));
+    }
+    void finishMhd(bool complete) {
+        if(mhdInput>=0) close(mhdInput);
+        mhdInput=-1;
+        if(complete && mhdIncoming.magic[0]=='M' && mhdIncoming.magic[1]=='H' &&
+           mhdIncoming.control==mhd.pending) mhdui::apply(mhd,mhdIncoming);
+        else mhdui::lost(mhd);
+        mhdUsed=0;
+        mhdModels();
+        trace_event(mhd.status==MHD_ACCEPTED?"SupraLink MHD request accepted\n":"SupraLink MHD request not accepted\n");
+        if(dashboardVisible) refresh(milliseconds());
+    }
+    void sendMhd(unsigned control) {
+        const uint64_t now=milliseconds();
+        if(worker_process::finished(mhdChild)) mhdChild=-1;
+        if(worker_process::finished(mhdClosing)) mhdClosing=-1;
+        // One request at a time: a press while one is on the wire is ignored.
+        // A worker that already reported may still close its link; the next
+        // one waits for the diagnostic lease meanwhile.
+        if(control>=MHD_CONTROLS || mhdInput>=0 || (mhdChild>0 && mhdClosing>0)) return;
+        if(mhdChild>0) { mhdClosing=mhdChild; mhdChild=-1; }
+        mhdui::sending(mhd,control);
+        int nullfd=open("/dev/null",2), ends[2];
+        if(nullfd>=0 && !pipe(ends)) {
+            char mode[]="--mhd", argument[]={char('0'+control),0};
+            char *args[]={collectorPath,mode,argument,0}, *env[]={collectorLibs,0};
+            int descriptors[]={nullfd,ends[1],nullfd};
+            mhdChild=spawn(collectorPath,3,descriptors,0,args,env);
+            close(ends[1]);
+            if(mhdChild>0) { mhdInput=ends[0]; mhdUsed=0; mhdStarted=now; }
+            else close(ends[0]);
+        }
+        if(nullfd>=0) close(nullfd);
+        if(mhdInput<0) {
+            mhd.pending=mhdui::None; mhd.control=control; mhd.status=MHD_INVALID;
+            trace_event("SupraLink MHD worker launch failed\n");
+        }
+        mhdModels();
+        if(dashboardVisible) refresh(now);
+    }
+    void serviceMhd(uint64_t now) {
+        for(unsigned i=0;mhdInput>=0 && i<4;++i) {
+            pollfd f={mhdInput,1,0};
+            if(poll(&f,1,0)<=0) break;
+            const int n=read(mhdInput,(char*)&mhdIncoming+mhdUsed,sizeof mhdIncoming-mhdUsed);
+            if(n<=0) { finishMhd(false); break; }
+            mhdUsed+=n;
+            if(mhdUsed==sizeof mhdIncoming) finishMhd(true);
+        }
+        // Lease wait, MOST open and two 1.6 s requests fit well inside this budget.
+        if(mhdInput>=0 && now-mhdStarted>15000) {
+            if(mhdChild>0) kill(mhdChild,15);
+            finishMhd(false);
+        }
+        if(worker_process::finished(mhdChild)) mhdChild=-1;
+        if(worker_process::finished(mhdClosing)) mhdClosing=-1;
+    }
+    template<unsigned I> bool mhdAction(const bmw::Parcel&) { sendMhd(I); return true; }
+    // A tile press on the page; a lit right-hand tile releases its setting.
+    template<unsigned T> bool mhdTile(const bmw::Parcel&) {
+        if(topics.page==MHD_PAGE) sendMhd(mhdui::press(mhd,T));
+        return true;
+    }
+    bool mhdMenuShown(const bmw::Parcel& p) {
+        bool shown;
+        if(p.readBool(shown) && shown) mhdModels();
+        return true;
+    }
     void sendPage() {
         // One outstanding byte, acknowledged in the next collector snapshot.
         // Keep the read end open locally so a child exit cannot raise SIGPIPE.
-        unsigned char page=(unsigned char)topics.page;
+        unsigned char page=(unsigned char)collectorPage();
         if(control[1]>=0 && primary.page_generation==sentGeneration &&
            (page!=sentPage || newGVisit) && write(control[1],&page,1)==1) {
             sentPage=page; ++sentGeneration; newGVisit=false;
@@ -302,6 +393,18 @@ class SupraLink: public bmw::PluginApp {
         boostArcNeedsPublish=false;
     }
     bool fahrenheit(unsigned bit) const { return !(preferences.bits & (1u<<bit)); }
+    // A marker above a footer tab while one of its values is beyond a limit
+    // (blinking) and afterwards until the tab is opened (steady).
+    static bool blinkOn(uint64_t now) { return (now/500)%2==0; }
+    void warningMarkers(uint64_t now) {
+        const unsigned tab=unsigned(topics.page);
+        watch.seen(tab);
+        for(unsigned i=0;i<topics::Screen::FOOTER_TABS;++i) {
+            bool blink=false;
+            const unsigned band=i==tab ? 0 : watch.marker(i,now,blink);
+            topics.markers[i]=(unsigned char)(band && (!blink || blinkOn(now)) ? band : 0);
+        }
+    }
     bool barUnit() const { return preferences.metric(); }
     double pressure(double psi) const { return barUnit()?psi/14.5038:psi; }
     const char *psiUnit() const { return barUnit()?"bar":"PSI"; }
@@ -324,6 +427,7 @@ class SupraLink: public bmw::PluginApp {
             snprintf(s,sizeof s,barUnit()?"%.2f":"%.1f",pressure(data.value[BOOST]));
         } else snprintf(s,sizeof s,"--");
         if(visible) {
+            warningMarkers(now);
             gm::View view;
             const bool showMeter=topics.page==G_METER_PAGE;
             if(showMeter) {
@@ -333,7 +437,9 @@ class SupraLink: public bmw::PluginApp {
                 view.pressure.value=view.pressure.valid?data.value[PRESSURE]:0;
                 view.rpm.value=view.rpm.valid?data.value[RPM]:0;
             }
-            if(topics.render(data,fahrenheit(7+topics.page),now,showMeter?&view:0)) {
+            const bool showMhd=topics.page==MHD_PAGE;
+            if(topics.render(data,showMhd?!barUnit():fahrenheit(7+topics.page),now,showMeter?&view:0,
+                             showMhd?&mhd:0)) {
                 if(fullscreen.active()) {
                     fullscreen.indexed(150,topics::WIDTH,topics::HEIGHT,topics.raw,topics::palette,0);
                 }
@@ -353,9 +459,13 @@ class SupraLink: public bmw::PluginApp {
         text(2,s,5,stale(AFR));
         if(valid(PRESSURE)) snprintf(s,sizeof s,barUnit()?"%.2f":"%.1f",pressure(data.value[PRESSURE]));
         else snprintf(s,sizeof s,"--");
-        text(17,s,5,stale(PRESSURE));
-        temp(3,INTAKE,1);
-        temp(4,OUTSIDE,2);
+        // Same limits as the topic pages: white while normal, colour when critical.
+        const topics::Values limitsView(data,0);
+        const topics::Reading margin=limitsView.r[topics::OIL_PRESSURE_MARGIN];
+        text(17,s,valid(PRESSURE)?limits::oilPressure(data.value[PRESSURE],margin.ok,margin.value,5):5,
+             stale(PRESSURE));
+        temp(3,INTAKE,1,valid(INTAKE)?limits::intake(data.value[INTAKE],5):5);
+        temp(4,OUTSIDE,2,valid(OUTSIDE)?limits::outside(data.value[OUTSIDE],5):5);
         if(tireSettings.mode==tires::Cold) snprintf(s,sizeof s,"COLD %s",psiUnit());
         else if(tireSettings.mode==tires::Warmed) snprintf(s,sizeof s,"WARMED UP %s",psiUnit());
         else s[0]=0;
@@ -379,14 +489,21 @@ class SupraLink: public bmw::PluginApp {
             text(i==0 ? 18 : 16,s,i==0 ? 1 : 4);
         }
         for(unsigned i=0;i<3;++i) {
-            const double hot=i==0?125:i==1?115:120;
+            const limits::Settings& lim=limits::current();
+            const double hot=i==0?lim.oilHotC:i==1?lim.coolantHotC:lim.transHotC;
+            const double cold=limits::COLD_C;
             double v=data.value[OIL+i];
-            unsigned band=valid(OIL+i)?(v<80?1:v<=hot?2:4):0;
+            unsigned band=valid(OIL+i)?limits::fluid(v,hot):0;
             temp(5+i,OIL+i,3+i,band);
-            unsigned pos=v<80?step(v,20,80,9):v<=hot?9+step(v,80,hot,22):31+step(v,hot,hot+15,9);
-            image(3+i,51400+(valid(OIL+i)?1+pos:0));
+            // Each zone has its own frames so the bar fill matches the number's colour.
+            unsigned frame=0;
+            if(valid(OIL+i)) frame=band==1?1+step(v,limits::COLD_SCALE_C,cold,9):
+                                   band==2?11+step(v,cold,hot,22):34+step(v,hot,hot+limits::HOT_SPAN_C,9);
+            image(3+i,51400+frame);
         }
-        image(6,51600+((preferences.bits&1)?(valid(RPM) && !stale(RPM)?lights(data.value[RPM],now):0):15));
+        // A red warning on any tab takes over the shift lights.
+        if(watch.redAlert(now)) image(6,51600+(blinkOn(now)?13:15));
+        else image(6,51600+((preferences.bits&1)?(valid(RPM) && !stale(RPM)?lights(data.value[RPM],now):0):15));
     }
     void refresh(uint64_t now) {
         // Options takes focus without hiding the dashboard. Leave the factory menu
@@ -448,10 +565,15 @@ public:
               const bmw::Bundle& cfg,const bmw::Bundle& res)
        : PluginApp(d,n,a,b,v,cfg,res),child(-1),input(-1),watcher(0),streamGeneration(0),watching(false),sentPage(0),sentGeneration(0),newGVisit(false),tireSettings(),focusedTireField(tires::NoField),tireState(0),used(0),pending(),primary(),
          tireChild(-1),tireInput(-1),tireUsed(0),tireRetry(0),tireCompleteAt(0),tirePending(),factory(),visible(false),preferences(),
-         generation(0),images(),pedals(),acceleration(accelerationChanged,this),meterSince(0),cdsFault(0),retry(0),peak(),data(),boostArcNeedsPublish(true),dashboardVisible(false),pageFramePending(false),hideAt(0),dashboardFocused(false),dashboardFocusKnown(false),fullscreenVisible(false),fullscreenGeometry(false),previous_text(),previous_band() { control[0]=control[1]=-1; }
+         generation(0),images(),pedals(),acceleration(accelerationChanged,this),meterSince(0),cdsFault(0),retry(0),peak(),data(),boostArcNeedsPublish(true),mhd(mhdui::idle()),mhdChild(-1),mhdClosing(-1),mhdInput(-1),mhdUsed(0),mhdIncoming(),mhdStarted(0),dashboardVisible(false),pageFramePending(false),hideAt(0),dashboardFocused(false),dashboardFocusKnown(false),fullscreenVisible(false),fullscreenGeometry(false),previous_text(),previous_band() {
+        control[0]=control[1]=-1; topics.watch=&watch;
+        focusedLimit=warnings::NoField;
+    }
     ~SupraLink() { onFinalize(); }
     bool onFinalize() {
         pedals.disconnect(*this); acceleration.disconnect(*this);
+        // A request already on the wire finishes on its own; only its result is dropped.
+        if(mhdInput>=0) { close(mhdInput); mhdInput=-1; }
         pageFramePending=false; fullscreen.close(); dashboardVisible=false; dashboardFocused=false; dashboardFocusKnown=false; hideAt=0;
         visible=false; ++generation; stopChild(); stopTires(); reap();
 
@@ -568,6 +690,9 @@ public:
             const int owner=i<2?int(i)+1:3;
             if(previous==owner || page==owner) setProperty(360+i,3,bmw::Parcel(page==owner));
         }
+        // MHD+ tiles take touches only on their page.
+        if(previous==MHD_PAGE || page==MHD_PAGE)
+            for(unsigned i=0;i<mhdui::TILES;++i) setProperty(370+i,3,bmw::Parcel(page==MHD_PAGE));
         trace_event("SupraLink page changed\n");
     }
     template<unsigned Page> bool focus(const bmw::Parcel& p) {
@@ -609,7 +734,7 @@ public:
             return true;
         }
         if(A>=8) {
-            const unsigned page=A==14?G_METER_PAGE:A-8;
+            const unsigned page=A==14?G_METER_PAGE:A==17?MHD_PAGE:A-8;
             footerFocus.takeFocus();
             select(page);
             focusPage();
@@ -723,8 +848,101 @@ public:
         resetTireMenu(!ok);
         return ok;
     }
+    // Options > Warning limits: each list's label shows its focused limit,
+    // turning previews a new value and a press saves it. The head unit reports
+    // both gauge lists as shown when Warning limits opens, so the labels follow
+    // gauge focus rather than list visibility.
+    static unsigned limitListOf(unsigned f) { return f<warnings::OilReserve?2:4; }
+    void limitText(unsigned list,const char* text) {
+        updateModel(list==2?3950u:list==4?3952u:3951u,bmw::BasicString<char>(text));
+    }
+    void limitSummary(unsigned f,const char* note=0) {
+        char text[72];
+        if(note) snprintf(text,sizeof text,"%s",note);
+        else if(focusedLimit==f) {
+            const limits::Settings shown=limitEditor.preview(limits::current());
+            if(limitEditor.editing(f)) {
+                char value[32];
+                warnings::describeValue(value,sizeof value,shown,f,barUnit());
+                snprintf(text,sizeof text,"New limit %s - press to save",value);
+            } else warnings::describe(text,sizeof text,shown,f,barUnit());
+        } else snprintf(text,sizeof text,"Turn to change, press to save");
+        limitText(limitListOf(f),text);
+    }
+    void limitsChanged() {
+        topics.force=true;
+        if(dashboardVisible) refresh(milliseconds());
+    }
+    void clearList(unsigned list) {
+        for(unsigned f=0;f<warnings::FIELDS;++f)
+            if(limitListOf(f)==list && limitEditor.editing(f)) limitEditor.cancel();
+        if(focusedLimit<warnings::FIELDS && limitListOf(focusedLimit)==list) focusedLimit=warnings::NoField;
+        limitText(list,"Turn to change, press to save");
+    }
+    template<unsigned List> bool limitVisibility(const bmw::Parcel& p) {
+        bool shown;
+        if(!p.readBool(shown)) return false;
+        if(!shown) clearList(List);   // leaving a list drops its unsaved turn
+        return true;
+    }
+    // Back from a list reports neither a hidden list nor a lost gauge focus,
+    // but Warning limits regains its focus before the press that Back then
+    // delivers to the gauge it left. Dropping the pending turn here keeps that
+    // press from saving it, and both lists open neutral again.
+    bool limitsFocus(const bmw::Parcel& p) {
+        bool gained;
+        if(!p.readBool(gained)) return false;
+        if(gained) { limitEditor.cancel(); clearList(2); clearList(4); }
+        return true;
+    }
+    template<unsigned Field> bool limitFocus(const bmw::Parcel& p) {
+        bool gained;
+        if(!p.readBool(gained)) return false;
+        if(gained) focusedLimit=Field;
+        else if(focusedLimit==Field) focusedLimit=warnings::NoField;
+        if(!gained && limitEditor.editing(Field)) limitEditor.cancel();
+        limitSummary(Field);
+        if(gained) limitText(1,"Choose limits to change");
+        return true;
+    }
+    template<unsigned Field,bool Confirm> bool limitGauge(const bmw::Parcel& p) {
+        int value,detents;
+        if(!p.readInt32(value) || !limitKnob.observe(Field,value,detents)) return false;
+        // A press without a pending turn saves nothing, so the press that Back
+        // delivers after limitsFocus() changes no limit.
+        focusedLimit=Field;
+        if(Confirm) {
+            limits::Settings next=limits::current();
+            const bool ok=limitEditor.confirm(limitPreference,next,Field);
+            if(ok) { limits::current()=next; limitsChanged(); }
+            limitSummary(Field,ok?0:"Could not save setting");
+            return ok;
+        }
+        if(!limitEditor.rotate(limits::current(),Field,detents,!barUnit())) return false;
+        limitSummary(Field);
+        return true;
+    }
+    bool restoreLimits(const bmw::Parcel&) {
+        limitEditor.cancel();
+        const limits::Settings defaults=limits::defaults();
+        const bool ok=warnings::save(limitPreference,defaults);
+        if(ok) { limits::current()=defaults; limitsChanged(); }
+        limitText(1,ok?"Defaults restored":"Could not save setting");
+        return ok;
+    }
+    // A new drive: drop every held peak, the boost peak and the markers.
+    bool resetPeaks(const bmw::Parcel&) {
+        watch.reset();
+        peak.reset(false,0);
+        limitsChanged();
+        return true;
+    }
     bool onInit() {
         tireSettings=tires::load(profilePreference);
+        limits::current()=warnings::load(limitPreference);
+        limitText(1,"Choose limits to change");
+        limitText(2,"Turn to change, press to save");
+        limitText(4,"Turn to change, press to save");
         preferences.load(prefs);
         peak.setMetric(barUnit());
         updateModel(153u,preferences.fullscreen());
@@ -742,8 +960,18 @@ public:
 #define REGISTER(bit) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::action<bit> >; addHandler(40+bit,h)
         REGISTER(0); REGISTER(1); REGISTER(2); REGISTER(3); REGISTER(4); REGISTER(5); REGISTER(6); REGISTER(7);
         REGISTER(8); REGISTER(9); REGISTER(10); REGISTER(11); REGISTER(12); REGISTER(13); REGISTER(14);
-        REGISTER(15); REGISTER(16);
+        REGISTER(15); REGISTER(16); REGISTER(17);
 #undef REGISTER
+        // MHD+ requests from the Options radiobuttons (3800-3808) and page tiles (3810-3816).
+#define MHD(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::mhdAction<i> >; addHandler(3800+i,h)
+        MHD(0); MHD(1); MHD(2); MHD(3); MHD(4); MHD(5); MHD(6); MHD(7); MHD(8);
+#undef MHD
+#define MHD_TILE(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::mhdTile<i> >; addHandler(3810+i,h)
+        MHD_TILE(0); MHD_TILE(1); MHD_TILE(2); MHD_TILE(3); MHD_TILE(4); MHD_TILE(5); MHD_TILE(6);
+#undef MHD_TILE
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::mhdMenuShown>;
+        addHandler(3750,11,h);
+        mhdModels();
         // Units submenu visibility (both dashboards) -> refresh the radio indicator.
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::unitsMenuShown>;
         addHandler(3700,11,h);
@@ -760,14 +988,29 @@ public:
         TIRE_FOCUS(0,0); TIRE_FOCUS(1,1); TIRE_FOCUS(2,0); TIRE_FOCUS(3,1);
         TIRE_FOCUS(4,2); TIRE_FOCUS(5,3); TIRE_FOCUS(6,4); TIRE_FOCUS(7,5);
 #undef TIRE_FOCUS
+#define LIMIT(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::limitGauge<i,false> >; addHandler(4120+i,h); \
+                 h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::limitGauge<i,true> >; addHandler(4140+i,h); \
+                 h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::limitFocus<i> >; addHandler(3940+i,1,h)
+        LIMIT(0); LIMIT(1); LIMIT(2); LIMIT(3); LIMIT(4); LIMIT(5); LIMIT(6); LIMIT(7);
+#undef LIMIT
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::limitVisibility<2> >;
+        addHandler(3901,11,h);
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::limitVisibility<4> >;
+        addHandler(3902,11,h);
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::limitsFocus>;
+        addHandler(3900,1,h);
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::restoreLimits>;
+        addHandler(3961,h);
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::resetPeaks>;
+        addHandler(3913,h);
 #define TIRE_CHOICE(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::tireChoice<i> >; addHandler(3140+i,h)
         TIRE_CHOICE(0); TIRE_CHOICE(1); TIRE_CHOICE(2); TIRE_CHOICE(3); TIRE_CHOICE(4);
 #undef TIRE_CHOICE
 #define FOCUS(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::focus<i> >; addHandler(350+i,1,h)
-        FOCUS(0); FOCUS(1); FOCUS(2); FOCUS(3); FOCUS(4); FOCUS(5);
+        FOCUS(0); FOCUS(1); FOCUS(2); FOCUS(3); FOCUS(4); FOCUS(5); FOCUS(6);
 #undef FOCUS
 #define ROTARY(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::rotarySelect<i> >; addHandler(2480+i,h)
-        ROTARY(0); ROTARY(1); ROTARY(2); ROTARY(3); ROTARY(4); ROTARY(5);
+        ROTARY(0); ROTARY(1); ROTARY(2); ROTARY(3); ROTARY(4); ROTARY(5); ROTARY(6);
 #undef ROTARY
         ++generation; schedule(); return true;
     }
@@ -803,7 +1046,7 @@ public:
             if(dashboardVisible && topics.page==G_METER_PAGE) acceleration.connect(*this,now);
             start(now);
         }
-        if(!ready) schedule();
+        if(!ready) { schedule(); serviceMhd(now); }
         for(unsigned i=0;visible && input>=0 && i<16;++i) {
             pollfd f={input,1,0};
             if(poll(&f,1,0)<=0) break;
@@ -813,9 +1056,10 @@ public:
             if(used==sizeof pending) {
                 used=0; now=milliseconds();
                 if(factory_fresh(pending.time,now,DIAGNOSTIC_TTL_MS) && pending.time>=primary.time) {
+                    watch.observe(pending);
                     if(!primary.time) trace_event("SupraLink display received telemetry\n");
                     const bool current=dashboardVisible && pending.page==sentPage &&
-                        pending.page==unsigned(topics.page) && pending.page_generation==sentGeneration;
+                        pending.page==collectorPage() && pending.page_generation==sentGeneration;
                     if(current) {
                         hold.observe(pending);
                         receiveEngine(pending,now);

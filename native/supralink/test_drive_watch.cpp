@@ -1,0 +1,134 @@
+#include <assert.h>
+#include <stdio.h>
+#include "dashboard.h"
+#include "drive_watch.h"
+
+static snapshot read(uint64_t t,unsigned ch,double value,unsigned page=0) {
+    snapshot s=snapshot();
+    s.time=t; s.page=page; s.updated=BIT(ch);
+    put(&s,ch,value);
+    return s;
+}
+
+static void checkTemperaturePeaks() {
+    drive::Watch watch;
+    const unsigned start=watch.revision();
+    assert(!watch.has(drive::OIL_MAX));
+    watch.observe(read(1000,OIL,104));
+    watch.observe(read(2000,OIL,131));
+    watch.observe(read(3000,OIL,99));
+    assert(watch.has(drive::OIL_MAX) && watch.peak(drive::OIL_MAX)==131);
+    assert(watch.revision()!=start);
+    // A failed read or a value carried from an earlier read is no reading.
+    snapshot stale=read(4000,RPM,900);
+    put(&stale,OIL,150);
+    watch.observe(stale);
+    snapshot failed=read(5000,OIL,160);
+    failed.valid=0;
+    watch.observe(failed);
+    assert(watch.peak(drive::OIL_MAX)==131);
+    watch.observe(read(6000,RADIATOR,95,2));
+    watch.observe(read(6000,INTAKE,41,3));
+    assert(watch.peak(drive::RADIATOR_MAX)==95 && watch.peak(drive::INTAKE_MAX)==41);
+    watch.reset();
+    assert(!watch.has(drive::OIL_MAX) && !watch.has(drive::INTAKE_MAX));
+}
+
+static void checkMargin() {
+    drive::Watch watch;
+    watch.observe(read(1000,OIL,100));
+    // At rest the pressure is zero and the model does not apply.
+    watch.observe(read(1100,RPM,0));
+    watch.observe(read(1150,PRESSURE,0));
+    assert(!watch.has(drive::MARGIN_MIN));
+    assert(watch.band(1,1200)==0);
+    // A pressure read with engine speed from the same moment gives one margin.
+    watch.observe(read(2000,PRESSURE,60));
+    watch.observe(read(2100,RPM,3000));
+    const double floor=limits::oilPressureFloor(3000,100);
+    assert(watch.has(drive::MARGIN_MIN) && watch.peak(drive::MARGIN_MIN)==60-floor);
+    assert(watch.band(1,2100)==0);
+    watch.observe(read(3000,RPM,3000));
+    watch.observe(read(3100,PRESSURE,floor+2));
+    assert(watch.peak(drive::MARGIN_MIN)==2 && watch.band(1,3100)==3);
+    // Pressure and engine speed too far apart are no pair.
+    watch.observe(read(5000,PRESSURE,floor-6));
+    assert(watch.peak(drive::MARGIN_MIN)==2);
+    watch.observe(read(5300,RPM,3000));
+    assert(watch.peak(drive::MARGIN_MIN)==-6);
+    assert(watch.band(1,5300)==4);
+}
+
+static void checkMarkers() {
+    drive::Watch watch;
+    bool blink=true;
+    assert(watch.marker(2,1000,blink)==0 && !blink);
+    watch.observe(read(1000,COOLANT,121,1));
+    assert(watch.band(2,1000)==4 && watch.redAlert(1000));
+    assert(watch.marker(2,1000,blink)==4 && blink);
+    // Back in range: the marker stays until the tab is opened.
+    watch.observe(read(3000,COOLANT,98,1));
+    assert(watch.band(2,3000)==0 && !watch.redAlert(3000));
+    assert(watch.marker(2,3000,blink)==4 && !blink);
+    watch.seen(2);
+    assert(watch.marker(2,3000,blink)==0);
+    // An old reading is no current warning, but it was latched.
+    watch.observe(read(4000,INTAKE,60,1));
+    assert(watch.band(3,4000)==3);
+    assert(watch.band(3,4000+drive::expiry(INTAKE)+1)==0);
+    assert(watch.marker(3,4000+drive::expiry(INTAKE)+1,blink)==3 && !blink);
+    // Cold fluids are no warning; gearbox heat marks Home.
+    watch.observe(read(5000,OIL,30,2));
+    assert(watch.band(1,5000)==0);
+    watch.observe(read(5000,TRANS,125,2));
+    assert(watch.band(0,5000)==4);
+    // Tabs without limits have no marker.
+    assert(watch.marker(5,5000,blink)==0 && watch.marker(6,5000,blink)==0);
+}
+
+static snapshot sweep(uint64_t t,uint64_t comparable,const double deviation[6],unsigned page=1) {
+    snapshot s=snapshot();
+    s.time=t; s.page=page; s.updated=63ull<<CYL1;
+    for(unsigned i=0;i<6;++i) put(&s,CYL1+i,10+deviation[i]);
+    s.ignition.time=t; s.ignition.median=10; s.ignition.comparable=comparable;
+    for(unsigned i=0;i<6;++i) s.ignition.deviation[i]=deviation[i];
+    return s;
+}
+
+static void checkIgnition() {
+    drive::Watch watch;
+    const double calm[6]={.2,-.4,.1,0,.3,-.2};
+    watch.observe(sweep(1000,63,calm));
+    assert(watch.hasRetard(1) && watch.retard(1)==-.4 && watch.band(4,1000)==0);
+    // An unconfirmed large deviation (not comparable) is never kept.
+    const double knock[6]={.2,-6.4,.1,0,.3,-.2};
+    watch.observe(sweep(2000,63&~2u,knock));
+    assert(watch.retard(1)==-.4);
+    watch.observe(sweep(2100,63,knock));
+    assert(watch.retard(1)==-6.4 && watch.band(4,2100)==4);
+    // Each sweep counts once; later snapshots repeat its comparison.
+    snapshot repeat=sweep(2100,63,knock);
+    repeat.time=2150;
+    watch.observe(repeat);
+    assert(watch.band(4,2150)==4);
+    assert(watch.band(4,2100+drive::ALERT_MS+1)==0);
+    bool blink;
+    assert(watch.marker(4,2100+drive::ALERT_MS+1,blink)==4 && !blink);
+    // The most negative value stays for the drive.
+    watch.observe(sweep(9000,63,calm));
+    assert(watch.retard(1)==-6.4);
+    // An old comparison carried in a later snapshot is not a new sweep.
+    snapshot old=sweep(9500,63,knock);
+    old.ignition.time=9000-IGNITION_MAX_AGE_MS-1;
+    watch.reset();
+    watch.observe(old);
+    assert(!watch.hasRetard(1));
+}
+
+int main() {
+    checkTemperaturePeaks();
+    checkMargin();
+    checkMarkers();
+    checkIgnition();
+    puts("PASS: drive peaks from every completed read, paired pressure margins, latched tab markers and confirmed ignition deviations");
+}
