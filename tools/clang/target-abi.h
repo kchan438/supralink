@@ -7,6 +7,7 @@ typedef struct target_file FILE;
 extern FILE _Stderr;
 #define stderr (&_Stderr)
 FILE *fopen(const char*,const char*);
+void perror(const char*);
 size_t fread(void*,size_t,size_t,FILE*);
 int fputs(const char*,FILE*),fclose(FILE*),fprintf(FILE*,const char*,...),vfprintf(FILE*,const char*,va_list),snprintf(char*,size_t,const char*,...),fputc(int,FILE*);
 void *memcpy(void*,const void*,size_t),*memset(void*,int,size_t),*memchr(const void*,int,size_t);
@@ -29,11 +30,15 @@ int poll(struct pollfd*,unsigned,int),socket(int,int,int),connect(int,const stru
 int setsockopt(int,int,int,const void*,socklen_t),getsockopt(int,int,int,void*,socklen_t*);
 ssize_t send(int,const void*,size_t,int),recv(int,void*,size_t,int),sendto(int,const void*,size_t,int,const struct sockaddr*,socklen_t);
 int close(int),getppid(void),setenv(const char*,const char*,int),open(const char*,int,...);
+/* QNX Neutrino's 32-bit file ABI (fcntl.h and unistd.h). */
+enum {O_RDWR=2,O_CREAT=0400,O_EXCL=02000,F_TLOCK=2};
+int lockf(int,int,int32_t),fsync(int),link(const char*,const char*);
+int readlink(const char*,char*,size_t),execv(const char*,char* const[]);
 ssize_t read(int,void*,size_t),write(int,const void*,size_t);
 unsigned alarm(unsigned);
 int *__get_errno_ptr(void);
 #define errno (*__get_errno_ptr())
-enum {EINTR=4,EAGAIN=11,EWOULDBLOCK=11,ERANGE=34,EINPROGRESS=236,EADDRINUSE=248,ETIMEDOUT=260};
+enum {EINTR=4,EAGAIN=11,EWOULDBLOCK=11,EACCES=13,EEXIST=17,EINVAL=22,ERANGE=34,EINPROGRESS=236,EADDRINUSE=248,ETIMEDOUT=260};
 typedef int sig_atomic_t;
 typedef struct {long words[2];} sigset_t;
 typedef void (*handler_t)(int);

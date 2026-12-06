@@ -28,7 +28,10 @@ const dashboardArchive = "SupraLink-Dashboard.zip"
 const githubRepoAPI = "https://api.github.com/repos/kchan438/supralink"
 const backupPrefix = ".previous-"
 
-var dashboardFiles = []string{"BoostDeck.manifest", "BoostDeck.xml", "BoostDeck_ALL_Images.zip", "boostdeck-collector-qnx", "libBoostDeck.so"}
+var dashboardFiles = []string{"SupraLink.manifest", "SupraLink.xml", "SupraLink_ALL_Images.zip", "supralink-collector-qnx", "libSupraLink.so"}
+
+var errLegacyDashboard = errors.New("this dashboard uses the old BoostDeck slot. Select Bundled dashboard or download an independent SupraLink release")
+var errIncompatibleManifest = errors.New("dashboard manifest does not match the independent SupraLink registration. Select Bundled dashboard or download a compatible release")
 
 type releaseOption struct {
 	ID, Tag, Digest string
@@ -205,6 +208,8 @@ func (s *offlineStore) view(message string) offlineView {
 	defer s.cache.Unlock()
 	v := offlineView{Releases: s.releases, Chart: chart, ChartDigest: chartDigest, Message: message}
 	var damaged []string
+	var legacy []string
+	var incompatible []string
 	dirs, _ := os.ReadDir(filepath.Join(s.root, "releases"))
 	seen := make(map[string]bool, len(dirs))
 	var recent time.Time
@@ -222,7 +227,13 @@ func (s *offlineStore) view(message string) offlineView {
 			continue
 		}
 
-		if _, err := readyPayload(dir, meta); err != nil {
+		if _, err := readyPayload(dir, meta); errors.Is(err, errLegacyDashboard) {
+			legacy = append(legacy, meta.Release.Tag)
+			continue
+		} else if errors.Is(err, errIncompatibleManifest) {
+			incompatible = append(incompatible, meta.Release.Tag)
+			continue
+		} else if err != nil {
 			damaged = append(damaged, meta.Release.Tag)
 			continue
 		}
@@ -239,6 +250,12 @@ func (s *offlineStore) view(message string) offlineView {
 	}
 	if len(damaged) != 0 {
 		v.Message = strings.TrimSpace(v.Message + "\nDownload the offline files again for " + strings.Join(damaged, ", ") + ".")
+	}
+	if len(legacy) != 0 {
+		v.Message = strings.TrimSpace(v.Message + "\nSaved releases using the old BoostDeck slot: " + strings.Join(legacy, ", ") + ". Choose Bundled dashboard or download an independent SupraLink release.")
+	}
+	if len(incompatible) != 0 {
+		v.Message = strings.TrimSpace(v.Message + "\nSaved releases with incompatible dashboard manifests: " + strings.Join(incompatible, ", ") + ". Choose Bundled dashboard or download a compatible SupraLink release.")
 	}
 	sort.Slice(v.Saved, func(i, j int) bool {
 		a, _ := strconv.ParseInt(v.Saved[i].ID, 10, 64)
@@ -261,6 +278,9 @@ func (s *offlineStore) build(id string) (dashboardBuild, error) {
 		return b, err
 	}
 	source, err := readyPayload(dir, meta)
+	if errors.Is(err, errLegacyDashboard) || errors.Is(err, errIncompatibleManifest) {
+		return b, err
+	}
 	if err != nil {
 		return b, fmt.Errorf("the saved dashboard is damaged; download it again: %w", err)
 	}
@@ -271,16 +291,21 @@ func (s *offlineStore) build(id string) (dashboardBuild, error) {
 // Keep verified bytes for the lifetime of an install. A release may be repaired or
 // replaced on disk after the vehicle check starts.
 func readyPayload(dir string, meta preparedRelease) (fstest.MapFS, error) {
+	if _, old := meta.Files["BoostDeck.manifest"]; old {
+		return nil, errLegacyDashboard
+	}
 	files := fstest.MapFS{}
 	var missing []string
 	for _, name := range dashboardFiles {
-		path := "payload/BoostDeck/" + name
+		path := "payload/SupraLink/" + name
 		data, err := readLocalFile(filepath.Join(dir, path), 32<<20)
 		if err != nil || len(data) == 0 || digest(data) != meta.Files[name] {
 			missing = append(missing, name)
 			continue
 		}
-		files[path] = &fstest.MapFile{Data: data}
+		if err := addDashboardFile(files, name, data); err != nil {
+			return nil, err
+		}
 	}
 	if len(missing) == 0 {
 		return files, nil
@@ -298,7 +323,7 @@ func readyPayload(dir string, meta preparedRelease) (fstest.MapFS, error) {
 		return nil, err
 	}
 	for _, name := range missing {
-		path := "payload/BoostDeck/" + name
+		path := "payload/SupraLink/" + name
 		data := recovered[path].Data
 		if digest(data) != meta.Files[name] {
 			return nil, fmt.Errorf("checksum mismatch for %s", name)
@@ -307,12 +332,12 @@ func readyPayload(dir string, meta preparedRelease) (fstest.MapFS, error) {
 	}
 	// Every replacement has passed its digest before we change any files. A
 	// partial repair leaves verified entries intact and can resume on next use.
-	dest := filepath.Join(dir, "payload", "BoostDeck")
+	dest := filepath.Join(dir, "payload", "SupraLink")
 	if err = os.MkdirAll(dest, 0700); err != nil {
 		return nil, err
 	}
 	for _, name := range missing {
-		if err = writeCacheFile(filepath.Join(dest, name), files["payload/BoostDeck/"+name].Data); err != nil {
+		if err = writeCacheFile(filepath.Join(dest, name), files["payload/SupraLink/"+name].Data); err != nil {
 			return nil, err
 		}
 	}
@@ -449,13 +474,13 @@ func (s *offlineStore) download(ctx context.Context, id string) error {
 		return err
 	}
 	defer os.RemoveAll(dir)
-	dest := filepath.Join(dir, "payload", "BoostDeck")
+	dest := filepath.Join(dir, "payload", "SupraLink")
 	if err = os.MkdirAll(dest, 0700); err != nil {
 		return err
 	}
 	meta := preparedRelease{Release: release, Files: map[string]string{}}
 	for _, name := range dashboardFiles {
-		data := payload["payload/BoostDeck/"+name].Data
+		data := payload["payload/SupraLink/"+name].Data
 		if err = os.WriteFile(filepath.Join(dest, name), data, 0600); err != nil {
 			return err
 		}
@@ -502,6 +527,9 @@ func readDashboardArchive(archive []byte, names []string) (fstest.MapFS, error) 
 		return nil, err
 	}
 	var legacy []byte
+	if _, err := fs.Stat(z, "SupraLink/payload/BoostDeck/BoostDeck.manifest"); err == nil {
+		return nil, errLegacyDashboard
+	}
 	if _, err := fs.Stat(z, "SupraLink/payload"); errors.Is(err, fs.ErrNotExist) {
 		// Early vehicle-specific releases used a different top-level folder.
 		legacy, err = readZipFile(z, "SupraLink/x64/SupraLinkInstaller.exe", 64<<20)
@@ -511,10 +539,13 @@ func readDashboardArchive(archive []byte, names []string) (fstest.MapFS, error) 
 		if err != nil {
 			return nil, err
 		}
+		if _, err := legacyEmbeddedFile(legacy, "payload/BoostDeck/BoostDeck.manifest"); err == nil {
+			return nil, errLegacyDashboard
+		}
 	}
 	files := make(fstest.MapFS, len(names))
 	for _, name := range names {
-		path := "payload/BoostDeck/" + name
+		path := "payload/SupraLink/" + name
 		var data []byte
 		if legacy == nil {
 			data, err = readZipFile(z, "SupraLink/"+path, 32<<20)
@@ -524,12 +555,22 @@ func readDashboardArchive(archive []byte, names []string) (fstest.MapFS, error) 
 		if err != nil {
 			return nil, err
 		}
-		if len(data) == 0 {
-			return nil, fmt.Errorf("empty dashboard file %s", name)
+		if err := addDashboardFile(files, name, data); err != nil {
+			return nil, err
 		}
-		files[path] = &fstest.MapFile{Data: data}
 	}
 	return files, nil
+}
+
+func addDashboardFile(files fstest.MapFS, name string, data []byte) error {
+	if name == "SupraLink.manifest" && !independentManifest(data) {
+		return errIncompatibleManifest
+	}
+	if len(data) == 0 {
+		return fmt.Errorf("empty dashboard file %s", name)
+	}
+	files["payload/SupraLink/"+name] = &fstest.MapFile{Data: data}
+	return nil
 }
 
 func readZipFile(z *zip.Reader, name string, limit int64) ([]byte, error) {

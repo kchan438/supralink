@@ -38,16 +38,16 @@ unsigned fread(void*,unsigned,unsigned,void*),fwrite(const void*,unsigned,unsign
 int fclose(void*),rename(const char*,const char*);
 }
 namespace {
-const char profilePreference[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/tire-profile";
+const char profilePreference[]="/var/opt/hmi/data/ID5/Plugins/SupraLink/tire-profile";
 const unsigned poll_key=0x53554c4b;
 const unsigned sample_key=0x53554c53;
 const unsigned page_frame_key=0x53554c50;
 const unsigned acceleration_key=0x53554c47;
 const int qnx_wait_nohang=0x0040;
-char collectorPath[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/boostdeck-collector-qnx";
+char collectorPath[]="/var/opt/hmi/data/ID5/Plugins/SupraLink/supralink-collector-qnx";
 char collectorLibs[]="LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib";
-const char prefsTemporary[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/supralink.prefs.tmp";
-const char prefs[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/supralink.prefs";
+const char prefsTemporary[]="/var/opt/hmi/data/ID5/Plugins/SupraLink/supralink.prefs.tmp";
+const char prefs[]="/var/opt/hmi/data/ID5/Plugins/SupraLink/supralink.prefs";
 uint64_t milliseconds() {
     timespec32 t;
     if(clock_gettime(2,&t)) return 0;
@@ -795,5 +795,5 @@ public:
 extern "C" {
 extern const char supraLinkSnapshotABI[] = SUPRALINK_SNAPSHOT_ABI;
 extern const char supraLinkBoostArcVersion[] = "SupraLink live boost arc v1";
-PluginAppInfo pluginAppInfo={1,"BoostDeck","owner-development",1,create_app<SupraLink>,destroy_app};
+PluginAppInfo pluginAppInfo={1,"SupraLink","owner-development",1,create_app<SupraLink>,destroy_app};
 }

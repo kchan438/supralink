@@ -21,13 +21,14 @@ import (
 	"golang.org/x/crypto/ssh/agent"
 )
 
-//go:embed payload/BoostDeck payload/tools/gaugedeck-fileops
+//go:embed payload/SupraLink payload/tools
 var bundled embed.FS
 
 const (
-	root        = "/var/opt/hmi/data/ID5"
-	installLock = root + "/GaugeDeck-install-lock"
-	fileOpsName = "gaugedeck-fileops"
+	root           = "/var/opt/hmi/data/ID5"
+	installLock    = root + "/GaugeDeck-install-lock"
+	fileOpsName    = "gaugedeck-fileops"
+	journalOpsName = "supralink-journal-lock"
 )
 
 type vehicleInput struct {
@@ -340,6 +341,8 @@ func digest(b []byte) string { sum := sha256.Sum256(b); return hex.EncodeToStrin
 
 type plugin struct{ name, worker, connector string }
 
+var supraLink = plugin{"SupraLink", "supralink-collector-qnx", "243"}
+
 var apps = []plugin{
 	{"BoostDeck", "boostdeck-collector-qnx", "100"},
 	{"ShiftDeck", "shift-deck-qnx", "104"},
@@ -390,32 +393,39 @@ type manifest struct {
 var pluginPath = regexp.MustCompile(`^/var/opt/hmi/data/ID5/Plugins/[A-Za-z0-9_.+/-]+\.manifest$`)
 
 func checkConnectors(r remoteRunner, selection ...plugin) error {
+	_, err := checkedManifests(r, selection...)
+	return err
+}
+
+func checkedManifests(r remoteRunner, selection ...plugin) (map[string][]byte, error) {
 	if len(selection) == 0 {
 		selection = apps
 	}
 	list, err := r.run("test ! -L "+root+"/Plugins && { test ! -d "+root+"/Plugins || find "+root+"/Plugins -name '*.manifest' -type f; }", nil, 32768)
 	if err != nil {
-		return fmt.Errorf("could not inspect existing plugins: %w", err)
+		return nil, fmt.Errorf("could not inspect existing plugins: %w", err)
 	}
+	registered := make(map[string][]byte)
 	for _, path := range strings.Fields(string(list)) {
 		if !pluginPath.MatchString(path) || strings.Contains(path, "..") {
-			return errors.New("unexpected existing plugin path")
+			return nil, errors.New("unexpected existing plugin path")
 		}
 		raw, err := r.run("cat "+path, nil, 65536)
 		if err != nil {
-			return err
+			return nil, err
 		}
+		registered[path] = raw
 		var m manifest
 		if err = xml.Unmarshal(raw, &m); err != nil {
-			return fmt.Errorf("could not validate existing manifest %s", path)
+			return nil, fmt.Errorf("could not validate existing manifest %s", path)
 		}
 		for _, app := range selection {
 			if app.connector != "" && strings.TrimSpace(m.Connector) == app.connector && (m.Name != app.name || path != root+"/Plugins/"+app.name+"/"+app.name+".manifest") {
-				return fmt.Errorf("connector %s is already used by %s", app.connector, path)
+				return nil, fmt.Errorf("connector %s is already used by %s", app.connector, path)
 			}
 		}
 	}
-	return nil
+	return registered, nil
 }
 
 func (app plugin) payloadFiles(source fs.FS, screen panel, gateway string) (map[string][]byte, error) {
@@ -457,6 +467,12 @@ func (app plugin) payloadFiles(source fs.FS, screen panel, gateway string) (map[
 			return nil, errors.New("embedded payload is incomplete")
 		}
 	}
+	if app == supraLink {
+		if !independentManifest(filesData["SupraLink.manifest"]) {
+			return nil, errors.New("dashboard manifest does not match the independent SupraLink registration")
+		}
+		filesData[receiptName] = dashboardReceipt(filesData)
+	}
 	return filesData, nil
 }
 
@@ -473,7 +489,7 @@ func install(r remoteRunner, source fs.FS, gateway string, screen panel, recover
 	return installWithProgress(r, source, gateway, screen, recoverLock, nil, selection...)
 }
 
-func installWithProgress(r remoteRunner, source fs.FS, gateway string, screen panel, recoverLock bool, progress func(int, string), selection ...plugin) (string, error) {
+func installWithProgress(r remoteRunner, source fs.FS, gateway string, screen panel, recoverLock bool, progress func(int, string), selection ...plugin) (backup string, installErr error) {
 	if progress == nil {
 		progress = func(int, string) {}
 	}
@@ -496,7 +512,10 @@ func installWithProgress(r remoteRunner, source fs.FS, gateway string, screen pa
 		return "", fmt.Errorf("install lock check failed: %w", err)
 	}
 	locked := strings.TrimSpace(string(lock)) == "locked"
-	if locked {
+	standalone := len(selection) == 1 && selection[0] == supraLink
+	// Standalone recovery runs under the publisher guard.
+	// Stage a fresh trusted helper before inspecting or taking over a stale journal.
+	if locked && !standalone {
 		state, report, err := inspectInstallLock(r, "")
 		if err != nil {
 			return "", fmt.Errorf("could not inspect the existing install lock: %w", err)
@@ -504,11 +523,13 @@ func installWithProgress(r remoteRunner, source fs.FS, gateway string, screen pa
 		if !recoverLock || state != "staged-only" {
 			return "", &blockedInstall{report: report, canRecover: state == "staged-only"}
 		}
-	} else if len(bytes.TrimSpace(lock)) != 0 {
+	} else if !locked && len(bytes.TrimSpace(lock)) != 0 {
 		return "", errors.New("unexpected response from the install-lock check")
 	}
-	if err := checkConnectors(r, selection...); err != nil {
-		return "", err
+	if !standalone {
+		if err := checkConnectors(r, selection...); err != nil {
+			return "", err
+		}
 	}
 	var nonce [8]byte
 	if _, err := rand.Read(nonce[:]); err != nil {
@@ -518,10 +539,32 @@ func installWithProgress(r remoteRunner, source fs.FS, gateway string, screen pa
 	if _, err := r.run("umask 077; mkdir "+tx+" && chmod 755 "+tx, nil, 512); err != nil {
 		return "", err
 	}
+	d := dashboardTransaction{r, tx}
+	preparationOnly := standalone
+	defer func() {
+		if preparationOnly && installErr != nil {
+			if _, cleanErr := d.script(`test -d "$tx" && test ! -L "$tx" && test ! -e "$tx/intent" && rm -R "$tx"`); cleanErr != nil {
+				installErr = errors.Join(installErr, fmt.Errorf("could not remove preparation directory: %w", cleanErr))
+			} else {
+				backup = ""
+			}
+		}
+	}()
 	if err := stageFileOps(r, tx); err != nil {
 		return tx, err
 	}
-	if locked {
+	if standalone {
+		if err := stageTool(r, tx, journalOpsName); err != nil {
+			return tx, err
+		}
+		if _, err := d.transaction("recover"); err != nil {
+			return tx, fmt.Errorf("could not recover previous install: %w", err)
+		}
+		if err := d.prepare(); err != nil {
+			return tx, err
+		}
+	}
+	if locked && !standalone {
 		state, report, err := inspectInstallLock(r, tx)
 		if err != nil {
 			return tx, fmt.Errorf("could not recover the existing install lock: %w", err)
@@ -569,6 +612,19 @@ func installWithProgress(r remoteRunner, source fs.FS, gateway string, screen pa
 	// Keep the lock and rollback in one QNX shell. Pass the script over stdin
 	// so SSH only has to execute a short, fixed command.
 	progress(75, "Backing up and publishing the dashboard")
+	if standalone {
+		if err := d.verifyStaging(verifyFiles); err != nil {
+			return tx, err
+		}
+		progress(85, "Publishing and verifying the dashboard")
+		preparationOnly = false // The remote shell may now have an active journal even if SSH fails.
+		if _, err := d.transaction("publish"); err != nil {
+			preparationOnly = publicationRefused(err)
+			return tx, fmt.Errorf("could not publish SupraLink: %w", err)
+		}
+		progress(99, "Installed files verified")
+		return tx, nil
+	}
 	if _, err := r.run("/bin/sh -s", publicationScript(tx, selection...), 1024); err != nil {
 		return tx, fmt.Errorf("publication was interrupted: %w", err)
 	}
@@ -586,6 +642,17 @@ func installWithProgress(r remoteRunner, source fs.FS, gateway string, screen pa
 		progress(85+14*verified/len(verifyFiles), "Verifying installed files")
 	}
 	return tx, nil
+}
+
+// Exit 73 is reserved by the guard and publisher for a confirmed refusal
+// before live changes, with no outstanding journal for this transaction.
+func publicationRefused(err error) bool {
+	var remoteExit interface{ ExitStatus() int }
+	if errors.As(err, &remoteExit) {
+		return remoteExit.ExitStatus() == 73
+	}
+	var localExit interface{ ExitCode() int }
+	return errors.As(err, &localExit) && localExit.ExitCode() == 73
 }
 
 // Uninstall uses the same locked, reversible rename transaction as installation.
@@ -642,11 +709,15 @@ func uninstall(r remoteRunner, selection []plugin) (string, int, error) {
 }
 
 func stageFileOps(r remoteRunner, tx string) error {
-	data, err := bundled.ReadFile("payload/tools/" + fileOpsName)
+	return stageTool(r, tx, fileOpsName)
+}
+
+func stageTool(r remoteRunner, tx, name string) error {
+	data, err := bundled.ReadFile("payload/tools/" + name)
 	if err != nil {
 		return err
 	}
-	path := tx + "/" + fileOpsName
+	path := tx + "/" + name
 	if _, err := r.run("umask 077; set -C; cat > "+path, data, 512); err != nil {
 		return fmt.Errorf("could not upload the file operations helper: %w", err)
 	}

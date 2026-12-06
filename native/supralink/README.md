@@ -1,6 +1,6 @@
-# SupraLink for BoostDeck
+# SupraLink native dashboard
 
-SupraLink uses the existing BoostDeck app slot. The archive contains the native app, display resources and telemetry worker. The menu entry and dashboard title are **SupraLink**.
+SupraLink registers its own app on connector 243. The archive contains the native app, display resources and telemetry worker. The menu entry and dashboard title are **SupraLink**.
 
 The six pages are Overview, Oil, Cooling, Intake, Ignition and G-meter. Page changes are immediate. The body and blue footer highlight paint the latest selected page together, including when the knob reverses during a rapid turn. The Oil, Cooling, Intake and Ignition pages use the same card geometry as supra-can. The artwork contains static labels and icons. The ARM plugin draws the numeric values, markers, bars and ignition deviations from CDS pedal callbacks and diagnostic snapshots.
 
@@ -16,7 +16,7 @@ Open **My Vehicle → SupraLink** and select **Home**. The head unit subscribes 
 
 The collector issues one read at a time for the selected page and publishes each reply. A pipe-readiness notification wakes the HMI dispatcher, which records boost peaks from each snapshot. While the dashboard is visible, a 33 ms timer draws the latest readings and advances animations, shift lights and stale-data indicators. The timer also drains the pipe if the watcher is unavailable. Fullscreen draws directly to QNX Screen. The standard view encodes PNGs for RHMI. The live boost arc has 271 positions (~0.16 PSI per step). The collector switches to readings for the selected page after the current diagnostic exchange completes.
 
-Tap the boost dial to set the peak to the current valid reading. A reading that rounds to 0.0 PSI at the displayed precision clears the peak and its dial marker. A later nonzero reading starts a new peak. Each temperature tile has its own unit setting. Tapping the four-tire panel changes all four temperatures together. Tire pressure stays in PSI. The shift strip starts enabled. **Options → Toggle shift lights** hides or shows it. It starts lighting within 2,000 RPM of the 6,500 RPM target and flashes at 2 Hz at or above that target. Unit and shift-light preferences are saved in the writable BoostDeck plugin directory.
+Tap the boost dial to set the peak to the current valid reading. A reading that rounds to 0.0 PSI at the displayed precision clears the peak and its dial marker. A later nonzero reading starts a new peak. Each temperature tile has its own unit setting. Tapping the four-tire panel changes all four temperatures together. Tire pressure stays in PSI. The shift strip starts enabled. **Options → Toggle shift lights** hides or shows it. It starts lighting within 2,000 RPM of the 6,500 RPM target and flashes at 2 Hz at or above that target. Unit and shift-light preferences are saved in the writable SupraLink plugin directory.
 
 | Page | Active inputs and target intervals |
 |---|---|
@@ -125,12 +125,12 @@ The host replay compared all 17 populated outputs against the pinned Supra decod
 
 From this directory on Linux, supply the staged firmware root, the ARM-capable Clang and LLD paths for the plugin, QNX SDP 6.5 for the diagnostic worker, and an output directory. The worker uses the same qcc ARM configuration as the stock native build. The default build uses the emulator's isolated socket stack and guest-forwarded port 46801. An explicitly configured vehicle build accepts the IPv4 address identified by Supra ENET discovery through `SUPRALINK_VEHICLE_GATEWAY` and uses port 6801.
 
-For an installer-managed vehicle build, set `SUPRALINK_VEHICLE_GATEWAY=installer` when invoking `build.sh` and supply the T24081I runtime root. The worker reads the installer's per-app `gateway-ip.txt` and connects on port 6801. A missing or invalid address triggers an immediate MOST attempt. Package the result in a separate output directory from the emulator build. The resulting ZIP contains five native files for the BoostDeck slot. The stock Windows installer embeds its own apps at build time.
+For an installer-managed vehicle build, set `SUPRALINK_VEHICLE_GATEWAY=installer` when invoking `build.sh` and supply the T24081I runtime root. The worker reads the installer's per-app `gateway-ip.txt` and connects on port 6801. A missing or invalid address triggers an immediate MOST attempt. Package the result in a separate output directory from the emulator build. The resulting ZIP contains five native files for the SupraLink slot. The stock Windows installer embeds its own apps at build time.
 
 ```sh
-python3 resources.py "$OUT/BoostDeck" --font "$BOLD_FONT_PATH" --regular "$REGULAR_FONT_PATH"
+python3 resources.py "$OUT/SupraLink" --font "$BOLD_FONT_PATH" --regular "$REGULAR_FONT_PATH"
 bash build.sh "$STAGED_ROOT" "$OUT"
-python3 package.py "$OUT/BoostDeck" "$OUT/SupraLink-emulator.zip"
+python3 package.py "$OUT/SupraLink" "$OUT/SupraLink-emulator.zip"
 cc -std=c99 -Wall -Wextra -Werror -I"$OUT" test_dashboard.c -o "$OUT/test-dashboard"
 "$OUT/test-dashboard"
 c++ -std=c++17 -Wall -Wextra -Werror test_cds_pedals.cpp -o "$OUT/test-cds-pedals"
@@ -145,4 +145,4 @@ Pass `--supra-tree PATH` to the replay test to compare engine outputs with the r
 
 Set the phase to `colors` for four active tires across three temperature bands, or `limits` for cold oil, normal coolant and hot transmission fluid. The `parked`, `parked-half` and `parked-press` phases provide 0, 16 and 32 mm of brake travel at zero speed. The `parked-no-brake` phase rejects the brake read. All four parked phases retain the reported 59–63 °F wheel temperatures with stationary transmission counters.
 
-Use a private copy of the F32 profile that already runs BoostDeck. Place the five app files in its existing read-only BoostDeck app folder and the matching worker in its existing writable BoostDeck worker location. The simulator's forwarding rule should point guest port 46801 to the host fixture. Start `fixture.py --phase PATH --trace JSONL --port PORT` on loopback. The phase file accepts `0` for a partial shift bar, `1` for redline, and `2` for rejected diagnostic reads. Both populated phases have deliberately shuffled wheel records.
+Use a private copy of the F32 profile that already runs BoostDeck. Stage the independent SupraLink registration and resources in their own app folder and the matching worker under the writable SupraLink plugin directory. The simulator's forwarding rule should point guest port 46801 to the host fixture. Start `fixture.py --phase PATH --trace JSONL --port PORT` on loopback. The phase file accepts `0` for a partial shift bar, `1` for redline, and `2` for rejected diagnostic reads. Both populated phases have deliberately shuffled wheel records.

@@ -368,7 +368,7 @@ async function run(request, version=checkVersion) {
 $('check').onclick=()=>{
   if(busy)return;
   clearCheck();
-  run({Apps:['BoostDeck'],DownloadID:release.value,Head:$('head').value,Gateway:$('gateway').value,
+  run({Apps:['SupraLink'],DownloadID:release.value,Head:$('head').value,Gateway:$('gateway').value,
        Version:$('version').value,DisplayResolution:$('resolution').value,CheckOnly:true});
 };
 $('install').onclick=()=>{

@@ -21,8 +21,8 @@ class DashboardPackageTest(unittest.TestCase):
         for name in (*self.commands, "dashboard_payload.py"):
             shutil.copy(root / "tools" / name, self.tools / name)
         self.output = workspace / "build"
-        self.payload = workspace / "BoostDeck"
-        shutil.copytree(root / "installer/payload/BoostDeck", self.payload)
+        self.payload = workspace / "SupraLink"
+        shutil.copytree(root / "installer/payload/SupraLink", self.payload)
 
     def package(self, command):
         return subprocess.run(
@@ -38,21 +38,54 @@ class DashboardPackageTest(unittest.TestCase):
                 self.assertIn(message, result.stderr)
         self.assertFalse(list(self.output.glob("*.zip")))
 
+    def test_archive_installs_into_independent_plugin_directory(self):
+        result = self.package("package-dashboard.py")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        with ZipFile(self.output / "SupraLink-Dashboard.zip") as archive:
+            prefix = "SupraLink/payload/SupraLink/"
+            self.assertEqual(set(archive.namelist()), {prefix + name for name in (
+                "SupraLink.manifest", "SupraLink.xml", "SupraLink_ALL_Images.zip",
+                "libSupraLink.so", "supralink-collector-qnx")})
+
     def test_wrong_target_library_is_rejected(self):
         # Change e_machine from ARM to x86-64 while keeping all feature markers.
-        with (self.payload / "libBoostDeck.so").open("r+b") as binary:
+        with (self.payload / "libSupraLink.so").open("r+b") as binary:
             binary.seek(18)
             binary.write(bytes((62, 0)))
-        self.assertBothReject("architecture in libBoostDeck.so")
+        self.assertBothReject("architecture in libSupraLink.so")
+
+    def test_utf8_manifest_with_byte_order_mark(self):
+        manifest = self.payload / "SupraLink.manifest"
+        manifest.write_bytes(b"\xef\xbb\xbf" + manifest.read_bytes())
+        result = self.package("package-dashboard.py")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_incomplete_or_ambiguous_manifest_is_rejected(self):
+        manifest = self.payload / "SupraLink.manifest"
+        original = manifest.read_text()
+        for old, new in (
+            ("<type>App</type>", ""), ("<type>App</type>", "<type>Library</type>"),
+            ("<type>Etch</type>", ""), ("<type>Etch</type>", "<type>Other</type>"),
+            ("<id>243</id>", "<id>243</id><id>242</id>"),
+            ("<dependencies>", "<dependencies/><dependencies>"),
+            ("<pluginAppConnector>", "<pluginAppConnector/><pluginAppConnector>"),
+            ("<type>App</type>", "<type>App<extra/></type>"),
+            ("<autoStart>yes</autoStart>", "<autoStart>no</autoStart>"),
+            ("<asyncCallbacks>yes</asyncCallbacks>", ""),
+        ):
+            with self.subTest(old=old, new=new):
+                self.assertIn(old, original)
+                manifest.write_text(original.replace(old, new, 1))
+                self.assertBothReject("Expected the SupraLink plugin manifest")
 
     def test_stale_dial_plugin_cannot_ship_with_live_arc_artwork(self):
-        dashboard = self.payload / "libBoostDeck.so"
+        dashboard = self.payload / "libSupraLink.so"
         dashboard.write_bytes(dashboard.read_bytes().replace(
             b"SupraLink live boost arc v1", b"SupraLink old boost lookup"))
         self.assertBothReject("Rebuild the SupraLink native dashboard with live boost arc")
 
     def test_incomplete_image_database_is_rejected(self):
-        archive = self.payload / "BoostDeck_ALL_Images.zip"
+        archive = self.payload / "SupraLink_ALL_Images.zip"
         with ZipFile(archive) as images:
             background = images.read("5100.png")
         # A valid ZIP with the background but missing gauges and the footer.
@@ -61,7 +94,7 @@ class DashboardPackageTest(unittest.TestCase):
         self.assertBothReject("Dashboard image database is missing")
 
     def test_oversize_image_database_is_rejected(self):
-        archive = self.payload / "BoostDeck_ALL_Images.zip"
+        archive = self.payload / "SupraLink_ALL_Images.zip"
         # ZIP allows a preamble; pad the intact artwork to the exact cutoff.
         data = archive.read_bytes()
         archive.write_bytes(bytes(1000 * 1024 - len(data)) + data)
@@ -70,7 +103,7 @@ class DashboardPackageTest(unittest.TestCase):
         self.assertBothReject("Dashboard image database must be below 1000 KiB")
 
     def test_missing_dynamic_frame_is_rejected(self):
-        archive = self.payload / "BoostDeck_ALL_Images.zip"
+        archive = self.payload / "SupraLink_ALL_Images.zip"
         original = self.payload.parent / "original-images.zip"
         archive.rename(original)
         # Both the peak boost marker and selected G-meter footer are
@@ -87,8 +120,8 @@ class DashboardPackageTest(unittest.TestCase):
 
     def test_snapshot_pair_must_match(self):
         # The checked-in legacy binaries are the starting point for these fixtures.
-        collector = self.payload / "boostdeck-collector-qnx"
-        dashboard = self.payload / "libBoostDeck.so"
+        collector = self.payload / "supralink-collector-qnx"
+        dashboard = self.payload / "libSupraLink.so"
         original_worker, original_dashboard = collector.read_bytes(), dashboard.read_bytes()
         # A normal bundled pair is accepted, including the original unmarked pair.
         result = self.package("package-dashboard.py")

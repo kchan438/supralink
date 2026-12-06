@@ -13,6 +13,7 @@ import (
 )
 
 var hostFileOps string
+var hostJournalOps string
 
 func TestMain(m *testing.M) {
 	// The shell fixture uses POSIX commands and the host build of fileops.c.
@@ -31,6 +32,12 @@ func TestMain(m *testing.M) {
 		cmd := exec.Command("cc", "-std=c99", "-Wall", "-Wextra", "-Werror", "-o", hostFileOps, "native/fileops.c")
 		if out, err := cmd.CombinedOutput(); err != nil {
 			fmt.Fprintf(os.Stderr, "build file operations test helper: %v\n%s", err, out)
+			return 1
+		}
+		hostJournalOps = filepath.Join(dir, "supralink-journal-lock")
+		cmd = exec.Command("cc", "-std=c99", "-Wall", "-Wextra", "-Werror", "-o", hostJournalOps, "native/journal-lock.c")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			fmt.Fprintf(os.Stderr, "build journal guard test helper: %v\n%s", err, out)
 			return 1
 		}
 		return m.Run()
@@ -99,6 +106,10 @@ type shellFixture struct {
 	corruptStagedRead   bool
 }
 
+func guardedTransactionCommand(command string) bool {
+	return strings.Contains(command, "/supralink-journal-lock guard ") && strings.HasSuffix(command, " /bin/sh -s")
+}
+
 func (f shellFixture) run(command string, input []byte, _ int) ([]byte, error) {
 	if command == "uname -a" {
 		return []byte("QNX hu-omap 6.5.0 TI-OMAP5432-uEVM armle"), nil
@@ -110,13 +121,21 @@ func (f shellFixture) run(command string, input []byte, _ int) ([]byte, error) {
 		start := strings.LastIndex(cmd, " && ")
 		cmd = cmd[:start] + " && " + hostFileOps + " check"
 	}
+	if strings.HasSuffix(command, "/supralink-journal-lock check") {
+		start := strings.LastIndex(cmd, " && ")
+		cmd = cmd[:start] + " && " + hostJournalOps + " check"
+	}
 	if f.corruptStagedRead && strings.HasPrefix(command, "cat ") && strings.HasSuffix(command, "/new-BoostDeck/BoostDeck.xml") {
 		return []byte("truncated upload"), nil
 	}
 	if strings.Contains(command, "find "+root+"/Plugins") {
 		cmd += " | sed 's|" + f.dir + "|" + root + "|'"
 	}
-	if command == "/bin/sh -s" {
+	if guardedTransactionCommand(command) {
+		cmd = hostJournalOps + cmd[strings.Index(cmd, " guard "):]
+		input = bytes.ReplaceAll(input, []byte(`"$journalops"`), []byte(hostJournalOps))
+	}
+	if command == "/bin/sh -s" || guardedTransactionCommand(command) {
 		input = bytes.ReplaceAll(input, []byte(root), []byte(f.dir))
 		input = bytes.ReplaceAll(input, []byte(`"$ops"`), []byte("test_fileops"))
 		guard := ""
@@ -214,7 +233,7 @@ func TestStagedReadbackMismatchLeavesLivePluginsAlone(t *testing.T) {
 	if err := os.WriteFile(path, manifest, 0644); err != nil {
 		t.Fatal(err)
 	}
-	_, err := install(shellFixture{dir: dir, corruptStagedRead: true}, bundled, "169.254.21.3", panel{1280, 480}, false)
+	_, err := install(shellFixture{dir: dir, corruptStagedRead: true}, stockMenuFixture(), "169.254.21.3", panel{1280, 480}, false)
 	if err == nil || !strings.Contains(err.Error(), "upload verification failed for BoostDeck.xml") {
 		t.Fatalf("expected upload verification failure, got %v", err)
 	}

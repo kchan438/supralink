@@ -43,6 +43,8 @@ func installMenus(in request) ([]plugin, error) {
 		}
 		seen[name] = true
 		switch name {
+		case "SupraLink":
+			chosen = append(chosen, supraLink)
 		case "BoostDeck", "HudTest":
 			app, err := choose([]string{name})
 			if err != nil {
@@ -88,7 +90,7 @@ func installMenus(in request) ([]plugin, error) {
 
 func customTarget(version string, screen panel, selection []plugin) error {
 	for _, app := range selection {
-		if (app.name == "HudTest" || app.name == "BoostDeck") && (version != "NBTevo_T24081I" || screen != (panel{1280, 480})) {
+		if (app == supraLink || app.name == "HudTest" || app.name == "BoostDeck") && (version != "NBTevo_T24081I" || screen != (panel{1280, 480})) {
 			return errors.New("This dashboard targets NBTevo_T24081I with a 1280 × 480 display.")
 		}
 	}
