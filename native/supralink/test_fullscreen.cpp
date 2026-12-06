@@ -97,7 +97,7 @@ int main() {
     touch(100,5,500,240); touch(100,6,550,240);
     touch(102,6,560,240); touch(102,5,630,245); assert(v.swipePage(2)==2);
     touch(100,5,500,240); assert(v.swipePage(2)==2);
-    v.image(77,5100); v.image(151,52000); v.image(70,55001);
+    v.image(77,5100); v.image(151,52000); v.image(70,51001);
     const unsigned char mask[]={0,255};
     v.indexed(110,1,1,mask,0,0x123456);
     // Front-left, front-right, rear-left and rear-right each receive separate

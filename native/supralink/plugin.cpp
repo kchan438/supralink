@@ -302,7 +302,9 @@ class SupraLink: public bmw::PluginApp {
         }
         image(8,51800+(have_peak?1+step(peak,-14.5038,29.0076,90):0));
         unsigned degree=step(data.value[BOOST],-14.5038,29.0076,270);
-        image(0,!valid(BOOST)?51000:degree%3?55000+degree:51001+degree/3);
+        // The fine 1-degree in-between frames (55000+degree) were removed to keep the
+        // image DB under the HMI limit (0xFA000); the needle snaps to the 3-degree frames.
+        image(0,!valid(BOOST)?51000:51001+degree/3);
         for(unsigned i=0;i<2;++i) {
             double percent=pedals.percent(i);
             image(1+i,53000+i*300+(percent>=0 ? 1+step(percent,0,100,297) : 0));
