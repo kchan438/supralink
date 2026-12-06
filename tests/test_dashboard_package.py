@@ -54,6 +54,12 @@ class DashboardPackageTest(unittest.TestCase):
             binary.write(bytes((62, 0)))
         self.assertBothReject("architecture in libSupraLink.so")
 
+    def test_utf8_manifest_with_byte_order_mark(self):
+        manifest = self.payload / "SupraLink.manifest"
+        manifest.write_bytes(b"\xef\xbb\xbf" + manifest.read_bytes())
+        result = self.package("package-dashboard.py")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_incomplete_or_ambiguous_manifest_is_rejected(self):
         manifest = self.payload / "SupraLink.manifest"
         original = manifest.read_text()

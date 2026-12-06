@@ -59,7 +59,7 @@ func independentManifest(data []byte) bool {
 		params: "", params + "/DescFile": "{pluginDir}/SupraLink.xml", params + "/ImageDBFile": "{pluginDir}/SupraLink_ALL_Images.zip",
 	}
 	seen := make(map[string]bool, len(required))
-	dec := xml.NewDecoder(bytes.NewReader(data))
+	dec := xml.NewDecoder(bytes.NewReader(bytes.TrimPrefix(data, []byte("\uFEFF"))))
 	parent := ""
 	for {
 		token, err := dec.Token()

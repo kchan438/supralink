@@ -198,6 +198,9 @@ func TestDownloadRejectsIncompatibleManifest(t *testing.T) {
 }
 
 func TestIndependentManifestRequiresUnambiguousRegistration(t *testing.T) {
+	if !independentManifest([]byte("\uFEFF" + validDownloadManifest)) {
+		t.Fatal("valid UTF-8 manifest with a byte order mark rejected")
+	}
 	if !independentManifest([]byte(validDownloadManifest + "\n<!-- release metadata -->\n")) {
 		t.Fatal("valid independent manifest rejected")
 	}
