@@ -6,8 +6,8 @@ from xml.etree import ElementTree as ET
 class FooterLayoutTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        payload = Path(__file__).resolve().parents[2] / "installer/payload/BoostDeck"
-        cls.app = ET.parse(payload / "BoostDeck.xml").getroot().find("pluginApp")
+        payload = Path(__file__).resolve().parents[2] / "installer/payload/SupraLink"
+        cls.app = ET.parse(payload / "SupraLink.xml").getroot().find("pluginApp")
 
     def test_entry_and_fullscreen_option_route_through_app_actions(self):
         entry = self.app.find("entryButton")

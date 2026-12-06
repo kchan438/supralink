@@ -95,7 +95,7 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
         buf=BytesIO()
         im.save(buf,format="PNG")
         z.writestr(f"{idx}.png",buf.getvalue())
-    with ZipFile(out/"BoostDeck_ALL_Images.zip","w",ZIP_DEFLATED) as z:
+    with ZipFile(out/"SupraLink_ALL_Images.zip","w",ZIP_DEFLATED) as z:
         im=Image.new("RGBA",(W,H),BG)
         d=ImageDraw.Draw(im)
         def panel(box): d.rounded_rectangle(box,9,fill=PANEL,outline=EDGE)
@@ -175,7 +175,7 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
         component("image",240+i,x,y,w,h,model=str(model))
     ET.SubElement(models,"raImageModel",id="150")
     component("image",280,0,0,W,H,model="150")
-    with ZipFile(out/"BoostDeck_ALL_Images.zip","a",ZIP_DEFLATED) as z:
+    with ZipFile(out/"SupraLink_ALL_Images.zip","a",ZIP_DEFLATED) as z:
         for i in range(len(TAB_ACTIONS)):
             z.write(ART/f"footer-{i}.png",f"{52000+i}.png")
     ET.SubElement(models,"raImageModel",id="151")
@@ -201,7 +201,7 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
     add_view(app)
     add_tire_menus(app)
     ET.indent(tree)
-    (out/"BoostDeck.xml").write_bytes(ET.tostring(tree.getroot(), encoding="utf-8", xml_declaration=True))
+    (out/"SupraLink.xml").write_bytes(ET.tostring(tree.getroot(), encoding="utf-8", xml_declaration=True))
     export_topics(out.parent/"topic_atlas.inc",font)
     export_atlas(out.parent/"readout_atlas.inc",font,regular)
 

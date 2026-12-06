@@ -6,7 +6,7 @@ from playwright.sync_api import expect, sync_playwright
 
 
 def test_release_ui():
-    html = (Path(__file__).resolve().parents[2] / "installer/index.html").read_text()
+    html = (Path(__file__).resolve().parents[2] / "installer/index.html").read_text(encoding="utf-8")
     url = "http://127.0.0.1:63147/app/"
     library = {"Chart": "Bundled chart", "ChartDigest": "chart-a", "Saved": [], "Releases": []}
     with sync_playwright() as playwright:
@@ -19,6 +19,7 @@ def test_release_ui():
         check_result = {"State": "checked", "Message": "Compatibility check passed."}
         page.route("**/app/install", lambda route: route.fulfill(json=check_result))
         page.goto(url)
+        expect(page.locator("#repoToken, #repoAccess")).to_have_count(0)
         check = page.locator("#check")
         install = page.locator("#install")
         expect(page.locator("#downloadStatus")).to_have_text("Checking GitHub Releases…")
@@ -94,7 +95,7 @@ def test_release_ui():
 
 
 def test_cached_payload_without_archive():
-    html = (Path(__file__).resolve().parents[2] / "installer/index.html").read_text()
+    html = (Path(__file__).resolve().parents[2] / "installer/index.html").read_text(encoding="utf-8")
     url = "http://127.0.0.1:63147/app/"
     library = {
         "Chart": "Bundled chart",

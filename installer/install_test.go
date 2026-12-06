@@ -214,7 +214,7 @@ func TestStagedReadbackMismatchLeavesLivePluginsAlone(t *testing.T) {
 	if err := os.WriteFile(path, manifest, 0644); err != nil {
 		t.Fatal(err)
 	}
-	_, err := install(shellFixture{dir: dir, corruptStagedRead: true}, bundled, "169.254.21.3", panel{1280, 480}, false)
+	_, err := install(shellFixture{dir: dir, corruptStagedRead: true}, stockMenuFixture(), "169.254.21.3", panel{1280, 480}, false)
 	if err == nil || !strings.Contains(err.Error(), "upload verification failed for BoostDeck.xml") {
 		t.Fatalf("expected upload verification failure, got %v", err)
 	}

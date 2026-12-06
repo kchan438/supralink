@@ -1,12 +1,12 @@
 # SupraLink installer
 
-Installs the six-page SupraLink dashboard for NBTevo_T24081I and the 1280 × 480 panel. SupraLink uses its historical BoostDeck plugin directory.
+Installs the six-page SupraLink dashboard for NBTevo_T24081I and the 1280 × 480 panel. SupraLink uses its own plugin directory, collector and My Vehicle entry. If you used an older Windows installer, update the installer itself before installing the independent dashboard. Select **Bundled dashboard** to install offline.
 
 ## Prepare for an offline installation
 
 Run **SupraLink-Setup-Windows.exe** once on Windows x64 or ARM64. Setup adds **SupraLink Installer** to your Start menu. If the app asks for WebView2, install the [Microsoft Edge WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), then reopen the app.
 
-While the laptop has internet access, choose **Refresh releases**, select a version, then **Download for offline use**. Public releases download without a GitHub account or token. This saves the selected dashboard ZIP (or the original Windows installer ZIP for an older release), verifies its GitHub SHA-256 digest, and prepares its dashboard files. Expand **Saved release file** for the path.
+While the laptop has internet access, choose **Refresh releases**, select a version, then **Download for offline use**. Public releases download without a GitHub account or token. This saves the selected dashboard ZIP, verifies its GitHub SHA-256 digest, and prepares its dashboard files. Expand **Saved release file** for the path.
 
 Downloading a release also refreshes the firmware compatibility chart from the default branch. **Update chart** refreshes it independently. If a refresh fails, the app shows the error and uses the last valid saved chart or its bundled chart. At the car, open the installer and select the saved version. **Check compatibility** and installation use files on the laptop and the wired ENET connection. The report identifies the selected release.
 
@@ -18,7 +18,7 @@ Downloading a release also refreshes the firmware compatibility chart from the d
 
 | Result | Next step |
 | --- | --- |
-| The check succeeds and **Install SupraLink** is available | Confirm the firmware and display. Continue below when ready to replace the dashboard in the BoostDeck slot. |
+| The check succeeds and **Install SupraLink** is available | Confirm the firmware and display. Continue below when ready to install or update the independent SupraLink entry. |
 | Firmware or display falls outside the dashboard target | Keep your current setup. Save the report if you want to help verify this configuration. |
 | Framework hashes differ from the expected pair | Repeat the check. If the mismatch repeats, report both hashes with the selected release, model year, and market. |
 | The framework pair is unknown | Use **Find matching reports**. With both hashes available, **Prepare GitHub report** opens the details for you to review and submit. |
@@ -26,8 +26,8 @@ Downloading a release also refreshes the firmware compatibility chart from the d
 
 ## Install and verify while parked
 
-1. Choose **Install SupraLink** and confirm. Enter the head-unit service password or leave the field empty to use your authorized key. The dialog shows staging, backup, publication and file verification. Keep iDrive awake through verification. Save the backup path shown on success.
-2. While parked, hold the volume knob until the display goes dark (about 30–45 seconds), then release it. If the display stays off, press the volume/power knob once. Watch for the Supra startup animation. When the menu returns, open **My Vehicle → SupraLink**. Check the live readings. AFR uses BoostDeck’s measured-lambda signal. Each tire reports its own pressure and temperature. Compare each corner with the factory tire screen once it has readings.
+1. Choose **Install SupraLink** and confirm. Enter the head-unit service password or leave the field empty to use your authorized key. The dialog shows staging, backup, publication and file verification. Keep iDrive awake through verification. Save the backup path shown on success. If the old BoostDeck slot matches a known SupraLink build, the installer backs it up and copies your tire and dashboard settings. An existing independent installation supplies settings first. Genuine BoostDeck and unrecognized installations stay in place. If the SupraLink destination contains unrecognized files, the installer stops.
+2. While parked, hold the volume knob until the display goes dark (about 30–45 seconds), then release it. If the display stays off, press the volume/power knob once. Watch for the Supra startup animation. When the menu returns, open **My Vehicle → SupraLink**. If BoostDeck is installed, open its own entry as well. Check the live readings. AFR uses BoostDeck’s measured-lambda signal. Each tire reports its own pressure and temperature. Compare each corner with the factory tire screen once it has readings.
 3. Try the iDrive controller, switch between standard and fullscreen modes, and confirm live values appear. Keep the backup path and record the release you installed if you report a problem.
 
 ## Using the dashboard

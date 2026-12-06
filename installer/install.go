@@ -21,7 +21,7 @@ import (
 	"golang.org/x/crypto/ssh/agent"
 )
 
-//go:embed payload/BoostDeck payload/tools/gaugedeck-fileops
+//go:embed payload/SupraLink payload/tools/gaugedeck-fileops
 var bundled embed.FS
 
 const (
@@ -340,6 +340,8 @@ func digest(b []byte) string { sum := sha256.Sum256(b); return hex.EncodeToStrin
 
 type plugin struct{ name, worker, connector string }
 
+var supraLink = plugin{"SupraLink", "supralink-collector-qnx", "243"}
+
 var apps = []plugin{
 	{"BoostDeck", "boostdeck-collector-qnx", "100"},
 	{"ShiftDeck", "shift-deck-qnx", "104"},
@@ -457,6 +459,12 @@ func (app plugin) payloadFiles(source fs.FS, screen panel, gateway string) (map[
 			return nil, errors.New("embedded payload is incomplete")
 		}
 	}
+	if app == supraLink {
+		if !independentManifest(filesData["SupraLink.manifest"]) {
+			return nil, errors.New("dashboard manifest does not match the independent SupraLink registration")
+		}
+		filesData[receiptName] = dashboardReceipt(filesData)
+	}
 	return filesData, nil
 }
 
@@ -496,7 +504,10 @@ func installWithProgress(r remoteRunner, source fs.FS, gateway string, screen pa
 		return "", fmt.Errorf("install lock check failed: %w", err)
 	}
 	locked := strings.TrimSpace(string(lock)) == "locked"
-	if locked {
+	standalone := len(selection) == 1 && selection[0] == supraLink
+	// The new publisher journals its shell PID and transaction id on target.
+	// Stage a fresh trusted helper before inspecting or taking over a stale journal.
+	if locked && !standalone {
 		state, report, err := inspectInstallLock(r, "")
 		if err != nil {
 			return "", fmt.Errorf("could not inspect the existing install lock: %w", err)
@@ -504,7 +515,7 @@ func installWithProgress(r remoteRunner, source fs.FS, gateway string, screen pa
 		if !recoverLock || state != "staged-only" {
 			return "", &blockedInstall{report: report, canRecover: state == "staged-only"}
 		}
-	} else if len(bytes.TrimSpace(lock)) != 0 {
+	} else if !locked && len(bytes.TrimSpace(lock)) != 0 {
 		return "", errors.New("unexpected response from the install-lock check")
 	}
 	if err := checkConnectors(r, selection...); err != nil {
@@ -521,7 +532,13 @@ func installWithProgress(r remoteRunner, source fs.FS, gateway string, screen pa
 	if err := stageFileOps(r, tx); err != nil {
 		return tx, err
 	}
-	if locked {
+	if standalone {
+		d := dashboardTransaction{r, tx}
+		if _, err := d.transaction("recover"); err != nil {
+			return tx, fmt.Errorf("could not recover previous install: %w", err)
+		}
+	}
+	if locked && !standalone {
 		state, report, err := inspectInstallLock(r, tx)
 		if err != nil {
 			return tx, fmt.Errorf("could not recover the existing install lock: %w", err)
@@ -569,6 +586,9 @@ func installWithProgress(r remoteRunner, source fs.FS, gateway string, screen pa
 	// Keep the lock and rollback in one QNX shell. Pass the script over stdin
 	// so SSH only has to execute a short, fixed command.
 	progress(75, "Backing up and publishing the dashboard")
+	if len(selection) == 1 && selection[0] == supraLink {
+		return tx, publishSupraLink(r, tx, verifyFiles, progress)
+	}
 	if _, err := r.run("/bin/sh -s", publicationScript(tx, selection...), 1024); err != nil {
 		return tx, fmt.Errorf("publication was interrupted: %w", err)
 	}
