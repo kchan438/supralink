@@ -258,7 +258,8 @@ struct Screen {
         label(s.x+used+8,s.y+s.size*43/100,small,0,unit,available-used-8);
     }
     // A held drive peak: grey name, the value in its warning colour, grey
-    // unit. Right-aligned tags end at x.
+    // unit. Right-aligned tags end at x. Temperature peaks sit below the zone
+    // captions or on the caption line, clear of the STALE tag of the reading.
     void peakTag(int x,int y,int size,const char* name,const char* value,int band,const char* unit,bool right) {
         const int width=measure(name,size)+8+measure(value,size)+(unit[0]?4+measure(unit,size):0);
         if(right) x-=width;
@@ -349,7 +350,7 @@ struct Screen {
         char value[24];
         switch(page) {
         case 1:
-            temperaturePeak(drive::OIL_MAX,OIL_TEMP,1134,40,true,fahrenheit);
+            temperaturePeak(drive::OIL_MAX,OIL_TEMP,1134,156,true,fahrenheit);
             if(watch->has(drive::MARGIN_MIN)) {
                 const double margin=watch->peak(drive::MARGIN_MIN);
                 number(value,sizeof value,bar?barFromPsi(margin):margin,bar?2:1,true);
@@ -357,11 +358,11 @@ struct Screen {
             }
             break;
         case 2:
-            temperaturePeak(drive::COOLANT_MAX,COOLANT_TEMP_F,597,96,true,fahrenheit);
+            temperaturePeak(drive::COOLANT_MAX,COOLANT_TEMP_F,597,226,true,fahrenheit);
             temperaturePeak(drive::RADIATOR_MAX,RADIATOR_OUTLET_TEMP,41,352,false,fahrenheit);
             break;
         case 3:
-            temperaturePeak(drive::INTAKE_MAX,INTAKE_TEMP,560,96,true,fahrenheit);
+            temperaturePeak(drive::INTAKE_MAX,INTAKE_TEMP,535,54,true,fahrenheit);
             break;
         case 4: {
             int worst=-1;

@@ -281,6 +281,30 @@ static snapshot reading(uint64_t t,unsigned ch,double value) {
     put(&s,ch,value);
     return s;
 }
+// A held temperature peak never covers the STALE tag of the reading it
+// belongs to: the amber tag looks the same with and without the peak.
+static void check_peaks_clear_of_stale() {
+    struct Case { int page; unsigned ch; double peak; } cases[]={
+        {1,OIL,131},{2,COOLANT,120},{3,INTAKE,40}};
+    for(unsigned i=0;i<sizeof cases/sizeof cases[0];++i) {
+        static topics::Screen display;
+        drive::Watch watch;
+        snapshot s={};
+        put(&s,cases[i].ch,cases[i].peak-10);
+        display.watch=0;
+        display.staleChannels=BIT(cases[i].ch);
+        display.select(cases[i].page,1000,topics::Immediate);
+        assert(display.render(s,true,1000));
+        const unsigned stale=count_band(display,0,0,topics::WIDTH,topics::HEIGHT-10,3);
+        assert(stale>80);
+        watch.observe(reading(1100,cases[i].ch,cases[i].peak));
+        display.watch=&watch;
+        display.force=true;
+        assert(display.render(s,true,1100));
+        assert(count_band(display,0,0,topics::WIDTH,topics::HEIGHT-10,3)==stale);
+        display.watch=0;
+    }
+}
 static void check_peaks_and_markers() {
     static topics::Screen display;
     drive::Watch watch;
@@ -289,12 +313,12 @@ static void check_peaks_and_markers() {
     const int w=topics::WIDTH;
     display.select(1,1000,topics::Immediate);
     assert(display.render(empty,false,1000));
-    assert(!count_band(display,900,36,240,30,4));
+    assert(!count_band(display,900,150,240,34,4));
     assert(!display.render(empty,false,1001));
     watch.observe(reading(1100,OIL,131));
     assert(display.render(empty,false,1100));          // a new peak repaints
-    assert(count_band(display,900,36,240,30,4)>40);    // red: above the oil limit
-    assert(count_band(display,900,36,240,30,0)>40);    // grey name and unit
+    assert(count_band(display,900,150,240,34,4)>40);   // red: above the oil limit
+    assert(count_band(display,900,150,240,34,0)>40);   // grey name and unit
     assert(!display.render(empty,false,1101));
     watch.observe(reading(1200,OIL,120));               // lower value: same peak
     assert(!display.render(empty,false,1200));
@@ -430,6 +454,7 @@ int main() {
     check_stale_pressure();
     check_bars();
     check_peaks_and_markers();
+    check_peaks_clear_of_stale();
     check_ignition_table();
     check_common_timing_ramp();
     snapshot s={};
