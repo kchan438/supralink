@@ -108,10 +108,89 @@ static void slowCooling(bool most) {
     assert(!hold.display(d,4001) && !(d.valid&BIT(COOLANT)));
 }
 
+static snapshot most(uint64_t t,unsigned page=OVERVIEW_PAGE,unsigned visit=0) {
+    snapshot s=packet(t,page,visit);
+    s.recent_tires=SNAPSHOT_DME_MOST;
+    return s;
+}
+
+static void reply(ReadingHold& hold,snapshot s,unsigned ch,double v) {
+    s.updated=BIT(ch); put(&s,ch,v); hold.observe(s);
+}
+
+static uint64_t staleAt(const ReadingHold& hold,const snapshot& s,uint64_t now,uint64_t* valid=0) {
+    snapshot d=s;
+    const uint64_t stale=hold.display(d,now);
+    if(valid) *valid=d.valid;
+    return stale;
+}
+
+// Over MOST the Overview asks for engine speed every 40 ms and gets it about
+// every 400 ms. Once two reads give the period, the reading turns STALE only
+// when it is half a period plus 250 ms late, and a late or failed reply
+// cannot stretch that for long.
+static void measuredEngineSpeed() {
+    ReadingHold hold;
+    reply(hold,most(1000),RPM,800);
+    assert(staleAt(hold,most(1000),1251)==BIT(RPM));    // no period yet: as requested
+    reply(hold,most(1400),RPM,900);
+    assert(!staleAt(hold,most(1400),2250));
+    assert(staleAt(hold,most(1400),2251)==BIT(RPM));
+    uint64_t valid=0;
+    staleAt(hold,most(1400),3900,&valid); assert(valid&BIT(RPM));
+    staleAt(hold,most(1400),3901,&valid); assert(!(valid&BIT(RPM)));
+    // A reply 10 s late counts as two periods: 400 -> 500 ms.
+    reply(hold,most(11400),RPM,950);
+    assert(!staleAt(hold,most(11400),12400));
+    assert(staleAt(hold,most(11400),12401)==BIT(RPM));
+    // A failed read starts a new pair, so 11400 -> 12200 is not a period.
+    snapshot failedRead=most(11800); failedRead.updated=BIT(RPM); hold.observe(failedRead);
+    assert(staleAt(hold,most(11800),11800)==BIT(RPM));
+    reply(hold,most(12200),RPM,960);
+    reply(hold,most(12600),RPM,970);                     // 500 and 400 -> 475 ms
+    assert(!staleAt(hold,most(12600),13562));
+    assert(staleAt(hold,most(12600),13563)==BIT(RPM));
+}
+
+// The Overview asks for the temperatures every second and gets them about
+// every 3 s over MOST. Measured, they stay fresh for 4.75 s and are held for
+// three periods instead of turning into "--" before the next reply.
+static void measuredTemperatures() {
+    ReadingHold hold;
+    uint64_t valid=0;
+    reply(hold,most(1000),OIL,95);
+    staleAt(hold,most(1000),4001,&valid); assert(!(valid&BIT(OIL)));   // first read: as requested
+    reply(hold,most(4000),OIL,96);
+    assert(!staleAt(hold,most(4000),8750));
+    assert(staleAt(hold,most(4000),8751)==BIT(OIL));
+    staleAt(hold,most(4000),13000,&valid); assert(valid&BIT(OIL));
+    staleAt(hold,most(4000),13001,&valid); assert(!(valid&BIT(OIL)));
+    // The period lasts across visits of the page on the same link type.
+    reply(hold,most(14000,OIL_PAGE,1),PRESSURE,45);
+    reply(hold,most(15000,OVERVIEW_PAGE,2),OIL,97);
+    assert(!staleAt(hold,most(15000,OVERVIEW_PAGE,2),19750));
+    // HSFZ starts over with the requested period.
+    snapshot hsfz=packet(20000,OVERVIEW_PAGE,3);
+    reply(hold,hsfz,OIL,98);
+    assert(staleAt(hold,hsfz,21501)==BIT(OIL));
+}
+
+// Where the link keeps up with the request, nothing changes.
+static void requestedPace() {
+    ReadingHold hold;
+    reply(hold,packet(1000),BOOST,1);
+    reply(hold,packet(1040),BOOST,2);
+    assert(!staleAt(hold,packet(1040),1290));
+    assert(staleAt(hold,packet(1040),1291)==BIT(BOOST));
+}
+
 int main() {
     checkOil(0); checkOil(1);
     lifecycle();
     slowAndPartialTires();
     slowCooling(false); slowCooling(true);
-    puts("PASS: per-reading fresh/stale/expiry, slow cooling polls, failed reads, recovery and generation boundaries");
+    measuredEngineSpeed();
+    measuredTemperatures();
+    requestedPace();
+    puts("PASS: per-reading fresh/stale/expiry, measured poll periods, slow cooling polls, failed reads, recovery and generation boundaries");
 }
