@@ -533,16 +533,28 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
     return COLLECT_STOP;
 }
 #ifdef SUPRALINK_INSTALLER_GATEWAY
-static const char *installer_host(char host[16]) {
-    FILE *file=fopen(SUPRALINK_APP_DIR "gateway-ip.txt","rb");
-    if(!file) return NULL;
+static int read_gateway(const char *path,unsigned char ip[4]) {
+    FILE *file=fopen(path,"rb");
+    if(!file) return 0;
     char text[20];
-    unsigned char ip[4];
     size_t count=fread(text,1,sizeof text,file);
     fclose(file);
-    if(count==sizeof text || !parse_installer_gateway(text,(unsigned)count,ip)) return NULL;
-    snprintf(host,16,"%u.%u.%u.%u",ip[0],ip[1],ip[2],ip[3]);
-    return host;
+    return count<sizeof text && parse_installer_gateway(text,(unsigned)count,ip);
+}
+
+/* The Windows installer writes the gateway into SupraLink's own folder, and
+ * iDriveDeck's installer shares one file under ID5. An install with neither,
+ * such as the NBTApps package, uses the installer's default address. A gateway
+ * that does not answer still falls back to MOST. */
+static const char *installer_host(char host[16]) {
+    static const char *const files[]={SUPRALINK_APP_DIR "gateway-ip.txt","/var/opt/hmi/data/ID5/gateway-ip.txt"};
+    unsigned char ip[4];
+    for(unsigned i=0;i<COUNT(files);++i) {
+        if(!read_gateway(files[i],ip)) continue;
+        snprintf(host,16,"%u.%u.%u.%u",ip[0],ip[1],ip[2],ip[3]);
+        return host;
+    }
+    return SUPRALINK_DEFAULT_GATEWAY;
 }
 #endif
 

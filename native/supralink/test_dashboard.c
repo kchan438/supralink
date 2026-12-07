@@ -14,6 +14,8 @@ int main(void) {
     const char *invalid[]={"","169.254.76","169.254.76.256","127.0.0.1","1.2.3.4\nx","1.2.3.04"};
     for(unsigned i=0;i<sizeof invalid/sizeof invalid[0];++i)
         assert(!parse_installer_gateway(invalid[i],strlen(invalid[i]),ip));
+    /* An install without a gateway file falls back to the installer's default. */
+    assert(parse_installer_gateway(SUPRALINK_DEFAULT_GATEWAY,strlen(SUPRALINK_DEFAULT_GATEWAY),ip));
     assert(lights(1500,0)==0 && lights(4500,0)==0);
     assert(lights(5000,0)==3 && lights(6250,0)==10);
     assert(lights(6499,0)==11 && lights(6500,0)==14);

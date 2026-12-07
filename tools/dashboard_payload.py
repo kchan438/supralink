@@ -68,6 +68,7 @@ def read_dashboard_payload(directory):
     check_arm_elf(collector, 2, "supralink-collector-qnx")
     required = (b"/usr/lib/ldqnx.so.2\0", b"libsocket.so.3\0",
                 b"/var/opt/hmi/data/ID5/Plugins/SupraLink/gateway-ip.txt\0",
+                b"/var/opt/hmi/data/ID5/gateway-ip.txt\0", b"169.254.21.3\0",
                 b"DSYSMOSTServer\0", b"transport: MOST", b"supralink\0",
                 b"supralink-tires\0", b"--factory-tires\0")
     if any(s not in collector for s in required) or b"ID6_FAKE_MOST" in collector:
