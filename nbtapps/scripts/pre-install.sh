@@ -4,7 +4,7 @@
 # lines printed here are in the NBTApps install log.
 #
 # SupraLink installs on any NBT Evo iDrive 6 software, although it is tested on
-# NBTevo_T24081I only. Unlike the Windows installer, this hook checks neither
+# NBTevo_T24081I only. Like the Windows installer, this hook checks neither
 # the software version nor the framework libraries. It refuses a display
 # reported as other than 1280 x 480 and an older SupraLink in the BoostDeck
 # plugin folder.

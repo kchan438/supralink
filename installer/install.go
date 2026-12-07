@@ -274,11 +274,15 @@ func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) 
 	if registry == nil {
 		registry = &compatibilityRegistry
 	}
-	if len(selection) > 0 && registry.conflicts(result) {
+	// SupraLink installs on any iDrive 6 software, although it is tested on
+	// NBTevo_T24081I only. Its framework pair goes into the compatibility
+	// report; the other dashboards still need an approved pair.
+	anySoftware := onlySupraLink(selection)
+	if len(selection) > 0 && !anySoftware && registry.conflicts(result) {
 		result.Result = "These framework hashes differ from the reference for " + result.Version + ". Repeat Check compatibility and report the pair if the result repeats."
 		return result
 	}
-	if !approvedFrameworkPair(*actual) {
+	if !anySoftware && !approvedFrameworkPair(*actual) {
 		profile, listed := profiles[result.Version]
 		switch {
 		case listed && *actual == profile && captureOnly[result.Version]:
@@ -315,7 +319,7 @@ func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) 
 		result.Result = err.Error()
 		return result
 	}
-	if len(selection) > 0 && (profiles[result.Version] != *actual || captureOnly[result.Version]) {
+	if len(selection) > 0 && !anySoftware && (profiles[result.Version] != *actual || captureOnly[result.Version]) {
 		result.Result = "This dashboard requires an approved framework pair for " + result.Version + "."
 		return result
 	}
@@ -344,6 +348,9 @@ func inspect(r remoteRunner, in vehicleInput, gatewayCheck func(string, string) 
 		return result
 	}
 	result.Result = "Frameworks matched. The selected apps are ready to stage."
+	if anySoftware {
+		result.Result = "SupraLink is ready to stage."
+	}
 	result.Ready = true
 	return result
 }

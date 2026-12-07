@@ -90,12 +90,13 @@ func TestSupraDashboardPreflightAndReporting(t *testing.T) {
 		ready, canReport bool
 		wantMessage      string
 	}{
-		{"first validation target", target, targetApp, targetCore, "1280", true, true, "ready"},
-		{"known label with another approved pair", target, otherApp, otherCore, "1280", false, true, "differ"},
-		{"new label with target pair", "NBTevo_Z24000I", targetApp, targetCore, "1280", false, true, "targets"},
-		{"second Supra", other, otherApp, otherCore, "1280", false, true, "targets"},
+		// SupraLink installs on any iDrive 6 software; only the display decides.
+		{"tested firmware", target, targetApp, targetCore, "1280", true, true, "ready"},
+		{"known label with another pair", target, otherApp, otherCore, "1280", true, true, "ready"},
+		{"new label with the tested pair", "NBTevo_Z24000I", targetApp, targetCore, "1280", true, true, "ready"},
+		{"other Supra firmware", other, otherApp, otherCore, "1280", true, true, "ready"},
 		{"wrong display", target, targetApp, targetCore, "960", false, true, "1280"},
-		{"unknown mixed pair", "NBTevo_Z24000I", targetApp, otherCore, "1280", false, true, "no approved"},
+		{"unknown mixed pair", "NBTevo_Z24000I", targetApp, otherCore, "1280", true, true, "ready"},
 		{"missing core", target, targetApp, nil, "1280", false, false, coreFramework},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

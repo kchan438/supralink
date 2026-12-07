@@ -140,7 +140,11 @@ func perform(in request, build dashboardBuild) (response outcome) {
 		if err := checkConnectors(runner, selection...); err != nil {
 			return fail(err)
 		}
-		return outcome{State: "checked", Message: fmt.Sprintf("Compatibility check passed. Gateway %s is reachable. You can install SupraLink.", target.Gateway)}
+		message := fmt.Sprintf("Compatibility check passed. Gateway %s is reachable. You can install SupraLink.", target.Gateway)
+		if result.Version != testedFirmware {
+			message += " SupraLink is tested on " + testedFirmware + " only."
+		}
+		return outcome{State: "checked", Message: message}
 	}
 	backup, err := installWithProgress(runner, build.source, target.Gateway, result.screen, false, in.progress, selection...)
 	if err != nil {

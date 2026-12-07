@@ -82,7 +82,8 @@ func TestReleaseSelections(t *testing.T) {
 	}
 	custom, err := installMenus(request{Apps: []string{"SupraLink", "HudTest"}})
 	if err != nil || len(custom) != 2 || customTarget("NBTevo_T24081I", panel{1280, 480}, custom) != nil ||
-		customTarget("NBTevo_T24081I", panel{1920, 720}, custom) == nil || customTarget("NBTevo_Y24073J", panel{1280, 480}, custom) == nil {
+		customTarget("NBTevo_T24081I", panel{1920, 720}, custom) == nil || customTarget("NBTevo_Y24073J", panel{1280, 480}, custom) == nil ||
+		customTarget("NBTevo_Y24073J", panel{1280, 480}, custom[:1]) != nil || customTarget("NBTevo_Y24073J", panel{1920, 720}, custom[:1]) == nil {
 		t.Fatal("unexpected Supra target selection", custom, err)
 	}
 	for _, app := range custom {

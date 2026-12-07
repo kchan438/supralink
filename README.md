@@ -1,13 +1,13 @@
 # SupraLink
 
 > [!WARNING]
-> **SupraLink is experimental, under active development, and still far from complete.** It’s designed specifically for the Toyota GR Supra and is confirmed working on **NBTevo_T24081I**. If you can install iDriveDeck on your head unit, you can likely install SupraLink too. Other Supra firmware versions still need verification. The current installer requires T24081I and a 1280 × 480 display.
+> **SupraLink is experimental, under active development, and still far from complete.** It’s designed specifically for the Toyota GR Supra and is confirmed working on **NBTevo_T24081I**. If you can install iDriveDeck on your head unit, you can likely install SupraLink too. Other Supra firmware versions still need verification. The installer and the NBTApps package install SupraLink on any NBT Evo iDrive 6 software with a 1280 × 480 display.
 >
 > Before installing, check your exact firmware version and display, and make sure you know how to restore your existing setup. A failed installation could leave head-unit functions unavailable. Install, configure, and test only while parked.
 >
 > **Install and use SupraLink at your own risk.** SupraLink is provided “as is,” without warranty. See the [MIT license](LICENSE) for the full warranty disclaimer and limitation of liability.
 
-SupraLink is a native six-page telemetry dashboard for the Toyota GR Supra with the NBTevo_T24081I head unit and 1280 × 480 display. It has its own plugin folder, `SupraLink`, and connector 130, so it installs next to BoostDeck and the other iDriveDeck apps instead of replacing one. Engine gauges prefer HSFZ, fail over to MOST after a sustained drop, and return to HSFZ on recovery. A separate factory Vehicle service supplies wheel pressure and temperature when diagnostic readings go stale. The pedal bars use local CDS signals.
+SupraLink is a native six-page telemetry dashboard for the Toyota GR Supra with an NBT Evo iDrive 6 head unit and 1280 × 480 display, tested on NBTevo_T24081I. It has its own plugin folder, `SupraLink`, and connector 130, so it installs next to BoostDeck and the other iDriveDeck apps instead of replacing one. Engine gauges prefer HSFZ, fail over to MOST after a sustained drop, and return to HSFZ on recovery. A separate factory Vehicle service supplies wheel pressure and temperature when diagnostic readings go stale. The pedal bars use local CDS signals.
 
 ## Windows installer
 
@@ -17,7 +17,7 @@ For a dashboard-only release, run `python tools/package-dashboard.py --payload b
 
 ## NBTApps
 
-SupraLink can also be installed from the [NBTApps](https://github.com/tom-pryor/nbtapps) phone app. `python3 tools/package-nbtapps.py --version VERSION --key KEY` builds the signed package and its catalogue record from `installer/payload/SupraLink`. Unlike the Windows installer, the package does not check the iDrive software version, so it installs on any ID6 software; SupraLink is tested on NBTevo_T24081I only. [nbtapps/README.md](nbtapps/README.md) covers the package, its checks on the head unit and the release steps.
+SupraLink can also be installed from the [NBTApps](https://github.com/tom-pryor/nbtapps) phone app. `python3 tools/package-nbtapps.py --version VERSION --key KEY` builds the signed package and its catalogue record from `installer/payload/SupraLink`. Like the Windows installer, the package installs on any ID6 software with a 1280 × 480 display. [nbtapps/README.md](nbtapps/README.md) covers the package, its checks on the head unit and the release steps.
 
 ## Development
 
