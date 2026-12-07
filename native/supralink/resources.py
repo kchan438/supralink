@@ -12,6 +12,7 @@ from footer_layout import BUTTON_GAP, BUTTON_WIDTH, TAB_ACTIONS, button_left
 from readout_art import AMBER, BLUE, CAPTION, GREEN, LAYOUT, RED, WHITE, export_atlas
 from tire_menu import add_tire_menus
 from limit_menu import add_limit_menus
+from bar_menu import add_bar_menu
 from mhd_art import TILES as MHD_TILES
 
 # Tile, radiobutton and message names, in mhd_controls order (mhd_view.h).
@@ -171,10 +172,15 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
                 if not j: d.line((3,293,12,286),fill=CAPTION,width=2)
                 store(z,53000+idx*300+j,im)
             pic(1+idx,x,56,16,298)
-        # Fluid temperature bars. The track keeps the COLD/NORMAL/HOT zones in a
-        # dim tint; the fill runs from the left in the colour of the current zone,
-        # the same colour as the number beside it, and a white tick marks the value.
-        # Frame 0 has no reading; 1-10 cold, 11-33 normal, 34-43 hot (plugin.cpp).
+        # Fluid temperature bars, one set of frames per Options > Bar colors mode
+        # (bar_colors.h). The track keeps the COLD/NORMAL/HOT zones; a white tick
+        # marks the value. Frame 0 has no reading; 1-10 cold, 11-33 normal,
+        # 34-43 hot (plugin.cpp).
+        #   51400 Fill: dim zones, the fill runs from the left in the colour of
+        #         the current zone, the same colour as the number beside it.
+        #   51450 All zones: every zone in full colour, also without a reading.
+        #   51500 Active zone: dim zones, only the zone of the value in colour.
+        # On a full-colour zone the tick has a dark edge.
         zones=((2,46,BLUE),(48,166,GREEN),(168,210,RED))
         def dim(c,a=.28):
             return tuple(round(int(c[i:i+2],16)*a+int(PANEL[i:i+2],16)*(1-a)) for i in (1,3,5))
@@ -184,16 +190,20 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
         frames+=[(0,max(5,2+round(n*44/9))) for n in range(10)]
         frames+=[(1,48+round(n*118/22)) for n in range(23)]
         frames+=[(2,168+round(n*42/9)) for n in range(10)]
-        for j,(zone,end) in enumerate(frames):
-            bar=canvas((213,20)); d=ImageDraw.Draw(bar)
-            for x,stop,c in zones:
-                d.rectangle((x,4,stop,15),fill=dim(c))
-                if zone is not None and x<=end:
-                    d.rectangle((x,4,min(stop,end),15),fill=zones[zone][2])
-            im=canvas((213,20)); im.paste(bar,(0,0),shape)
-            if zone is not None:
-                ImageDraw.Draw(im).rectangle((end-1,1,end+1,18),fill=WHITE)
-            store(z,51400+j,im)
+        for first,mode in ((51400,"fill"),(51450,"all"),(51500,"active")):
+            for j,(zone,end) in enumerate(frames):
+                bar=canvas((213,20)); d=ImageDraw.Draw(bar)
+                for k,(x,stop,c) in enumerate(zones):
+                    lit=mode=="all" or (mode=="active" and k==zone)
+                    d.rectangle((x,4,stop,15),fill=c if lit else dim(c))
+                    if mode=="fill" and zone is not None and x<=end:
+                        d.rectangle((x,4,min(stop,end),15),fill=zones[zone][2])
+                im=canvas((213,20)); im.paste(bar,(0,0),shape)
+                if zone is not None:
+                    tick=ImageDraw.Draw(im)
+                    if mode!="fill": tick.rectangle((end-2,0,end+2,19),fill=PANEL)
+                    tick.rectangle((end-1,1,end+1,18),fill=WHITE)
+                store(z,first+j,im)
         for i in range(3): pic(3+i,947,26+56*i,213,20)
         for j in range(16):
             im=canvas((W,12)); d=ImageDraw.Draw(im)
@@ -264,6 +274,7 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
         ET.SubElement(mhd_items, "radiobutton", id=str(3770+i), model=str(3610+i),
                       action=str(3800+i), text=name)
     add_limit_menus(app)
+    add_bar_menu(app)
     if len(components) > 60:
         raise ValueError(f"ID6 handles only 60 dashboard components, not {len(components)}")
     ET.indent(tree)

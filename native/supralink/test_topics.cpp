@@ -246,13 +246,15 @@ static void check_stale_pressure() {
     assert(display.next[144*topics::WIDTH+855]==display.ink(3));
     assert(display.next[151*topics::WIDTH+860]!=display.ink(1));
 }
-// Bars show their track and the dim thermal zones without a reading. A reading
-// fills the thermal bar in the colour of its zone, and a warning colours the bar
-// like its number, with the limits the Home readouts use.
+// With Bar colors set to Fill, bars show their track and the dim thermal zones
+// without a reading. A reading fills the thermal bar in the colour of its zone,
+// and a warning colours the bar like its number, with the limits the Home
+// readouts use.
 static void check_bars() {
     static topics::Screen display;
     const int w=topics::WIDTH, thermal=107*w, pressure=172*w;   // middle rows of both bars
     snapshot s={};
+    barcolors::current()=barcolors::Fill;
     display.select(1,1000,topics::Immediate);
     assert(display.render(s,true,1000));
     assert(display.next[thermal+720]==display.ink(1,4) && display.next[thermal+900]==display.ink(2,4));
@@ -272,6 +274,48 @@ static void check_bars() {
     assert(limits::oilPressure(40,true,4.9,5)==3 && limits::oilPressure(40,true,5,5)==5);
     assert(limits::intake(49.9,2)==2 && limits::intake(50,2)==3 && limits::intake(65.6,2)==4);
     assert(limits::outside(3,5)==1 && limits::outside(3.5,5)==5 && limits::outside(35,5)==3);
+    barcolors::current()=barcolors::Default;
+}
+static unsigned count_index(const topics::Screen& display,int row,int x,int width,unsigned index) {
+    unsigned count=0;
+    for(int i=x;i<x+width;++i) count+=display.next[row*topics::WIDTH+i]==index;
+    return count;
+}
+// All zones keeps the cold, normal and hot zones in full colour, also without
+// a reading; Active zone lights only the zone of the value. In both a tick with
+// a dark edge marks the value, and a warning colours only the number.
+static void check_bar_colors() {
+    static topics::Screen display;
+    const int w=topics::WIDTH, thermal=107*w, pressure=172*w;
+    snapshot s={};
+    assert(barcolors::current()==barcolors::AllZones);   // the default
+    display.select(1,1000,topics::Immediate);
+    assert(display.render(s,true,1000));
+    assert(display.next[thermal+720]==display.ink(1) && display.next[thermal+900]==display.ink(2));
+    assert(display.next[thermal+1120]==display.ink(4));
+    assert(!count_index(display,107,712,422,display.ink(5)));   // no tick without a reading
+    put(&s,OIL,105); put(&s,::RPM,3000); put(&s,PRESSURE,43);   // 4 psi above the minimum
+    assert(display.render(s,true,1100));
+    assert(display.next[thermal+720]==display.ink(1) && display.next[thermal+1120]==display.ink(4));
+    assert(count_index(display,107,712,422,display.ink(5))==3);
+    assert(count_index(display,107,712,422,display.ink(0,1))==2);
+    assert(display.next[pressure+60]==display.ink(1));           // the bar stays blue
+    assert(count_band(display,41,60,600,104,3)>80);              // the number turns amber
+
+    barcolors::current()=barcolors::ActiveZone;
+    display.force=true;
+    assert(display.render(s,true,1200));
+    assert(display.next[thermal+720]==display.ink(1,4) && display.next[thermal+900]==display.ink(2));
+    assert(display.next[thermal+1120]==display.ink(4,4));
+    assert(count_index(display,107,712,422,display.ink(5))==3);
+    assert(display.next[pressure+60]==display.ink(1));
+    put(&s,OIL,130);
+    assert(display.render(s,true,1300));
+    assert(display.next[thermal+900]==display.ink(2,4) && display.next[thermal+1120]==display.ink(4));
+    s.valid&=~BIT(OIL);
+    assert(display.render(s,true,1400));
+    assert(display.next[thermal+720]==display.ink(1,4) && display.next[thermal+1120]==display.ink(4,4));
+    barcolors::current()=barcolors::Default;
 }
 // Held drive peaks repaint their page when they change, in the colour of their
 // limit; footer markers show on every page, Home included, until cleared.
@@ -453,6 +497,7 @@ int main() {
     check_metric_pressure();
     check_stale_pressure();
     check_bars();
+    check_bar_colors();
     check_peaks_and_markers();
     check_peaks_clear_of_stale();
     check_ignition_table();

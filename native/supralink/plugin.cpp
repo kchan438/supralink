@@ -16,6 +16,7 @@
 #include "dashboard_preferences.h"
 #include "tire_editor.h"
 #include "limit_settings.h"
+#include "bar_colors.h"
 
 namespace bmw {
 // F32 libCoreFramework.A stores the image path followed by its 24-byte buffer.
@@ -43,6 +44,8 @@ int fclose(void*),rename(const char*,const char*);
 namespace {
 const char profilePreference[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/tire-profile";
 const char limitPreference[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/warning-limits";
+const char barPreference[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/bar-colors";
+const char barTemporary[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/bar-colors.tmp";
 const unsigned poll_key=0x53554c4b;
 const unsigned sample_key=0x53554c53;
 const unsigned page_frame_key=0x53554c50;
@@ -257,6 +260,27 @@ class SupraLink: public bmw::PluginApp {
     bool mhdMenuShown(const bmw::Parcel& p) {
         bool shown;
         if(p.readBool(shown) && shown) mhdModels();
+        return true;
+    }
+    // Options > Bar colors: the radio indicators follow the stored mode.
+    void barModels() {
+        for(unsigned m=0;m<barcolors::MODES;++m) updateModel(3630u+m,barcolors::current()==m);
+    }
+    bool barMenuShown(const bmw::Parcel& p) {
+        bool shown;
+        if(p.readBool(shown) && shown) barModels();
+        return true;
+    }
+    template<unsigned M> bool barColor(const bmw::Parcel&) {
+        if(!barcolors::save(barPreference,barTemporary,M)) {
+            trace_event("SupraLink could not save bar colors\n");
+            barModels();
+            return false;
+        }
+        barcolors::current()=M;
+        barModels();
+        topics.force=true;
+        if(dashboardVisible) refresh(milliseconds());
         return true;
     }
     void sendPage() {
@@ -508,11 +532,11 @@ class SupraLink: public bmw::PluginApp {
             double v=data.value[OIL+i];
             unsigned band=valid(OIL+i)?limits::fluid(v,hot):0;
             temp(5+i,OIL+i,3+i,band);
-            // Each zone has its own frames so the bar fill matches the number's colour.
+            // Each zone has its own frames so the bar matches the number's colour.
             unsigned frame=0;
             if(valid(OIL+i)) frame=band==1?1+step(v,limits::COLD_SCALE_C,cold,9):
                                    band==2?11+step(v,cold,hot,22):34+step(v,hot,hot+limits::HOT_SPAN_C,9);
-            image(3+i,51400+frame);
+            image(3+i,barcolors::homeFrames(barcolors::current())+frame);
         }
         // A red warning on any tab takes over the shift lights until that tab is opened.
         if(watch.redAlert(now)) image(6,51600+(blinkOn(now)?13:15));
@@ -956,6 +980,7 @@ public:
     bool onInit() {
         tireSettings=tires::load(profilePreference);
         limits::current()=warnings::load(limitPreference);
+        barcolors::current()=barcolors::load(barPreference);
         limitText(1,"Choose limits to change");
         limitText(2,"Turn to change, press to save");
         limitText(4,"Turn to change, press to save");
@@ -988,6 +1013,13 @@ public:
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::mhdMenuShown>;
         addHandler(3750,11,h);
         mhdModels();
+        // Options > Bar colors: radio buttons 3976-3978, submenu 3970.
+#define BAR(m) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::barColor<m> >; addHandler(3976+m,h)
+        BAR(0); BAR(1); BAR(2);
+#undef BAR
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::barMenuShown>;
+        addHandler(3970,11,h);
+        barModels();
         // Units submenu visibility (both dashboards) -> refresh the radio indicator.
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::unitsMenuShown>;
         addHandler(3700,11,h);

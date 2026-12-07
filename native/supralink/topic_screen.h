@@ -6,6 +6,7 @@ extern "C" int snprintf(char*,__SIZE_TYPE__,const char*,...);
 #include "mhd_view.h"
 #include "value_limits.h"
 #include "drive_watch.h"
+#include "bar_colors.h"
 namespace topics {
 enum { WIDTH=1172, HEIGHT=400, PIXELS=WIDTH*HEIGHT };
 enum PageMotion { Slide, Immediate };
@@ -78,9 +79,11 @@ struct Screen {
     void tick(const Slot& s,double f,int color) {
         rect(s.x+int(f*(s.width-3)),s.y-2,3,s.size+4,color);
     }
-    // Thermal bars keep the cold, normal and hot zones as dim tracks. The fill
-    // takes the colour of the current zone, which is also the colour of the
-    // number, and a white tick marks the value.
+    // Thermal bars show the cold, normal and hot zones and a white tick at the
+    // value, drawn as Options > Bar colors selects (bar_colors.h): Fill fills
+    // dim zones in the colour of the current zone, the colour of the number;
+    // All zones keeps every zone in full colour; Active zone lights only the
+    // zone of the value. On a full-colour zone the tick has a dark edge.
     enum { ZONE_SHADE=4 };
     static double thermalHot(int k) {
         return k==OIL_TEMP?limits::current().oilHotC:limits::current().coolantHotC;
@@ -94,6 +97,7 @@ struct Screen {
     void thermal(const Slot& s,const Reading& a,int k) {
         static const int bands[3]={1,2,4};
         const int cut[4]={0,int(.22*s.width),int(.78*s.width),s.width};
+        const unsigned mode=barcolors::current();
         int zone=-1,end=0;
         if(a.ok) {
             const double n=a.value;
@@ -102,13 +106,16 @@ struct Screen {
         }
         for(int z=0;z<3;++z) {
             const int x=cut[z]+(z?1:0), stop=cut[z+1];   // one panel column between zones
-            pill(s.x+x,s.y,stop-x,s.size,ink(bands[z],ZONE_SHADE),z==0,z==2);
-            if(zone>=0 && x<end) {
+            const bool lit=mode==barcolors::AllZones || (mode==barcolors::ActiveZone && z==zone);
+            pill(s.x+x,s.y,stop-x,s.size,lit?ink(bands[z]):ink(bands[z],ZONE_SHADE),z==0,z==2);
+            if(mode==barcolors::Fill && zone>=0 && x<end) {
                 const int fill=end<stop?end:stop;
                 pill(s.x+x,s.y,fill-x,s.size,ink(bands[zone]),z==0,z==2 && fill==stop);
             }
         }
-        if(zone>=0) rect(s.x+end-1,s.y-3,3,s.size+6,ink(5));
+        if(zone<0) return;
+        if(mode!=barcolors::Fill) rect(s.x+end-2,s.y-4,5,s.size+8,ink(0,1));   // near black
+        rect(s.x+end-1,s.y-3,3,s.size+6,ink(5));
     }
     static int glyph(char c) {
         for(int i=0;chars[i];++i) if(chars[i]==c) return i;
@@ -201,7 +208,8 @@ struct Screen {
                 double origin=s.kind==SIGNEDBAR?scale(0,low,high):0;
                 int x1=int(origin*s.width),x2=int(scale(n,low,high)*s.width);
                 int band=k==INTAKE_TEMP?2:1;
-                if(c==3 || c==4) band=c;   // a warning colours the bar like its number
+                // With Bar colors set to Fill, a warning colours the bar like its number.
+                if((c==3 || c==4) && barcolors::current()==barcolors::Fill) band=c;
                 // A signed bar keeps a square end at zero and rounds the value end.
                 const bool below=x2<x1, signedBar=s.kind==SIGNEDBAR;
                 pill(s.x+(below?x2:x1),s.y,below?x1-x2:x2-x1,s.size,ink(band),
