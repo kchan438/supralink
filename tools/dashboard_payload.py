@@ -45,7 +45,7 @@ def required_dashboard_images(layout):
         (51800, 92),               # retained peak marker
         (51400, 44), (51600, 16),  # temperature bars and shift lights
         (51450, 44), (51500, 44),  # temperature bars for the other Bar colors modes
-        (51900, 5), (52000, 7),    # tire colors and selected footer tab
+        (51900, 5), (52000, 6),    # tire colors and the six selected footer tabs
         (53000, 299), (53300, 299),  # pedal bars
     )
     ids = {5100, 5101}            # imperial and metric Overview faces
