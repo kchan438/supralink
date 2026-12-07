@@ -385,6 +385,18 @@ int main() {
     v.image(151,52005);
     v.present(60); assert(posts==2);
     assert(!std::memcmp(artPixel(777,423),"\xff\xdf\x78\xff",4));
+    // A Home bar with its peak pointer arrives as RGBA rows (markedImage in
+    // plugin.cpp); a later image() of the same sprite replaces it again.
+    v.image(73,51450); v.present(61);
+    unsigned char sprite[4];
+    std::memcpy(sprite,artPixel(1047,36),4);
+    static unsigned char bar[(213*4+1)*20];
+    for(unsigned y=0;y<20;++y) for(unsigned x=0;x<213;++x)
+        std::memcpy(bar+y*(213*4+1)+1+4*x,"\x12\x34\x56\xff",4);
+    v.rgba(73,213,20,bar); v.present(62);
+    assert(!std::memcmp(artPixel(1047,36),"\x56\x34\x12\xff",4));
+    v.image(73,51450); v.present(63);
+    assert(!std::memcmp(artPixel(1047,36),sprite,4) && std::memcmp(sprite,"\x56\x34\x12\xff",4));
     assert(frame[panelHeight-1][panelWidth*4-1]==255 && frame[panelHeight-1][panelWidth*4]==0);
     assert(dashboardOnDisplay);
     v.close(); assert(!v.active() && !contexts && !windows && !events);

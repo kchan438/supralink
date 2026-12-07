@@ -8,6 +8,7 @@ extern "C" int snprintf(char*,__SIZE_TYPE__,const char*,...);
 #include "drive_watch.h"
 #include "bar_colors.h"
 #include "value_display.h"
+#include "peak_markers.h"
 namespace topics {
 enum { WIDTH=1172, HEIGHT=400, PIXELS=WIDTH*HEIGHT };
 enum PageMotion { Slide, Immediate };
@@ -278,7 +279,7 @@ struct Screen {
         x+=label(x,y,size,valuedisplay::band(band),value,WIDTH);
         if(unit[0]) label(x+4,y,size,0,unit,WIDTH);
     }
-    // Drive peak on a thermal bar: a small pointer above the track.
+    // Drive peak on a bar: a small pointer above the track.
     void pointerAt(int cx,int top) {
         for(int j=0;j<5;++j) rect(cx-4+j,top-11+j,9-2*j,1,ink(0));
     }
@@ -355,7 +356,21 @@ struct Screen {
                  limits::fluid(c,thermalHot(key));
         peakTag(x,y,22,"Max",value,band,fahrenheit?"^F":"^C",right);
         const Slot* s=slot(THERMAL,key);
-        if(s) pointer(*s,thermalFraction(c,key));
+        if(s && peakmarkers::shown()) pointer(*s,thermalFraction(c,key));
+    }
+    // Drive peak on a plain bar, on the scale paint() draws it with. The
+    // lower of two stacked bars carries it below, pointing up.
+    void barPeakAt(int kind,int key,bool has,double n,bool below=false) {
+        const Slot* s=slot(kind,key);
+        if(!s || !has || !peakmarkers::shown()) return;
+        const double high=bar && key==OIL_PRESSURE?BAR_SCALE_TOP_PSI:s->high;
+        if(temperature(key)) n=toF(n);
+        const int cx=s->x+int(scale(n,s->low,high)*(s->width-3))+1;
+        if(below) for(int j=0;j<5;++j) rect(cx-j,s->y+s->size+2+j,1+2*j,1,ink(0));
+        else pointerAt(cx,s->y);
+    }
+    void barPeak(int kind,int key,drive::Peak p,bool below=false) {
+        barPeakAt(kind,key,watch->has(p),watch->peak(p),below);
     }
     void paintPeaks(bool fahrenheit) {
         char value[24];
@@ -367,13 +382,21 @@ struct Screen {
                 number(value,sizeof value,bar?barFromPsi(margin):margin,bar?2:1,true);
                 peakTag(640,72,22,"Lowest margin",value,limits::oilMargin(margin),bar?"bar":"PSI",true);
             }
+            // The oil pressure bar marks the pressure of the lowest margin.
+            barPeakAt(BAR,OIL_PRESSURE,watch->has(drive::MARGIN_MIN),watch->lowestMarginPressure());
+            barPeak(BAR,RPM,drive::RPM_MAX);
             break;
         case 2:
             temperaturePeak(drive::COOLANT_MAX,COOLANT_TEMP_F,597,226,true,fahrenheit);
             temperaturePeak(drive::RADIATOR_MAX,RADIATOR_OUTLET_TEMP,41,352,false,fahrenheit);
+            barPeak(BAR,COOLING_WORKLOAD_INDEX,drive::WORKLOAD_MAX);
+            barPeak(BAR,WATER_PUMP_ACTUAL,drive::PUMP_MAX);
             break;
         case 3:
             temperaturePeak(drive::INTAKE_MAX,INTAKE_TEMP,535,54,true,fahrenheit);
+            barPeak(BAR,AMBIENT_TEMP,drive::OUTSIDE_MAX);
+            barPeak(BAR,INTAKE_TEMP,drive::INTAKE_MAX,true);
+            barPeak(SIGNEDBAR,INTAKE_MANIFOLD_PRESSURE,drive::MANIFOLD_MAX);
             break;
         case 4: {
             int worst=-1;
@@ -387,7 +410,7 @@ struct Screen {
                 snprintf(value,sizeof value,"%s^",degrees);
                 label(s->x,s->y,s->size,valuedisplay::band(limits::ignition(d)),value,s->width);
                 const Slot* b=slot(ZONEBAR,IGN_FIRE_ANGLE_CYL_1+i);
-                if(b) pointerAt(b->x+zoneX(*b,d),b->y);
+                if(b && peakmarkers::shown()) pointerAt(b->x+zoneX(*b,d),b->y);
                 if(worst<0 || d<watch->retard(worst)) worst=i;
             }
             const Slot* s=slot(WORST,IGN_FIRE_ANGLE_CYL_1);

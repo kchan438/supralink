@@ -51,11 +51,12 @@ static void checkMargin() {
     watch.observe(read(3000,RPM,3000));
     watch.observe(read(3100,PRESSURE,floor+2));
     assert(watch.peak(drive::MARGIN_MIN)==2 && watch.band(1,3100)==3);
+    assert(watch.lowestMarginPressure()==floor+2);
     // Pressure and engine speed too far apart are no pair.
     watch.observe(read(5000,PRESSURE,floor-6));
     assert(watch.peak(drive::MARGIN_MIN)==2);
     watch.observe(read(5300,RPM,3000));
-    assert(watch.peak(drive::MARGIN_MIN)==-6);
+    assert(watch.peak(drive::MARGIN_MIN)==-6 && watch.lowestMarginPressure()==floor-6);
     assert(watch.band(1,5300)==4);
 }
 
@@ -133,10 +134,49 @@ static void checkIgnition() {
     assert(!watch.hasRetard(1));
 }
 
+// The peaks that only mark their bars (Options > Peak markers).
+static void checkBarPeaks() {
+    drive::Watch watch;
+    watch.observe(read(1000,RPM,3200,1));
+    watch.observe(read(1100,RPM,6400,1));
+    watch.observe(read(1200,RPM,900,1));
+    watch.observe(read(1300,OUTSIDE,21,3));
+    watch.observe(read(1400,OUTSIDE,18,3));
+    watch.observe(read(1500,MANIFOLD,-9.5,3));
+    watch.observe(read(1600,MANIFOLD,17.2,3));
+    watch.observe(read(1700,MANIFOLD,3,3));
+    assert(watch.peak(drive::RPM_MAX)==6400 && watch.peak(drive::OUTSIDE_MAX)==21);
+    assert(watch.peak(drive::MANIFOLD_MAX)==17.2);
+    // The workload needs all six Coolant page readings, the pump or road
+    // speed among the fresh ones.
+    watch.observe(read(2000,COOLANT,104,2));
+    watch.observe(read(2000,RADIATOR,90,2));
+    watch.observe(read(2100,PUMP_TARGET,180,2));
+    watch.observe(read(2100,PUMP_ACTUAL,150,2));
+    watch.observe(read(2100,PUMP_AMPS,22,2));
+    assert(!watch.has(drive::WORKLOAD_MAX) && watch.peak(drive::PUMP_MAX)==150);
+    watch.observe(read(2200,SPEED,30,2));
+    const double first=cooling::workload(104,90,180,150,22,30);
+    assert(watch.has(drive::WORKLOAD_MAX) && watch.peak(drive::WORKLOAD_MAX)==first);
+    // Temperatures alone, while another page is open, add no workload.
+    watch.observe(read(2300,COOLANT,118,1));
+    assert(watch.peak(drive::WORKLOAD_MAX)==first);
+    watch.observe(read(2400,PUMP_ACTUAL,120,2));
+    const double hotter=cooling::workload(118,90,180,120,22,30);
+    assert(hotter>first && watch.peak(drive::WORKLOAD_MAX)==hotter);
+    assert(watch.peak(drive::PUMP_MAX)==150);
+    // A pump reading older than its expiry is no input.
+    watch.observe(read(2400+drive::expiry(PUMP_AMPS)+1,SPEED,0,2));
+    assert(watch.peak(drive::WORKLOAD_MAX)==hotter);
+    watch.reset();
+    assert(!watch.has(drive::RPM_MAX) && !watch.has(drive::WORKLOAD_MAX) && !watch.has(drive::PUMP_MAX));
+}
+
 int main() {
     checkTemperaturePeaks();
     checkMargin();
     checkMarkers();
     checkIgnition();
-    puts("PASS: drive peaks from every completed read, paired pressure margins, latched tab markers and confirmed ignition deviations");
+    checkBarPeaks();
+    puts("PASS: drive peaks from every completed read, paired pressure margins, latched tab markers, confirmed ignition deviations and the bar peaks");
 }

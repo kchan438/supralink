@@ -11,6 +11,7 @@ python3 -B supralink/test_tire_menu.py
 python3 -B supralink/test_limit_menu.py
 python3 -B supralink/test_bar_menu.py
 python3 -B supralink/test_value_menu.py
+python3 -B supralink/test_peak_menu.py
 python3 -B supralink/test_ignition_art.py
 python3 -B supralink/test_footer_icons.py
 flags=(-O2 -std=c99 -Wall -Wextra -Werror)
@@ -59,3 +60,5 @@ c++ -std=gnu++98 -O2 -Wall -Wextra -Werror -I"$base/assets/generated" supralink/
 python3 -B supralink/fullscreen_art.py "$base/installer/payload/BoostDeck" "$out/fullscreen_atlas.inc"
 c++ -std=c++17 -O2 -Wall -Wextra -Werror -I"$out" -I"$base/assets/generated" supralink/test_fullscreen.cpp -lz -o "$out/test-fullscreen"
 "$out/test-fullscreen"
+c++ -std=c++17 -O2 -Wall -Wextra -Werror -I"$out" -I"$base/assets/generated" supralink/test_peak_markers.cpp -lz -o "$out/test-peak-markers"
+"$out/test-peak-markers"

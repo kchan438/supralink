@@ -18,6 +18,8 @@
 #include "limit_settings.h"
 #include "bar_colors.h"
 #include "value_display.h"
+#include "peak_markers.h"
+#include "home_peaks.h"
 
 namespace bmw {
 // F32 libCoreFramework.A stores the image path followed by its 24-byte buffer.
@@ -49,6 +51,8 @@ const char barPreference[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/bar-colors";
 const char barTemporary[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/bar-colors.tmp";
 const char valuePreference[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/value-display";
 const char valueTemporary[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/value-display.tmp";
+const char peakPreference[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/peak-markers";
+const char peakTemporary[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/peak-markers.tmp";
 const unsigned poll_key=0x53554c4b;
 const unsigned sample_key=0x53554c53;
 const unsigned page_frame_key=0x53554c50;
@@ -109,6 +113,8 @@ class SupraLink: public bmw::PluginApp {
     tires::RotaryInput limitKnob;
     unsigned focusedLimit;
     snapshot data;
+    // A Home bar with its peak pointer (Options > Peak markers).
+    homepeaks::Bar homeBar;
     readout::Renderer renderer;
     boost_arc::Renderer boostArc;
     bool boostArcNeedsPublish;
@@ -304,6 +310,21 @@ class SupraLink: public bmw::PluginApp {
         if(dashboardVisible) refresh(milliseconds());
         return true;
     }
+    // Options > Peak markers: checkbox 3983.
+    void peakModels() { updateModel(3635u,peakmarkers::shown()); }
+    bool togglePeakMarkers(const bmw::Parcel&) {
+        const unsigned next=peakmarkers::shown()?0:1;
+        if(!peakmarkers::save(peakPreference,peakTemporary,next)) {
+            trace_event("SupraLink could not save peak markers\n");
+            peakModels();
+            return false;
+        }
+        peakmarkers::current()=next;
+        peakModels();
+        topics.force=true;
+        if(dashboardVisible) refresh(milliseconds());
+        return true;
+    }
     void sendPage() {
         // One outstanding byte, acknowledged in the next collector snapshot.
         // Keep the read end open locally so a child exit cannot raise SIGPIPE.
@@ -437,6 +458,25 @@ class SupraLink: public bmw::PluginApp {
         }
         images[i]=resource;
     }
+    // A Home bar with the pointer of its drive peak at column cx. The key in
+    // images[] holds frame and column, so a plain image() sends again.
+    void markedImage(unsigned i,unsigned resource,int cx) {
+        if(cx<0 || cx>=homepeaks::WIDTH) { image(i,resource); return; }
+        const unsigned key=0x80000000u|resource<<8|unsigned(cx);
+        if(images[i]==key) return;
+        const expanded::Sprite *s=expanded::findSprite(resource);
+        if(!s || s->w!=homepeaks::WIDTH || s->h!=homepeaks::HEIGHT ||
+           !homeBar.unpack(expanded::packed+s->offset,s->length)) { image(i,resource); return; }
+        homepeaks::mark(homeBar.rows,cx);
+        const unsigned model=70+i;
+        if(fullscreen.active()) fullscreen.rgba(model,homepeaks::WIDTH,homepeaks::HEIGHT,homeBar.rows);
+        if(!fullscreenVisible) {
+            const unsigned size=homeBar.encode();
+            if(!size) return;
+            updateModel(model,bmw::Image(homeBar.png,size));
+        }
+        images[i]=key;
+    }
     void drawBoostArc() {
         const int degree=valid(BOOST)?step(data.value[BOOST],-14.5038,29.0076,270):-1;
         if(!boostArc.render(degree) && !boostArcNeedsPublish) return;
@@ -552,15 +592,16 @@ class SupraLink: public bmw::PluginApp {
         for(unsigned i=0;i<3;++i) {
             const limits::Settings& lim=limits::current();
             const double hot=i==0?lim.oilHotC:i==1?lim.coolantHotC:lim.transHotC;
-            const double cold=limits::COLD_C;
             double v=data.value[OIL+i];
             unsigned band=valid(OIL+i)?limits::fluid(v,hot):0;
             temp(5+i,OIL+i,3+i,valuedisplay::band(band));
             // Each zone has its own frames so the bar matches the number's colour.
-            unsigned frame=0;
-            if(valid(OIL+i)) frame=band==1?1+step(v,limits::COLD_SCALE_C,cold,9):
-                                   band==2?11+step(v,cold,hot,22):34+step(v,hot,hot+limits::HOT_SPAN_C,9);
-            image(3+i,barcolors::homeFrames(barcolors::current())+frame);
+            const unsigned frame=valid(OIL+i)?homepeaks::frame(v,hot):0;
+            const unsigned resource=barcolors::homeFrames(barcolors::current())+frame;
+            const drive::Peak highest=drive::Peak(drive::OIL_MAX+i);
+            if(peakmarkers::shown() && watch.has(highest))
+                markedImage(3+i,resource,homepeaks::tick(homepeaks::frame(watch.peak(highest),hot)));
+            else image(3+i,resource);
         }
         // A red warning on any tab takes over the shift lights until that tab is opened.
         if(watch.redAlert(now)) image(6,51600+(blinkOn(now)?13:15));
@@ -1006,6 +1047,7 @@ public:
         limits::current()=warnings::load(limitPreference);
         barcolors::current()=barcolors::load(barPreference);
         valuedisplay::current()=valuedisplay::load(valuePreference);
+        peakmarkers::current()=peakmarkers::load(peakPreference);
         limitText(1,"Choose limits to change");
         limitText(2,"Turn to change, press to save");
         limitText(4,"Turn to change, press to save");
@@ -1050,6 +1092,9 @@ public:
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::toggleValueDisplay<valuedisplay::ColoredValues> >;
         addHandler(3982,h);
         valueModels();
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::togglePeakMarkers>;
+        addHandler(3984,h);
+        peakModels();
         // Units submenu visibility (both dashboards) -> refresh the radio indicator.
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::unitsMenuShown>;
         addHandler(3700,11,h);

@@ -445,6 +445,94 @@ static void check_peaks_and_markers() {
     assert(count_band(display,0,0,w,topics::HEIGHT-10,4)==before);
     assert(!count_band(display,worst->x,worst->y+34,120,22,0));
 }
+// Options > Peak markers: a pointer at the drive peak of every bar, gone with
+// the option off while the Max tags stay. Oil pressure marks the pressure of
+// the lowest margin; the lower intake bar carries its pointer below.
+static int peakColumn(const topics::Slot* s,double f) { return s->x+int(f*(s->width-3))+1; }
+static bool pointerAbove(const topics::Screen& d,const topics::Slot* s,int cx) {
+    const int w=topics::WIDTH, top=s->y-11;
+    return d.next[top*w+cx-4]==d.ink(0) && d.next[top*w+cx+4]==d.ink(0) && d.next[(top+4)*w+cx]==d.ink(0) &&
+           d.next[(top+4)*w+cx-1]!=d.ink(0);
+}
+static bool pointerBelow(const topics::Screen& d,const topics::Slot* s,int cx) {
+    const int w=topics::WIDTH, tip=s->y+s->size+2;
+    return d.next[tip*w+cx]==d.ink(0) && d.next[tip*w+cx-1]!=d.ink(0) &&
+           d.next[(tip+4)*w+cx-4]==d.ink(0) && d.next[(tip+4)*w+cx+4]==d.ink(0);
+}
+static void check_peak_markers() {
+    using topics::Slot;
+    using topics::scale;
+    static topics::Screen display;
+    drive::Watch watch;
+    display.watch=&watch;
+    const snapshot empty={};
+    watch.observe(reading(1000,OIL,100));
+    snapshot pair=reading(1100,PRESSURE,42);
+    pair.updated|=BIT(::RPM); put(&pair,::RPM,2000);
+    watch.observe(pair);
+    watch.observe(reading(1200,::RPM,6100));
+    watch.observe(reading(1300,OUTSIDE,30));
+    watch.observe(reading(1300,INTAKE,50));
+    watch.observe(reading(1300,MANIFOLD,16));
+    watch.observe(reading(1400,COOLANT,95));
+    watch.observe(reading(1400,RADIATOR,85));
+    watch.observe(reading(1400,PUMP_TARGET,150));
+    watch.observe(reading(1400,PUMP_AMPS,15));
+    watch.observe(reading(1400,SPEED,40));
+    watch.observe(reading(1500,PUMP_ACTUAL,140));
+    assert(watch.lowestMarginPressure()==42 && watch.has(drive::WORKLOAD_MAX));
+    const double workload=cooling::workload(95,85,150,140,15,40);
+    assert(watch.peak(drive::WORKLOAD_MAX)==workload);
+
+    display.select(1,2000,topics::Immediate);
+    assert(display.render(empty,false,2000));
+    const Slot* pressure=display.slot(topics::BAR,topics::OIL_PRESSURE);
+    const Slot* rpm=display.slot(topics::BAR,topics::RPM);
+    const Slot* oil=display.slot(topics::THERMAL,topics::OIL_TEMP);
+    assert(pressure && rpm && oil);
+    const int oilAt=peakColumn(oil,topics::Screen::thermalFraction(100,topics::OIL_TEMP));
+    assert(pointerAbove(display,pressure,peakColumn(pressure,scale(42,0,90))));
+    assert(pointerAbove(display,rpm,peakColumn(rpm,scale(6100,0,7000))));
+    assert(pointerAbove(display,oil,oilAt));
+    capture("host-peak-markers-oil.png",display.encode(),display);
+    display.bar=true;                                   // metric: the bar spans 0-6 bar
+    assert(display.render(empty,false,2100));
+    assert(pointerAbove(display,pressure,peakColumn(pressure,scale(42,0,topics::BAR_SCALE_TOP_PSI))));
+    display.bar=false;
+
+    display.select(2,2200,topics::Immediate);
+    assert(display.render(empty,false,2200));
+    const Slot* load=display.slot(topics::BAR,topics::COOLING_WORKLOAD_INDEX);
+    const Slot* pump=display.slot(topics::BAR,topics::WATER_PUMP_ACTUAL);
+    assert(load && pump);
+    assert(pointerAbove(display,load,peakColumn(load,scale(workload,0,100))));
+    assert(pointerAbove(display,pump,peakColumn(pump,scale(140,0,255))));
+
+    display.select(3,2300,topics::Immediate);
+    assert(display.render(empty,false,2300));
+    const Slot* outside=display.slot(topics::BAR,topics::AMBIENT_TEMP);
+    const Slot* intake=display.slot(topics::BAR,topics::INTAKE_TEMP);
+    const Slot* boost=display.slot(topics::SIGNEDBAR,topics::INTAKE_MANIFOLD_PRESSURE);
+    assert(outside && intake && boost);
+    assert(pointerAbove(display,outside,peakColumn(outside,scale(topics::toF(30),-4,194))));
+    assert(pointerBelow(display,intake,peakColumn(intake,scale(topics::toF(50),-4,194))));
+    assert(pointerAbove(display,boost,peakColumn(boost,scale(16,-14.5,23.2))));
+    capture("host-peak-markers-intake.png",display.encode(),display);
+
+    peakmarkers::current()=0;
+    display.force=true;
+    assert(display.render(empty,false,2400));
+    assert(!pointerAbove(display,outside,peakColumn(outside,scale(topics::toF(30),-4,194))));
+    assert(!pointerBelow(display,intake,peakColumn(intake,scale(topics::toF(50),-4,194))));
+    assert(!pointerAbove(display,boost,peakColumn(boost,scale(16,-14.5,23.2))));
+    display.select(1,2500,topics::Immediate);
+    assert(display.render(empty,false,2500));
+    assert(!pointerAbove(display,pressure,peakColumn(pressure,scale(42,0,90))));
+    assert(!pointerAbove(display,rpm,peakColumn(rpm,scale(6100,0,7000))));
+    assert(!pointerAbove(display,oil,oilAt));
+    assert(count_band(display,900,150,240,34,0)>40);   // the Max tag stays
+    peakmarkers::current()=peakmarkers::Default;
+}
 // Cylinder table: the spread once all six compare, zones from the warning
 // limits, held readings named in the Now column and in the timing card.
 static void check_ignition_table() {
@@ -545,6 +633,7 @@ int main() {
     check_bar_colors();
     check_value_display();
     check_peaks_and_markers();
+    check_peak_markers();
     check_peaks_clear_of_stale();
     check_ignition_table();
     check_common_timing_ramp();

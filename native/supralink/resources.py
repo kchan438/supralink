@@ -14,6 +14,7 @@ from tire_menu import add_tire_menus
 from limit_menu import add_limit_menus
 from bar_menu import add_bar_menu
 from value_menu import add_value_checkboxes
+from peak_menu import add_peak_checkbox
 from mhd_art import TILES as MHD_TILES
 
 # Tile, radiobutton and message names, in mhd_controls order (mhd_view.h).
@@ -277,6 +278,7 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
     add_limit_menus(app)
     add_bar_menu(app)
     add_value_checkboxes(app)
+    add_peak_checkbox(app)
     if len(components) > 60:
         raise ValueError(f"ID6 handles only 60 dashboard components, not {len(components)}")
     ET.indent(tree)

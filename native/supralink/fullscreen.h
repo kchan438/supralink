@@ -257,6 +257,15 @@ public:
         if(uncompress(l->rgba,&size,packed+s->offset+41,s->length-57) || size!=expected) { close(); return; }
         l->id=id; dirty=true;
     }
+    // RGBA rows with their filter byte, as a sprite unpacks; a later image()
+    // of any id replaces them.
+    void rgba(unsigned m,unsigned w,unsigned h,const unsigned char *rows) {
+        Layer *l=model(m);
+        if(!active() || !l) return;
+        l->resize(w,h);
+        memcpy(l->rgba,rows,(w*4+1)*h);
+        l->id=0; dirty=true;
+    }
     void indexed(unsigned m,unsigned w,unsigned h,const unsigned char *rows,
                  const unsigned char *palette,unsigned color) {
         Layer *l=model(m);
