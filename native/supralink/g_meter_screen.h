@@ -90,8 +90,8 @@ inline void Screen::paintMeter(const gm::View& v) {
                  v.longitudinal.value<0?4:v.longitudinal.value>0?2:5);
     for(unsigned i=0;i<4;++i)
         meter::value(*this,i%2?540:414,i<2?297:367,31,116,v.held[i],meter::HeldG,5);
-    meter::value(*this,714,124,66,227,v.pressure,meter::Pressure,5,(staleChannels&BIT(PRESSURE))!=0);
-    meter::value(*this,955,124,47,178,v.rpm,meter::EngineRPM,5,(staleChannels&BIT(::RPM))!=0);
+    meter::value(*this,714,124,66,227,v.pressure,meter::Pressure,5,(shownStale()&BIT(PRESSURE))!=0);
+    meter::value(*this,955,124,47,178,v.rpm,meter::EngineRPM,5,(shownStale()&BIT(::RPM))!=0);
     meter::value(*this,714,328,66,227,v.lastPressure,meter::Pressure,3);
     meter::value(*this,955,328,47,178,v.lastRpm,meter::EngineRPM,3);
     const double top=bar?BAR_SCALE_TOP_PSI:90;

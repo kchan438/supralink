@@ -7,6 +7,7 @@ extern "C" int snprintf(char*,__SIZE_TYPE__,const char*,...);
 #include "value_limits.h"
 #include "drive_watch.h"
 #include "bar_colors.h"
+#include "value_display.h"
 namespace topics {
 enum { WIDTH=1172, HEIGHT=400, PIXELS=WIDTH*HEIGHT };
 enum PageMotion { Slide, Immediate };
@@ -166,7 +167,9 @@ struct Screen {
         return 5;
     }
     void paint(const Slot& s,const Values& v,bool fahrenheit) {
-        int k=s.key, c=color(v,k);
+        // warning: the colour from the limits; c: the colour of the number,
+        // white with Options > Colored values off.
+        const int k=s.key, warning=color(v,k), c=valuedisplay::band(warning);
         const Reading a=v.r[k];
         double n=a.value;
         char text[40];
@@ -209,7 +212,7 @@ struct Screen {
                 int x1=int(origin*s.width),x2=int(scale(n,low,high)*s.width);
                 int band=k==INTAKE_TEMP?2:1;
                 // With Bar colors set to Fill, a warning colours the bar like its number.
-                if((c==3 || c==4) && barcolors::current()==barcolors::Fill) band=c;
+                if((warning==3 || warning==4) && barcolors::current()==barcolors::Fill) band=warning;
                 // A signed bar keeps a square end at zero and rounds the value end.
                 const bool below=x2<x1, signedBar=s.kind==SIGNEDBAR;
                 pill(s.x+(below?x2:x1),s.y,below?x1-x2:x2-x1,s.size,ink(band),
@@ -272,7 +275,7 @@ struct Screen {
         const int width=measure(name,size)+8+measure(value,size)+(unit[0]?4+measure(unit,size):0);
         if(right) x-=width;
         x+=label(x,y,size,0,name,WIDTH)+8;
-        x+=label(x,y,size,band,value,WIDTH);
+        x+=label(x,y,size,valuedisplay::band(band),value,WIDTH);
         if(unit[0]) label(x+4,y,size,0,unit,WIDTH);
     }
     // Drive peak on a thermal bar: a small pointer above the track.
@@ -382,7 +385,7 @@ struct Screen {
                 char degrees[16];
                 number(degrees,sizeof degrees,d,1,true);
                 snprintf(value,sizeof value,"%s^",degrees);
-                label(s->x,s->y,s->size,limits::ignition(d),value,s->width);
+                label(s->x,s->y,s->size,valuedisplay::band(limits::ignition(d)),value,s->width);
                 const Slot* b=slot(ZONEBAR,IGN_FIRE_ANGLE_CYL_1+i);
                 if(b) pointerAt(b->x+zoneX(*b,d),b->y);
                 if(worst<0 || d<watch->retard(worst)) worst=i;
@@ -394,7 +397,7 @@ struct Screen {
             char degrees[16], name[]="Cylinder 1";
             number(degrees,sizeof degrees,d,1,true);
             snprintf(value,sizeof value,"%s^",degrees);
-            rightValue(*s,value,limits::ignition(d),"");
+            rightValue(*s,value,valuedisplay::band(limits::ignition(d)),"");
             name[sizeof name-2]=char('1'+worst);   // worst is 0..5
             label(s->x,s->y+34,16,0,name,s->width);
             break;
@@ -406,6 +409,8 @@ struct Screen {
         for(int i=0;i<FOOTER_TABS;++i)
             if(markers[i]) pill(266+96*i+8,HEIGHT-5,48,4,ink(markers[i]));
     }
+    // Held readings that carry the STALE tag: none with Options > Show STALE off.
+    uint64_t shownStale() const { return valuedisplay::showStale()?staleChannels:0; }
     int staleTag(int right,int y) {
         label(right-60,y,19,3,"STALE",60);
         return 66;
@@ -454,7 +459,7 @@ struct Screen {
             mhdHash=hash;
         }
         const int units=(fahrenheit?1:0)|(bar?2:0);
-        const uint64_t stale=staleChannels & page_channels(page);
+        const uint64_t stale=shownStale() & page_channels(page);
         if(page && (units!=paintedUnits || stale!=paintedStale)) changed=true;
         const unsigned revision=watch?watch->revision():0;
         if(page>=1 && page<=4 && revision!=paintedRevision) changed=true;

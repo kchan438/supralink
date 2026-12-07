@@ -317,6 +317,51 @@ static void check_bar_colors() {
     assert(display.next[thermal+720]==display.ink(1,4) && display.next[thermal+1120]==display.ink(4,4));
     barcolors::current()=barcolors::Default;
 }
+// Options > Show STALE off hides the tag of held readings on the detail pages
+// and the G-meter. Options > Colored values off draws the numbers white, while
+// the bars keep their colours and, in Fill, a warning still colours the bar.
+static void check_value_display() {
+    static topics::Screen display;
+    const int w=topics::WIDTH, thermal=107*w, pressure=172*w;
+    snapshot s={};
+    put(&s,PRESSURE,12); put(&s,::RPM,750); put(&s,OIL,130);   // low pressure, hot oil
+    display.staleChannels=BIT(PRESSURE);
+    display.select(1,1000,topics::Immediate);
+    assert(display.render(s,true,1000));
+    const unsigned red=count_band(display,41,60,420,104,4), hot=count_band(display,700,0,472,95,4);
+    assert(count_band(display,41,60,600,104,3)>80 && red>200 && hot>100);
+
+    valuedisplay::current()=valuedisplay::ColoredValues;           // Show STALE off
+    assert(display.render(s,true,1100));                          // repaints without force
+    assert(!count_band(display,41,60,600,104,3));
+    assert(count_band(display,41,60,420,104,4)==red && count_band(display,700,0,472,95,4)==hot);
+
+    valuedisplay::current()=valuedisplay::ShowStale;               // Colored values off
+    display.force=true;
+    assert(display.render(s,true,1200));
+    assert(count_band(display,41,60,600,104,3)>80);               // STALE is back
+    assert(!count_band(display,41,60,420,104,4) && !count_band(display,700,0,472,95,4));
+    assert(count_band(display,41,60,420,104,5)>200);              // white numbers
+    assert(display.next[thermal+1120]==display.ink(4));           // All zones: the hot zone stays red
+    barcolors::current()=barcolors::Fill;
+    display.force=true;
+    assert(display.render(s,true,1300));
+    assert(display.next[pressure+60]==display.ink(4));            // Fill: the low pressure bar stays red
+    assert(!count_band(display,41,60,420,104,4));
+
+    gm::View view={};
+    view.pressure.set(12); view.rpm.set(750);
+    display.select(G_METER_PAGE,2000,topics::Immediate);
+    assert(display.render(s,true,2000,&view));
+    assert(count_band(display,714,63,237,76,3)>80);
+    valuedisplay::current()=valuedisplay::ColoredValues;
+    display.force=true;
+    assert(display.render(s,true,2001,&view));
+    assert(!count_band(display,714,63,237,76,3));
+
+    valuedisplay::current()=valuedisplay::Default;
+    barcolors::current()=barcolors::Default;
+}
 // Held drive peaks repaint their page when they change, in the colour of their
 // limit; footer markers show on every page, Home included, until cleared.
 static snapshot reading(uint64_t t,unsigned ch,double value) {
@@ -498,6 +543,7 @@ int main() {
     check_stale_pressure();
     check_bars();
     check_bar_colors();
+    check_value_display();
     check_peaks_and_markers();
     check_peaks_clear_of_stale();
     check_ignition_table();

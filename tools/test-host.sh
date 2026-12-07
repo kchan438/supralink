@@ -10,6 +10,7 @@ python3 -B supralink/test_rhmi_art.py
 python3 -B supralink/test_tire_menu.py
 python3 -B supralink/test_limit_menu.py
 python3 -B supralink/test_bar_menu.py
+python3 -B supralink/test_value_menu.py
 python3 -B supralink/test_ignition_art.py
 python3 -B supralink/test_footer_icons.py
 flags=(-O2 -std=c99 -Wall -Wextra -Werror)
@@ -33,6 +34,8 @@ c++ -std=gnu++98 -O2 -Wall -Wextra -Werror -I"$base/assets/generated" supralink/
 "$out/test-limit-settings"
 c++ -std=gnu++98 -O2 -Wall -Wextra -Werror supralink/test_bar_colors.cpp -o "$out/test-bar-colors"
 "$out/test-bar-colors"
+c++ -std=gnu++98 -O2 -Wall -Wextra -Werror supralink/test_value_display.cpp -o "$out/test-value-display"
+"$out/test-value-display"
 c++ -std=gnu++98 -O2 -Wall -Wextra -Werror supralink/test_drive_watch.cpp -o "$out/test-drive-watch"
 "$out/test-drive-watch"
 c++ -std=gnu++98 -O2 -Wall -Wextra -Werror supralink/test_full_load.cpp -o "$out/test-full-load"

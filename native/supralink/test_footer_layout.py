@@ -24,7 +24,8 @@ class FooterLayoutTest(unittest.TestCase):
         self.assertIsNotNone(self.app.find(f"actions/raAction[@id='{options[0].get('action')}']"))
         self.assertEqual({item.get("text") for item in root.findall("optionComponents/*")},
                          {"Tire temperature", "Tire pressure", "Toggle shift lights", "SupraLink on full screen", "Units",
-                          "Bar colors", "MHD+ controls", "Warning limits", "Reset peak values"})
+                          "Bar colors", "Show STALE", "Colored values",
+                          "MHD+ controls", "Warning limits", "Reset peak values"})
 
     def test_units_menu_returns_to_the_shared_dashboard(self):
         home = self.app.find("hmiStates/hmiState[@id='100']")

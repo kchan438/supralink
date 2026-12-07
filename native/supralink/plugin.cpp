@@ -17,6 +17,7 @@
 #include "tire_editor.h"
 #include "limit_settings.h"
 #include "bar_colors.h"
+#include "value_display.h"
 
 namespace bmw {
 // F32 libCoreFramework.A stores the image path followed by its 24-byte buffer.
@@ -46,6 +47,8 @@ const char profilePreference[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/tire-pro
 const char limitPreference[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/warning-limits";
 const char barPreference[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/bar-colors";
 const char barTemporary[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/bar-colors.tmp";
+const char valuePreference[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/value-display";
+const char valueTemporary[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/value-display.tmp";
 const unsigned poll_key=0x53554c4b;
 const unsigned sample_key=0x53554c53;
 const unsigned page_frame_key=0x53554c50;
@@ -283,6 +286,24 @@ class SupraLink: public bmw::PluginApp {
         if(dashboardVisible) refresh(milliseconds());
         return true;
     }
+    // Options > Show STALE and Colored values: checkboxes 3979 and 3980.
+    void valueModels() {
+        updateModel(3633u,valuedisplay::showStale());
+        updateModel(3634u,valuedisplay::colored());
+    }
+    template<unsigned FLAG> bool toggleValueDisplay(const bmw::Parcel&) {
+        const unsigned next=valuedisplay::current()^FLAG;
+        if(!valuedisplay::save(valuePreference,valueTemporary,next)) {
+            trace_event("SupraLink could not save the value display\n");
+            valueModels();
+            return false;
+        }
+        valuedisplay::current()=next;
+        valueModels();
+        topics.force=true;
+        if(dashboardVisible) refresh(milliseconds());
+        return true;
+    }
     void sendPage() {
         // One outstanding byte, acknowledged in the next collector snapshot.
         // Keep the read end open locally so a child exit cannot raise SIGPIPE.
@@ -446,12 +467,14 @@ class SupraLink: public bmw::PluginApp {
     double pressure(double psi) const { return barUnit()?psi/14.5038:psi; }
     const char *psiUnit() const { return barUnit()?"bar":"PSI"; }
     bool stale(unsigned ch) const { return (topics.staleChannels & BIT(ch))!=0; }
+    // The STALE tag of a held reading, unless Options > Show STALE is off.
+    bool staleTag(unsigned ch) const { return valuedisplay::showStale() && stale(ch); }
     void temp(unsigned label,unsigned ch,unsigned bit,unsigned band=5) {
         char s[48];
         const bool f=fahrenheit(bit);
         if(valid(ch)) snprintf(s,sizeof s,"%.0f^%s",f?data.value[ch]*1.8+32:data.value[ch],f?"F":"C");
         else snprintf(s,sizeof s,"--^%s",f?"F":"C");
-        text(label,s,band,stale(ch));
+        text(label,s,band,staleTag(ch));
     }
     void drawFrame(uint64_t now) {
         char s[48];
@@ -487,22 +510,23 @@ class SupraLink: public bmw::PluginApp {
             }
         }
         if(topics.page) return;
-        text(0,s,5,stale(BOOST));
+        text(0,s,5,staleTag(BOOST));
         if(peak.value) snprintf(s,sizeof s,barUnit()?"%.2f":"%.1f",pressure(peak.value));
         else snprintf(s,sizeof s,"--");
         text(1,s,3);
         if(valid(AFR)) snprintf(s,sizeof s,"%.1f",data.value[AFR]);
         else snprintf(s,sizeof s,"--");
-        text(2,s,5,stale(AFR));
+        text(2,s,5,staleTag(AFR));
         if(valid(PRESSURE)) snprintf(s,sizeof s,barUnit()?"%.2f":"%.1f",pressure(data.value[PRESSURE]));
         else snprintf(s,sizeof s,"--");
-        // Same limits as the topic pages: white while normal, colour when critical.
+        // Same limits as the topic pages: white while normal, colour when critical,
+        // white throughout with Options > Colored values off.
         const topics::Values limitsView(data,0);
         const topics::Reading margin=limitsView.r[topics::OIL_PRESSURE_MARGIN];
-        text(17,s,valid(PRESSURE)?limits::oilPressure(data.value[PRESSURE],margin.ok,margin.value,5):5,
-             stale(PRESSURE));
-        temp(3,INTAKE,1,valid(INTAKE)?limits::intake(data.value[INTAKE],5):5);
-        temp(4,OUTSIDE,2,valid(OUTSIDE)?limits::outside(data.value[OUTSIDE],5):5);
+        text(17,s,valuedisplay::band(valid(PRESSURE)?limits::oilPressure(data.value[PRESSURE],margin.ok,margin.value,5):5),
+             staleTag(PRESSURE));
+        temp(3,INTAKE,1,valuedisplay::band(valid(INTAKE)?limits::intake(data.value[INTAKE],5):5));
+        temp(4,OUTSIDE,2,valuedisplay::band(valid(OUTSIDE)?limits::outside(data.value[OUTSIDE],5):5));
         if(tireSettings.mode==tires::Cold) snprintf(s,sizeof s,"COLD %s",psiUnit());
         else if(tireSettings.mode==tires::Warmed) snprintf(s,sizeof s,"WARMED UP %s",psiUnit());
         else s[0]=0;
@@ -531,7 +555,7 @@ class SupraLink: public bmw::PluginApp {
             const double cold=limits::COLD_C;
             double v=data.value[OIL+i];
             unsigned band=valid(OIL+i)?limits::fluid(v,hot):0;
-            temp(5+i,OIL+i,3+i,band);
+            temp(5+i,OIL+i,3+i,valuedisplay::band(band));
             // Each zone has its own frames so the bar matches the number's colour.
             unsigned frame=0;
             if(valid(OIL+i)) frame=band==1?1+step(v,limits::COLD_SCALE_C,cold,9):
@@ -981,6 +1005,7 @@ public:
         tireSettings=tires::load(profilePreference);
         limits::current()=warnings::load(limitPreference);
         barcolors::current()=barcolors::load(barPreference);
+        valuedisplay::current()=valuedisplay::load(valuePreference);
         limitText(1,"Choose limits to change");
         limitText(2,"Turn to change, press to save");
         limitText(4,"Turn to change, press to save");
@@ -1020,6 +1045,11 @@ public:
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::barMenuShown>;
         addHandler(3970,11,h);
         barModels();
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::toggleValueDisplay<valuedisplay::ShowStale> >;
+        addHandler(3981,h);
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::toggleValueDisplay<valuedisplay::ColoredValues> >;
+        addHandler(3982,h);
+        valueModels();
         // Units submenu visibility (both dashboards) -> refresh the radio indicator.
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::unitsMenuShown>;
         addHandler(3700,11,h);
