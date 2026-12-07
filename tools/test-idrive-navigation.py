@@ -46,7 +46,7 @@ def coverage(mask, other):
 
 class PageArt:
     def __init__(self):
-        archive = ROOT / "installer/payload/BoostDeck/BoostDeck_ALL_Images.zip"
+        archive = ROOT / "installer/payload/SupraLink/SupraLink_ALL_Images.zip"
         with ZipFile(archive) as images, Image.open(BytesIO(images.read("5100.png"))) as home:
             self.captions = [ink(home.crop(HOME_CAPTION))]
         for page in range(1, len(PAGES)):

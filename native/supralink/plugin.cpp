@@ -20,6 +20,7 @@
 #include "value_display.h"
 #include "peak_markers.h"
 #include "home_peaks.h"
+#include "app_identity.h"
 
 namespace bmw {
 // F32 libCoreFramework.A stores the image path followed by its 24-byte buffer.
@@ -45,22 +46,22 @@ unsigned fread(void*,unsigned,unsigned,void*),fwrite(const void*,unsigned,unsign
 int fclose(void*),rename(const char*,const char*);
 }
 namespace {
-const char profilePreference[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/tire-profile";
-const char limitPreference[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/warning-limits";
-const char barPreference[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/bar-colors";
-const char barTemporary[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/bar-colors.tmp";
-const char valuePreference[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/value-display";
-const char valueTemporary[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/value-display.tmp";
-const char peakPreference[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/peak-markers";
-const char peakTemporary[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/peak-markers.tmp";
+const char profilePreference[]=SUPRALINK_APP_DIR "tire-profile";
+const char limitPreference[]=SUPRALINK_APP_DIR "warning-limits";
+const char barPreference[]=SUPRALINK_APP_DIR "bar-colors";
+const char barTemporary[]=SUPRALINK_APP_DIR "bar-colors.tmp";
+const char valuePreference[]=SUPRALINK_APP_DIR "value-display";
+const char valueTemporary[]=SUPRALINK_APP_DIR "value-display.tmp";
+const char peakPreference[]=SUPRALINK_APP_DIR "peak-markers";
+const char peakTemporary[]=SUPRALINK_APP_DIR "peak-markers.tmp";
 const unsigned poll_key=0x53554c4b;
 const unsigned sample_key=0x53554c53;
 const unsigned page_frame_key=0x53554c50;
 const unsigned acceleration_key=0x53554c47;
-char collectorPath[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/boostdeck-collector-qnx";
+char collectorPath[]=SUPRALINK_APP_DIR SUPRALINK_COLLECTOR;
 char collectorLibs[]="LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib";
-const char prefsTemporary[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/supralink.prefs.tmp";
-const char prefs[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/supralink.prefs";
+const char prefsTemporary[]=SUPRALINK_APP_DIR "supralink.prefs.tmp";
+const char prefs[]=SUPRALINK_APP_DIR "supralink.prefs";
 uint64_t milliseconds() {
     timespec32 t;
     if(clock_gettime(2,&t)) return 0;
@@ -1229,5 +1230,5 @@ public:
 extern "C" {
 extern const char supraLinkSnapshotABI[] = SUPRALINK_SNAPSHOT_ABI;
 extern const char supraLinkBoostArcVersion[] = "SupraLink live boost arc v1";
-PluginAppInfo pluginAppInfo={1,"BoostDeck","owner-development",1,create_app<SupraLink>,destroy_app};
+PluginAppInfo pluginAppInfo={1,"SupraLink","owner-development",1,create_app<SupraLink>,destroy_app};
 }

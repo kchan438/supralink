@@ -11,6 +11,7 @@
 #include "guest_io.h"
 #ifdef SUPRALINK_INSTALLER_GATEWAY
 #include "installer_gateway.h"
+#include "app_identity.h"
 static const char *installer_host(char host[16]);
 #endif
 
@@ -533,7 +534,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
 }
 #ifdef SUPRALINK_INSTALLER_GATEWAY
 static const char *installer_host(char host[16]) {
-    FILE *file=fopen("/var/opt/hmi/data/ID5/Plugins/BoostDeck/gateway-ip.txt","rb");
+    FILE *file=fopen(SUPRALINK_APP_DIR "gateway-ip.txt","rb");
     if(!file) return NULL;
     char text[20];
     unsigned char ip[4];

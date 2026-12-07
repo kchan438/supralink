@@ -8,9 +8,13 @@ from zipfile import ZipFile
 
 
 DASHBOARD_FILES = (
-    "BoostDeck.manifest", "BoostDeck.xml", "BoostDeck_ALL_Images.zip",
-    "boostdeck-collector-qnx", "libBoostDeck.so",
+    "SupraLink.manifest", "SupraLink.xml", "SupraLink_ALL_Images.zip",
+    "supralink-collector-qnx", "libSupraLink.so",
 )
+# SupraLink's own connector. It must not be one the NBTApps catalogue lists as
+# taken (https://catalogue.nbtapps.com/v1/hmi-ids.json), so that SupraLink
+# installs next to BoostDeck (100) and the other add-on apps.
+DASHBOARD_CONNECTOR = "130"
 
 
 def check_arm_elf(data, file_type, name):
@@ -60,10 +64,10 @@ def read_dashboard_payload(directory):
     if not directory.is_dir() or {path.name for path in directory.iterdir()} != set(DASHBOARD_FILES):
         raise ValueError(f"Expected the five native dashboard files in {directory}. Run tools/build-native.sh first.")
     files = {name: (directory / name).read_bytes() for name in DASHBOARD_FILES}
-    collector = files["boostdeck-collector-qnx"]
-    check_arm_elf(collector, 2, "boostdeck-collector-qnx")
+    collector = files["supralink-collector-qnx"]
+    check_arm_elf(collector, 2, "supralink-collector-qnx")
     required = (b"/usr/lib/ldqnx.so.2\0", b"libsocket.so.3\0",
-                b"/var/opt/hmi/data/ID5/Plugins/BoostDeck/gateway-ip.txt\0",
+                b"/var/opt/hmi/data/ID5/Plugins/SupraLink/gateway-ip.txt\0",
                 b"DSYSMOSTServer\0", b"transport: MOST", b"supralink\0",
                 b"supralink-tires\0", b"--factory-tires\0")
     if any(s not in collector for s in required) or b"ID6_FAKE_MOST" in collector:
@@ -71,8 +75,8 @@ def read_dashboard_payload(directory):
     if b"SupraLink G-meter polling collector v3" not in collector:
         raise ValueError("Rebuild the SupraLink native collector with G-meter polling before packaging")
 
-    dashboard = files["libBoostDeck.so"]
-    check_arm_elf(dashboard, 3, "libBoostDeck.so")
+    dashboard = files["libSupraLink.so"]
+    check_arm_elf(dashboard, 3, "libSupraLink.so")
     check_snapshot_pair(collector, dashboard)
     symbols = (b"--factory-tires\0", b"driving.acceleratorPedal\0",
                b"driving.brakeContact\0", b"driving.acceleration\0", b"screen_post_window",
@@ -82,14 +86,22 @@ def read_dashboard_payload(directory):
     if b"SupraLink live boost arc v1\0" not in dashboard:
         raise ValueError("Rebuild the SupraLink native dashboard with live boost arc before packaging")
 
-    manifest = ElementTree.fromstring(files["BoostDeck.manifest"])
-    if manifest.tag != "plugin" or manifest.findtext("name") != "BoostDeck":
-        raise ValueError("Expected the BoostDeck plugin manifest")
-    layout = ElementTree.fromstring(files["BoostDeck.xml"])
+    if (b"/var/opt/hmi/data/ID5/Plugins/SupraLink/supralink-collector-qnx\0" not in dashboard
+            or b"/Plugins/BoostDeck/" in dashboard or b"/Plugins/BoostDeck/" in collector):
+        raise ValueError("Rebuild the SupraLink native files for their own SupraLink plugin folder")
+
+    manifest = ElementTree.fromstring(files["SupraLink.manifest"])
+    if (manifest.tag != "plugin" or manifest.findtext("name") != "SupraLink"
+            or manifest.findtext("file") != "{pluginDir}/SupraLink"
+            or manifest.findtext("config/dependencies/pluginAppConnector/id") != DASHBOARD_CONNECTOR
+            or manifest.findtext("config/parameters/DescFile") != "{pluginDir}/SupraLink.xml"
+            or manifest.findtext("config/parameters/ImageDBFile") != "{pluginDir}/SupraLink_ALL_Images.zip"):
+        raise ValueError(f"Expected the SupraLink plugin manifest with connector {DASHBOARD_CONNECTOR}")
+    layout = ElementTree.fromstring(files["SupraLink.xml"])
     menu_labels = {widget.get("text") for widget in layout.iter()}
     if not {"SupraLink on full screen", "Tire temperature", "Tire pressure", "Units", "Imperial", "Metric"} <= menu_labels:
         raise ValueError("Rebuild the SupraLink dashboard and its tire and unit settings layout before packaging")
-    image_db = files["BoostDeck_ALL_Images.zip"]
+    image_db = files["SupraLink_ALL_Images.zip"]
     if len(image_db) >= 1000 * 1024:
         raise ValueError(f"Dashboard image database must be below 1000 KiB (got {len(image_db)} bytes)")
     with ZipFile(BytesIO(image_db)) as images:

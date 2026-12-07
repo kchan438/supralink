@@ -46,6 +46,6 @@ jobs:
       - run: go -C installer mod download
       - run: python3 tests/test_dashboard_package.py
       - name: Check dashboard update packaging
-        run: python3 tools/package-dashboard.py --payload installer/payload/BoostDeck
+        run: python3 tools/package-dashboard.py --payload installer/payload/SupraLink
       - name: Test installer and verify Windows x64 and ARM64 packages
-        run: python3 tools/package-windows.py --payload installer/payload/BoostDeck
+        run: python3 tools/package-windows.py --payload installer/payload/SupraLink

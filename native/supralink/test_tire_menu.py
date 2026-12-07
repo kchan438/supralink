@@ -7,7 +7,7 @@ from tire_menu import add_tire_menus
 class TireMenuTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        payload = Path(__file__).resolve().parents[2] / "installer/payload/BoostDeck/BoostDeck.xml"
+        payload = Path(__file__).resolve().parents[2] / "installer/payload/SupraLink/SupraLink.xml"
         cls.app = ET.parse(payload).find("pluginApp")
 
     def target(self, state, text, group="components"):

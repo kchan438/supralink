@@ -46,7 +46,7 @@ When the user says **“rebuild the installer”**, build the SupraLink-only T24
    $python = Join-Path $env:USERPROFILE '.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe'
    if (-not (Test-Path -LiteralPath $python)) { $python = (Get-Command python).Source }
 
-   & $python tools/package-windows.py --payload build/native/BoostDeck
+   & $python tools/package-windows.py --payload build/native/SupraLink
    if ($LASTEXITCODE -ne 0) { throw "Installer packaging failed (exit $LASTEXITCODE)." }
 
    $zip = Get-Item -LiteralPath 'build/SupraLink-Installer-T24081I-Fullscreen-Windows.zip'

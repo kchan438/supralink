@@ -1,6 +1,6 @@
-# SupraLink for BoostDeck
+# SupraLink native app
 
-SupraLink uses the existing BoostDeck app slot. The archive contains the native app, display resources and telemetry worker. The menu entry and dashboard title are **SupraLink**.
+SupraLink has its own app folder, `/var/opt/hmi/data/ID5/Plugins/SupraLink`, its own library `libSupraLink.so`, worker `supralink-collector-qnx` and connector 130, so it installs next to BoostDeck instead of replacing it. `app_identity.h` holds the folder and worker name. The archive contains the native app, display resources and telemetry worker. The menu entry and dashboard title are **SupraLink**.
 
 The six pages are Overview, Oil & Cooling, Intake, Ignition, G-meter and MHD+. Page changes are immediate. The body and blue footer highlight paint the latest selected page together, including when the knob reverses during a rapid turn. Oil & Cooling shows the oil readings on the left and the cooling readings on the right, one reading per row with its value, a bar with its scale ends and its drive peak, as Ignition lists its cylinders; `oil_cooling_art.py` and `ignition_art.py` generate both backplates and their slots. Intake uses the card geometry of supra-can. The artwork contains static labels and icons. `footer_icons.py` draws the Ignition cylinder and the MHD+ chip into the footers. The ARM plugin draws the numeric values, markers, bars and ignition deviations from CDS pedal callbacks and diagnostic snapshots.
 
@@ -20,7 +20,7 @@ The collector issues one read at a time for the selected page and publishes each
 
 A failed or overdue scalar update shows the last successful reading with a STALE tag. Oil pressure, boost and RPM expire 2.5 seconds after their last successful read. Slower signals expire after three nominal intervals when that is longer. The cooling values of Oil & Cooling, read every 2 s on HSFZ and every 8 s over MOST, turn STALE after one and a half of those reads and expire after three. Reconnecting clears the display cache. Shift lights require fresh RPM.
 
-Tap the boost dial to set the peak to the current valid reading. A reading that rounds to 0.0 PSI or 0.00 bar in the selected units clears the peak and its dial marker. A later nonzero reading starts a new peak. Each temperature tile has its own unit setting. Tapping the four-tire panel changes all four temperatures together. Options → Units sets all temperatures and pressures together. Imperial displays °F and PSI. Metric displays °C and bar. Tire threshold editors use °F and PSI in both modes, as indicated beside their values. The shift strip starts enabled. **Options → Toggle shift lights** hides or shows it. It starts lighting within 2,000 RPM of the 6,500 RPM target and flashes at 2 Hz at or above that target. Unit and shift-light preferences are saved in the writable BoostDeck plugin directory.
+Tap the boost dial to set the peak to the current valid reading. A reading that rounds to 0.0 PSI or 0.00 bar in the selected units clears the peak and its dial marker. A later nonzero reading starts a new peak. Each temperature tile has its own unit setting. Tapping the four-tire panel changes all four temperatures together. Options → Units sets all temperatures and pressures together. Imperial displays °F and PSI. Metric displays °C and bar. Tire threshold editors use °F and PSI in both modes, as indicated beside their values. The shift strip starts enabled. **Options → Toggle shift lights** hides or shows it. It starts lighting within 2,000 RPM of the 6,500 RPM target and flashes at 2 Hz at or above that target. Unit and shift-light preferences are saved in the writable SupraLink plugin directory.
 
 Overview and the detail pages colour readings with one set of limits. Oil, coolant and gearbox temperatures are blue below 80 °C, green up to their hot limit and red above it. Oil pressure is red below 21.8 PSI (1.5 bar) or below the calculated minimum, and amber within the pressure margin above that minimum. Intake air is amber from the caution limit and red above the critical limit. Outside air is blue at or below 3 °C and amber from 35 °C. A cylinder's ignition deviation is amber from the caution limit and red from the critical limit. **Options → Warning limits** edits eight of these limits in two lists, Temperatures and Oil pressure and ignition. Turn a gauge to change its limit and press it to save. Back leaves the saved value unchanged. **Restore defaults** returns to oil 125 °C, coolant 115 °C, gearbox 120 °C, intake caution 50 °C, intake critical 150 °F (65.6 °C), a 5 PSI pressure margin and ignition 3° and 6°. The limits are saved in `warning-limits` in the plugin directory.
 
@@ -141,12 +141,12 @@ The host replay compared all 17 populated outputs against the pinned Supra decod
 
 From this directory on Linux, supply the staged firmware root, the ARM-capable Clang and LLD paths for the plugin, QNX SDP 6.5 for the diagnostic worker, and an output directory. The worker uses the same qcc ARM configuration as the stock native build. The default build uses the emulator's isolated socket stack and guest-forwarded port 46801. An explicitly configured vehicle build accepts the IPv4 address identified by Supra ENET discovery through `SUPRALINK_VEHICLE_GATEWAY` and uses port 6801.
 
-For an installer-managed vehicle build, set `SUPRALINK_VEHICLE_GATEWAY=installer` when invoking `build.sh` and supply the T24081I runtime root. The worker reads the installer's per-app `gateway-ip.txt` and connects on port 6801. A missing or invalid address triggers an immediate MOST attempt. Package the result in a separate output directory from the emulator build. The resulting ZIP contains five native files for the BoostDeck slot. The stock Windows installer embeds its own apps at build time.
+For an installer-managed vehicle build, set `SUPRALINK_VEHICLE_GATEWAY=installer` when invoking `build.sh` and supply the T24081I runtime root. The worker reads the installer's `gateway-ip.txt` in its own folder and connects on port 6801. A missing or invalid address triggers an immediate MOST attempt. Package the result in a separate output directory from the emulator build. The resulting ZIP contains the five native files of the SupraLink folder. The stock Windows installer embeds its own apps at build time.
 
 ```sh
-python3 resources.py "$OUT/BoostDeck" --font "$BOLD_FONT_PATH" --regular "$REGULAR_FONT_PATH"
+python3 resources.py "$OUT/SupraLink" --font "$BOLD_FONT_PATH" --regular "$REGULAR_FONT_PATH"
 bash build.sh "$STAGED_ROOT" "$OUT"
-python3 package.py "$OUT/BoostDeck" "$OUT/SupraLink-emulator.zip"
+python3 package.py "$OUT/SupraLink" "$OUT/SupraLink-emulator.zip"
 cc -std=c99 -Wall -Wextra -Werror -I"$OUT" test_dashboard.c -o "$OUT/test-dashboard"
 "$OUT/test-dashboard"
 c++ -std=c++17 -Wall -Wextra -Werror test_cds_pedals.cpp -o "$OUT/test-cds-pedals"
@@ -161,7 +161,7 @@ Pass `--supra-tree PATH` to the replay test to compare engine outputs with the r
 
 Set the phase to `colors` for four active tires across three temperature bands, or `limits` for cold oil, normal coolant and hot transmission fluid. The `parked`, `parked-half` and `parked-press` phases provide 0, 16 and 32 mm of brake travel at zero speed. The `parked-no-brake` phase rejects the brake read. All four parked phases retain the reported 59–63 °F wheel temperatures with stationary transmission counters.
 
-Use a private copy of the F32 profile that already runs BoostDeck. Place the five app files in its existing read-only BoostDeck app folder and the matching worker in its existing writable BoostDeck worker location. The simulator's forwarding rule should point guest port 46801 to the host fixture. Start `fixture.py --phase PATH --trace JSONL --port PORT` on loopback. The phase file accepts `0` for a partial shift bar, `1` for redline, and `2` for rejected diagnostic reads. Both populated phases have deliberately shuffled wheel records.
+Use a private copy of the F32 profile. Place the five app files in a `SupraLink` app folder and the matching worker in the writable `SupraLink` plugin folder. The simulator's forwarding rule should point guest port 46801 to the host fixture. Start `fixture.py --phase PATH --trace JSONL --port PORT` on loopback. The phase file accepts `0` for a partial shift bar, `1` for redline, and `2` for rejected diagnostic reads. Both populated phases have deliberately shuffled wheel records.
 
 ## Navigation acceptance on a running iDrive emulator
 
