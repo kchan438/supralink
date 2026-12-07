@@ -15,6 +15,10 @@ Download **SupraLink-Setup-Windows.exe** from [GitHub Releases](https://github.c
 
 For a dashboard-only release, run `python tools/package-dashboard.py --payload build/native/SupraLink` and attach `build/SupraLink-Dashboard.zip` to the GitHub release. The installed app discovers that asset and also supports the older Windows installer ZIPs. When updating the desktop app itself, use NSIS 3.11 or newer and run `python tools/package-windows.py --payload build/native/SupraLink --release TAG --setup`. Download the pinned Go modules on the build machine before the offline packaging step with `go -C installer mod download`.
 
+## NBTApps
+
+SupraLink can also be installed from the [NBTApps](https://github.com/tom-pryor/nbtapps) phone app. `python3 tools/package-nbtapps.py --version VERSION --key KEY` builds the signed package and its catalogue record from `installer/payload/SupraLink`. [nbtapps/README.md](nbtapps/README.md) covers the package, its checks on the head unit and the release steps.
+
 ## Development
 
 - [Native dashboard and telemetry](native/supralink/README.md) covers signal definitions, display behavior, fixtures, and artwork generation.

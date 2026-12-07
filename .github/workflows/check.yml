@@ -47,5 +47,8 @@ jobs:
       - run: python3 tests/test_dashboard_package.py
       - name: Check dashboard update packaging
         run: python3 tools/package-dashboard.py --payload installer/payload/SupraLink
+      - run: python3 tests/test_nbtapps_package.py
+      - name: Check the NBTApps package with NBTApps' own nbtpkg.py
+        run: python3 tools/package-nbtapps.py --version 0.0.0-ci --commit "$GITHUB_SHA"
       - name: Test installer and verify Windows x64 and ARM64 packages
         run: python3 tools/package-windows.py --payload installer/payload/SupraLink
