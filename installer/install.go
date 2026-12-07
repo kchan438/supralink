@@ -21,7 +21,7 @@ import (
 	"golang.org/x/crypto/ssh/agent"
 )
 
-//go:embed payload/BoostDeck payload/tools/gaugedeck-fileops
+//go:embed payload/SupraLink payload/tools/gaugedeck-fileops
 var bundled embed.FS
 
 const (
@@ -29,6 +29,18 @@ const (
 	installLock = root + "/GaugeDeck-install-lock"
 	fileOpsName = "gaugedeck-fileops"
 )
+
+// Plugins in the system partition. The HMI loads both folders, so a
+// connector or plugin name must be unique across them.
+const systemPlugins = "/opt/hmi/ID5/data/ro/Plugins"
+
+// Before SupraLink had its own folder, this installer put it into
+// BoostDeck's. Installing SupraLink now retires that copy.
+const legacySlot = "BoostDeck"
+
+// The NBTApps package of SupraLink. The NBTApps agent keeps a record of the
+// files it placed, so this installer does not write over them.
+var nbtappsPackage = "/var/opt/nbtapp/apps/com.github.kchan438.supralink"
 
 type vehicleInput struct {
 	registry                                                      *firmwareRegistry
@@ -341,7 +353,7 @@ func digest(b []byte) string { sum := sha256.Sum256(b); return hex.EncodeToStrin
 type plugin struct{ name, worker, connector string }
 
 var apps = []plugin{
-	{"BoostDeck", "boostdeck-collector-qnx", "100"},
+	{"SupraLink", "supralink-collector-qnx", "130"},
 	{"ShiftDeck", "shift-deck-qnx", "104"},
 	{"MhdMaps", "mhd-maps-qnx", "103"},
 	{"Bootmod3Suite", "bootmod3-qnx", "111"},
@@ -354,7 +366,12 @@ var apps = []plugin{
 	{"HudTest", "hud-shape-qnx", "107"},
 	{"WarmDeck", "warmdeck-collector-qnx", "115"},
 	{"HybridDeck", "hybriddeck-collector-qnx", "117"},
+	{legacySlot, "boostdeck-collector-qnx", "100"},
 }
+
+// SupraLink keeps these files in its plugin folder. An upgrade carries them
+// over from the previous SupraLink, including one in the legacy BoostDeck slot.
+var supraLinkSettings = []string{"tire-profile", "supralink.prefs", "warning-limits", "bar-colors", "value-display", "peak-markers"}
 
 func checkAppLayouts(screen panel, selection []plugin) error {
 	for _, app := range selection {
@@ -387,13 +404,13 @@ type manifest struct {
 	Connector string `xml:"config>dependencies>pluginAppConnector>id"`
 }
 
-var pluginPath = regexp.MustCompile(`^/var/opt/hmi/data/ID5/Plugins/[A-Za-z0-9_.+/-]+\.manifest$`)
+var pluginPath = regexp.MustCompile(`^(/var/opt/hmi/data/ID5/Plugins|/opt/hmi/ID5/data/ro/Plugins)/[A-Za-z0-9_.+/-]+\.manifest$`)
 
 func checkConnectors(r remoteRunner, selection ...plugin) error {
 	if len(selection) == 0 {
 		selection = apps
 	}
-	list, err := r.run("test ! -L "+root+"/Plugins && { test ! -d "+root+"/Plugins || find "+root+"/Plugins -name '*.manifest' -type f; }", nil, 32768)
+	list, err := r.run("{ test ! -L "+root+"/Plugins && { test ! -d "+root+"/Plugins || find "+root+"/Plugins -name '*.manifest' -type f; } && { test ! -d "+systemPlugins+" || find "+systemPlugins+" -name '*.manifest' -type f; }; }", nil, 32768)
 	if err != nil {
 		return fmt.Errorf("could not inspect existing plugins: %w", err)
 	}
@@ -410,12 +427,39 @@ func checkConnectors(r remoteRunner, selection ...plugin) error {
 			return fmt.Errorf("could not validate existing manifest %s", path)
 		}
 		for _, app := range selection {
-			if app.connector != "" && strings.TrimSpace(m.Connector) == app.connector && (m.Name != app.name || path != root+"/Plugins/"+app.name+"/"+app.name+".manifest") {
+			own := path == root+"/Plugins/"+app.name+"/"+app.name+".manifest"
+			if app.connector != "" && strings.TrimSpace(m.Connector) == app.connector && (m.Name != app.name || !own) {
 				return fmt.Errorf("connector %s is already used by %s", app.connector, path)
+			}
+			if app.name == apps[0].name && strings.TrimSpace(m.Name) == app.name && !own {
+				return fmt.Errorf("%s is already installed in %s", app.name, path)
 			}
 		}
 	}
 	return nil
+}
+
+// legacySupraLink reports whether the BoostDeck folder holds SupraLink, as
+// installed before SupraLink had a folder of its own, rather than BoostDeck.
+func legacySupraLink(r remoteRunner) (bool, error) {
+	live := root + "/Plugins/" + legacySlot
+	layout := live + "/" + legacySlot + ".xml"
+	raw, err := r.run("test ! -L "+live+" && { test ! -d "+live+" || test ! -L "+layout+" && { test ! -f "+layout+" || cat "+layout+"; }; }", nil, 4<<20)
+	if err != nil {
+		return false, fmt.Errorf("could not inspect the %s folder: %w", legacySlot, err)
+	}
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return false, nil
+	}
+	var description struct {
+		Apps []struct {
+			Text string `xml:"text,attr"`
+		} `xml:"pluginApp"`
+	}
+	if err := xml.Unmarshal(raw, &description); err != nil {
+		return false, fmt.Errorf("could not read the %s layout: %w", legacySlot, err)
+	}
+	return len(description.Apps) == 1 && description.Apps[0].Text == "SupraLink", nil
 }
 
 func (app plugin) payloadFiles(source fs.FS, screen panel, gateway string) (map[string][]byte, error) {
@@ -510,6 +554,22 @@ func installWithProgress(r remoteRunner, source fs.FS, gateway string, screen pa
 	if err := checkConnectors(r, selection...); err != nil {
 		return "", err
 	}
+	entries := publicationEntries(selection)
+	if slices.Contains(selection, apps[0]) {
+		if _, err := r.run("test ! -e "+nbtappsPackage+" && test ! -L "+nbtappsPackage, nil, 128); err != nil {
+			return "", errors.New("SupraLink was installed with NBTApps. Update or remove it in the NBTApps app instead.")
+		}
+		retire, err := legacySupraLink(r)
+		if err != nil {
+			return "", err
+		}
+		chosen := slices.ContainsFunc(selection, func(app plugin) bool { return app.name == legacySlot })
+		if retire && !chosen {
+			// Retire the old copy first, so its settings are in the transaction
+			// folder when SupraLink is published and a rollback restores both.
+			entries = append([]string{legacySlot + ":"}, entries...)
+		}
+	}
 	var nonce [8]byte
 	if _, err := rand.Read(nonce[:]); err != nil {
 		return "", err
@@ -569,7 +629,7 @@ func installWithProgress(r remoteRunner, source fs.FS, gateway string, screen pa
 	// Keep the lock and rollback in one QNX shell. Pass the script over stdin
 	// so SSH only has to execute a short, fixed command.
 	progress(75, "Backing up and publishing the dashboard")
-	if _, err := r.run("/bin/sh -s", publicationScript(tx, selection...), 1024); err != nil {
+	if _, err := r.run("/bin/sh -s", menuTransactionScript(tx, entries), 1024); err != nil {
 		return tx, fmt.Errorf("publication was interrupted: %w", err)
 	}
 	verified := 0
@@ -750,6 +810,10 @@ done
 }
 
 func publicationScript(tx string, selection ...plugin) []byte {
+	return menuTransactionScript(tx, publicationEntries(selection))
+}
+
+func publicationEntries(selection []plugin) []string {
 	if len(selection) == 0 {
 		selection = apps
 	}
@@ -773,12 +837,12 @@ func publicationScript(tx string, selection ...plugin) []byte {
 			}
 		}
 	}
-	return menuTransactionScript(tx, names)
+	return names
 }
 
 func menuTransactionScript(tx string, names []string) []byte {
 	var script bytes.Buffer
-	fmt.Fprintf(&script, "root=%s\ntx=%s\nops=\"$tx/%s\"\napps='%s'\n", root, tx, fileOpsName, strings.Join(names, " "))
+	fmt.Fprintf(&script, "root=%s\ntx=%s\nops=\"$tx/%s\"\napps='%s'\nsettings='%s'\nlegacy=%s\n", root, tx, fileOpsName, strings.Join(names, " "), strings.Join(supraLinkSettings, " "), legacySlot)
 	script.WriteString(`lock="$root/GaugeDeck-install-lock"
 fail() { echo "$1" >&2; exit 1; }
 paths() {
@@ -850,14 +914,20 @@ for entry in $apps; do
         echo "$app"
         continue
     fi
-    if test "$app" = BoostDeck; then
-        for pref in tire-profile supralink.prefs; do
-            if test ! -e "$old/$pref" && test ! -L "$old/$pref"; then continue; fi
-            test -f "$old/$pref" && test ! -L "$old/$pref" ||
+    if test "$app" = SupraLink; then
+        for pref in $settings; do
+            # The previous SupraLink, or the one this transaction retired from
+            # the legacy BoostDeck slot.
+            from="$old/$pref"
+            if test ! -e "$from" && test ! -L "$from"; then
+                from="$tx/old-$legacy/$pref"
+                if test ! -e "$from" && test ! -L "$from"; then continue; fi
+            fi
+            test -f "$from" && test ! -L "$from" ||
                 fail "Cannot preserve $pref from a non-regular file."
             test ! -e "$stage/$pref" && test ! -L "$stage/$pref" ||
                 fail "$pref already exists in the staged app."
-            cat "$old/$pref" > "$stage/$pref" && chmod 644 "$stage/$pref" ||
+            cat "$from" > "$stage/$pref" && chmod 644 "$stage/$pref" ||
                 fail "Could not preserve $pref."
         done
     fi

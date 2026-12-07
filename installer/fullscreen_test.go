@@ -76,11 +76,11 @@ func TestReleaseSelections(t *testing.T) {
 			}
 		}
 		script := string(publicationScript("/fixture", selected...))
-		if strings.Contains(script, " BoostDeck:") || strings.Contains(script, " HudTest:") {
+		if strings.Contains(script, " SupraLink:") || strings.Contains(script, " HudTest:") {
 			t.Fatal("full-screen transaction touched a custom slot")
 		}
 	}
-	custom, err := installMenus(request{Apps: []string{"BoostDeck", "HudTest"}})
+	custom, err := installMenus(request{Apps: []string{"SupraLink", "HudTest"}})
 	if err != nil || len(custom) != 2 || customTarget("NBTevo_T24081I", panel{1280, 480}, custom) != nil ||
 		customTarget("NBTevo_T24081I", panel{1920, 720}, custom) == nil || customTarget("NBTevo_Y24073J", panel{1280, 480}, custom) == nil {
 		t.Fatal("unexpected Supra target selection", custom, err)
@@ -117,7 +117,7 @@ func TestSupraLinkFullTransaction(t *testing.T) {
 	dir := shellFixtureDir(t)
 	fixture := shellFixture{dir: dir}
 	for _, plan := range []request{
-		{Fullscreen: true, Apps: []string{"BoostDeck", "HudTest", "MhdMaps"}},
+		{Fullscreen: true, Apps: []string{"SupraLink", "HudTest", "MhdMaps"}},
 		{Fullscreen: true, Apps: []string{"Bootmod3Suite"}},
 	} {
 		selected, err := installMenus(plan)
@@ -134,7 +134,7 @@ func TestSupraLinkFullTransaction(t *testing.T) {
 			}
 		}
 	}
-	for _, name := range []string{"BoostDeck", "HudTest", "ID6FullBoostDeck", "ID6FullBootmod3Suite"} {
+	for _, name := range []string{"SupraLink", "HudTest", "ID6FullBoostDeck", "ID6FullBootmod3Suite"} {
 		if _, err := os.Stat(filepath.Join(dir, "Plugins", name, name+".manifest")); err != nil {
 			t.Fatal(name, err)
 		}

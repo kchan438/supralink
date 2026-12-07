@@ -1,6 +1,6 @@
 # SupraLink installer
 
-Installs the six-page SupraLink dashboard for NBTevo_T24081I and the 1280 × 480 panel. SupraLink uses its historical BoostDeck plugin directory.
+Installs the six-page SupraLink dashboard for NBTevo_T24081I and the 1280 × 480 panel. SupraLink has its own plugin folder, `SupraLink`, and connector 130, so BoostDeck and the other iDriveDeck apps stay installed beside it. If an earlier SupraLink release occupies the BoostDeck folder, the installer moves it into the transaction backup and carries its settings over. A stock BoostDeck in that folder is left alone. If SupraLink was installed with NBTApps, update or remove it in the NBTApps app instead.
 
 ## Prepare for an offline installation
 
@@ -18,7 +18,7 @@ Downloading a release also refreshes the firmware compatibility chart from the d
 
 | Result | Next step |
 | --- | --- |
-| The check succeeds and **Install SupraLink** is available | Confirm the firmware and display. Continue below when ready to replace the dashboard in the BoostDeck slot. |
+| The check succeeds and **Install SupraLink** is available | Confirm the firmware and display. Continue below when ready to install or update SupraLink. |
 | Firmware or display falls outside the dashboard target | Keep your current setup. Save the report if you want to help verify this configuration. |
 | Framework hashes differ from the expected pair | Repeat the check. If the mismatch repeats, report both hashes with the selected release, model year, and market. |
 | The framework pair is unknown | Use **Find matching reports**. With both hashes available, **Prepare GitHub report** opens the details for you to review and submit. |

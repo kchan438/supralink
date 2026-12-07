@@ -106,7 +106,7 @@ func TestSupraDashboardPreflightAndReporting(t *testing.T) {
 					t.Fatal("ran gateway check before approval")
 				}
 				return in.Head, nil
-			}, plugin{name: "BoostDeck"})
+			}, plugin{name: "SupraLink"})
 			if result.Ready != tc.ready || !strings.Contains(result.Result, tc.wantMessage) {
 				t.Fatalf("%+v", result)
 			}

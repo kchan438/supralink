@@ -22,7 +22,7 @@ func TestOfflineReleaseAndChart(t *testing.T) {
 	var buf bytes.Buffer
 	z := zip.NewWriter(&buf)
 	for _, name := range dashboardFiles {
-		w, err := z.Create("SupraLink/payload/BoostDeck/" + name)
+		w, err := z.Create("SupraLink/" + dashboardPayload + name)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -101,7 +101,7 @@ func TestOfflineReleaseAndChart(t *testing.T) {
 		t.Fatal("download changed install approvals")
 	}
 	for _, name := range dashboardFiles {
-		data, err := fs.ReadFile(b.source, "payload/BoostDeck/"+name)
+		data, err := fs.ReadFile(b.source, dashboardPayload+name)
 		if err != nil || string(data) != "downloaded "+name {
 			t.Fatal(name, err)
 		}
@@ -125,10 +125,10 @@ func TestOfflineReleaseAndChart(t *testing.T) {
 	if _, err := offline.build("../1"); err == nil {
 		t.Fatal("accepted path selector")
 	}
-	if err := os.WriteFile(filepath.Join(store.root, "releases", "1", "payload", "BoostDeck", dashboardFiles[0]), []byte("changed"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(store.root, "releases", "1", "payload", "SupraLink", dashboardFiles[0]), []byte("changed"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(filepath.Join(store.root, "releases", "1", "payload", "BoostDeck", dashboardFiles[1])); err != nil {
+	if err := os.Remove(filepath.Join(store.root, "releases", "1", "payload", "SupraLink", dashboardFiles[1])); err != nil {
 		t.Fatal(err)
 	}
 	if view := offline.view(""); len(view.Saved) != 1 || view.PreferredID != "1" {
@@ -139,7 +139,7 @@ func TestOfflineReleaseAndChart(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range dashboardFiles {
-		got, err := os.ReadFile(filepath.Join(store.root, "releases", "1", "payload", "BoostDeck", name))
+		got, err := os.ReadFile(filepath.Join(store.root, "releases", "1", "payload", "SupraLink", name))
 		if err != nil || string(got) != "downloaded "+name {
 			t.Fatalf("repair %s: %v", name, err)
 		}
@@ -148,7 +148,7 @@ func TestOfflineReleaseAndChart(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, dashboardArchive), []byte("damaged ZIP"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(filepath.Join(dir, "payload", "BoostDeck", dashboardFiles[0])); err != nil {
+	if err := os.Remove(filepath.Join(dir, "payload", "SupraLink", dashboardFiles[0])); err != nil {
 		t.Fatal(err)
 	}
 	if view := offline.view(""); len(view.Saved) != 0 || view.PreferredID != "" || !strings.Contains(view.Message, "v1") {
@@ -158,7 +158,7 @@ func TestOfflineReleaseAndChart(t *testing.T) {
 		t.Fatal("used damaged ZIP for repair")
 	}
 	// A concurrent cache repair or loss after verification cannot change a running install.
-	data, err := fs.ReadFile(repaired.source, "payload/BoostDeck/"+dashboardFiles[0])
+	data, err := fs.ReadFile(repaired.source, dashboardPayload+dashboardFiles[0])
 	if err != nil || string(data) != "downloaded "+dashboardFiles[0] {
 		t.Fatal("verified build changed on disk", err)
 	}
@@ -196,7 +196,7 @@ func TestLegacyDownloadExtractsVerifiedDashboard(t *testing.T) {
 		t.Fatal("installer ZIP not preserved", err)
 	}
 	srv.Close()
-	dir := filepath.Join(store.root, "releases", "3", "payload", "BoostDeck")
+	dir := filepath.Join(store.root, "releases", "3", "payload", "SupraLink")
 	if err := os.RemoveAll(dir); err != nil {
 		t.Fatal(err)
 	}
@@ -234,11 +234,30 @@ func TestLegacyDownloadRejectsMissingFile(t *testing.T) {
 	}))
 	defer srv.Close()
 	store := offlineStore{root: t.TempDir(), api: srv.URL, client: srv.Client(), releases: []releaseOption{{ID: "3", Tag: "v3", Digest: digest(buf.Bytes())}}}
-	if err := store.download(context.Background(), "3"); err == nil || !strings.Contains(err.Error(), "libBoostDeck.so") {
+	if err := store.download(context.Background(), "3"); err == nil || !strings.Contains(err.Error(), "libSupraLink.so") {
 		t.Fatalf("missing embedded file: %v", err)
 	}
 	if view := store.view(""); len(view.Saved) != 0 {
 		t.Fatalf("partial cache visible: %+v", view)
+	}
+}
+
+func TestDownloadRejectsReleaseForTheBoostDeckFolder(t *testing.T) {
+	// Releases before SupraLink had its own folder carried payload/BoostDeck.
+	var buf bytes.Buffer
+	z := zip.NewWriter(&buf)
+	for _, name := range []string{"BoostDeck.manifest", "BoostDeck.xml", "libBoostDeck.so"} {
+		w, err := z.Create("SupraLink/payload/BoostDeck/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fmt.Fprint(w, "old "+name)
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readDashboardArchive(buf.Bytes(), dashboardFiles); err == nil || !strings.Contains(err.Error(), "BoostDeck folder") {
+		t.Fatalf("accepted a release for the BoostDeck folder: %v", err)
 	}
 }
 
@@ -272,7 +291,7 @@ func legacyFixture(t *testing.T, names []string) []byte {
 	section := make([]byte, sectionSize)
 	next := 48 * len(names)
 	for i, name := range names {
-		path := "payload/BoostDeck/" + name
+		path := dashboardPayload + name
 		data := "released " + name
 		rec := section[i*48:]
 		binary.LittleEndian.PutUint64(rec, uint64(sectionVA+next))

@@ -43,7 +43,7 @@ func installMenus(in request) ([]plugin, error) {
 		}
 		seen[name] = true
 		switch name {
-		case "BoostDeck", "HudTest":
+		case apps[0].name, "HudTest":
 			app, err := choose([]string{name})
 			if err != nil {
 				return nil, err
@@ -88,7 +88,7 @@ func installMenus(in request) ([]plugin, error) {
 
 func customTarget(version string, screen panel, selection []plugin) error {
 	for _, app := range selection {
-		if (app.name == "HudTest" || app.name == "BoostDeck") && (version != "NBTevo_T24081I" || screen != (panel{1280, 480})) {
+		if (app.name == "HudTest" || app.name == apps[0].name) && (version != "NBTevo_T24081I" || screen != (panel{1280, 480})) {
 			return errors.New("This dashboard targets NBTevo_T24081I with a 1280 × 480 display.")
 		}
 	}

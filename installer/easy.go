@@ -77,7 +77,7 @@ func bundledBuild() dashboardBuild {
 
 func perform(in request, build dashboardBuild) (response outcome) {
 	fail := func(err error) outcome { return outcome{Message: err.Error()} }
-	if in.EntryNav || in.Fullscreen || in.Uninstall || len(in.Apps) != 1 || in.Apps[0] != "BoostDeck" {
+	if in.EntryNav || in.Fullscreen || in.Uninstall || len(in.Apps) != 1 || in.Apps[0] != apps[0].name {
 		return fail(errors.New("This installer supports only the SupraLink dashboard."))
 	}
 	selection, err := installMenus(in)

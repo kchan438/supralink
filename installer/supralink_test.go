@@ -11,13 +11,53 @@ import (
 
 func TestSupraLinkDashboardOnly(t *testing.T) {
 	entries, err := bundled.ReadDir("payload")
-	if err != nil || len(entries) != 2 || entries[0].Name() != "BoostDeck" || entries[1].Name() != "tools" {
+	if err != nil || len(entries) != 2 || entries[0].Name() != "SupraLink" || entries[1].Name() != "tools" {
 		t.Fatalf("unexpected dashboard package contents: %v, %v", entries, err)
 	}
-	for _, in := range []request{{Apps: []string{"ID6FullBoostDeck"}}, {Apps: []string{"HudTest"}},
-		{Apps: []string{"BoostDeck"}, EntryNav: true}, {Apps: []string{"BoostDeck"}, Fullscreen: true}} {
+	for _, in := range []request{{Apps: []string{"ID6FullBoostDeck"}}, {Apps: []string{"HudTest"}}, {Apps: []string{"BoostDeck"}},
+		{Apps: []string{"SupraLink"}, EntryNav: true}, {Apps: []string{"SupraLink"}, Fullscreen: true}} {
 		if !strings.Contains(perform(in, bundledBuild()).Message, "only the SupraLink dashboard") {
 			t.Fatalf("did not reject unrelated installer request: %+v", in)
+		}
+	}
+	if apps[0].name != "SupraLink" || apps[0].worker != "supralink-collector-qnx" || apps[0].connector != "130" {
+		t.Fatalf("unexpected SupraLink slot: %+v", apps[0])
+	}
+}
+
+// writePlugin creates a plugin folder with a manifest and the given files.
+func writePlugin(t *testing.T, dir, name, connector string, files map[string][]byte) string {
+	t.Helper()
+	slot := filepath.Join(dir, "Plugins", name)
+	if err := os.MkdirAll(slot, 0755); err != nil {
+		t.Fatal(err)
+	}
+	manifest := fmt.Sprintf("<plugin><name>%s</name><config><dependencies><pluginAppConnector><id>%s</id></pluginAppConnector></dependencies></config></plugin>", name, connector)
+	if err := os.WriteFile(filepath.Join(slot, name+".manifest"), []byte(manifest), 0644); err != nil {
+		t.Fatal(err)
+	}
+	for file, contents := range files {
+		if err := os.WriteFile(filepath.Join(slot, file), contents, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return slot
+}
+
+// supraLinkSettingsFixture holds one file for each setting SupraLink keeps.
+func supraLinkSettingsFixture(prefs []byte) map[string][]byte {
+	return map[string][]byte{
+		"tire-profile": prefs, "supralink.prefs": {0x06, 1, 0, 0}, "warning-limits": bytes.Repeat([]byte{1}, 32),
+		"bar-colors": {2, 0, 0, 0}, "value-display": {4, 0, 0, 0}, "peak-markers": {1, 0, 0, 0},
+	}
+}
+
+func checkFiles(t *testing.T, base string, want map[string][]byte) {
+	t.Helper()
+	for file, contents := range want {
+		got, err := os.ReadFile(filepath.Join(base, file))
+		if err != nil || !bytes.Equal(got, contents) {
+			t.Fatalf("%s in %s: got %x, want %x, error %v", file, base, got, contents, err)
 		}
 	}
 }
@@ -30,20 +70,9 @@ func TestSupraLinkUpgradeRetainsDashboardAndTireSettings(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := shellFixtureDir(t)
-			slot := filepath.Join(dir, "Plugins", "BoostDeck")
-			if err := os.MkdirAll(slot, 0755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(filepath.Join(slot, "BoostDeck.manifest"), []byte("<plugin><name>BoostDeck</name></plugin>"), 0644); err != nil {
-				t.Fatal(err)
-			}
-			settings := map[string][]byte{"tire-profile": prefs, "supralink.prefs": {0x06, 1, 0, 0}}
-			for file, contents := range settings {
-				if err := os.WriteFile(filepath.Join(slot, file), contents, 0600); err != nil {
-					t.Fatal(err)
-				}
-			}
-			stale := []string{"supralink.prefs.tmp", "tire-profile.aBc123"}
+			settings := supraLinkSettingsFixture(prefs)
+			slot := writePlugin(t, dir, "SupraLink", "130", settings)
+			stale := []string{"supralink.prefs.tmp", "tire-profile.aBc123", "bar-colors.tmp"}
 			for _, file := range stale {
 				if err := os.WriteFile(filepath.Join(slot, file), []byte("interrupted write"), 0600); err != nil {
 					t.Fatal(err)
@@ -63,14 +92,8 @@ func TestSupraLinkUpgradeRetainsDashboardAndTireSettings(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, base := range []string{slot, filepath.Join(dir, filepath.Base(tx), "old-BoostDeck")} {
-				for file, want := range settings {
-					got, err := os.ReadFile(filepath.Join(base, file))
-					if err != nil || !bytes.Equal(got, want) {
-						t.Fatalf("%s in %s: got %x, want %x, error %v", file, base, got, want, err)
-					}
-				}
-			}
+			checkFiles(t, slot, settings)
+			checkFiles(t, filepath.Join(dir, filepath.Base(tx), "old-SupraLink"), settings)
 			for _, file := range stale {
 				if _, err := os.Lstat(filepath.Join(slot, file)); !os.IsNotExist(err) {
 					t.Fatalf("temporary file %s in the new slot: %v", file, err)
@@ -80,40 +103,120 @@ func TestSupraLinkUpgradeRetainsDashboardAndTireSettings(t *testing.T) {
 	}
 }
 
-func TestSupraLinkUpgradeRollsBackUnsafeTireSettings(t *testing.T) {
+func TestSupraLinkMovesOutOfTheBoostDeckFolder(t *testing.T) {
 	dir := shellFixtureDir(t)
-	slot := filepath.Join(dir, "Plugins", "BoostDeck")
-	if err := os.MkdirAll(slot, 0755); err != nil {
+	settings := supraLinkSettingsFixture([]byte("bridgestone-potenza-re-71rz"))
+	files := map[string][]byte{"BoostDeck.xml": []byte(`<?xml version='1.0' encoding='utf-8'?><pluginApps><pluginApp text="SupraLink"/></pluginApps>`)}
+	for name, contents := range settings {
+		files[name] = contents
+	}
+	writePlugin(t, dir, "BoostDeck", "100", files)
+	tx, err := install(shellFixture{dir: dir}, bundled, "169.254.76.53", panel{1280, 480}, false, apps[0])
+	if err != nil {
 		t.Fatal(err)
 	}
-	manifest := filepath.Join(slot, "BoostDeck.manifest")
-	const original = "<plugin><name>BoostDeck</name></plugin>"
-	if err := os.WriteFile(manifest, []byte(original), 0644); err != nil {
+	if _, err := os.Lstat(filepath.Join(dir, "Plugins", "BoostDeck")); !os.IsNotExist(err) {
+		t.Fatalf("SupraLink is still in the BoostDeck folder: %v", err)
+	}
+	checkFiles(t, filepath.Join(dir, filepath.Base(tx), "old-BoostDeck"), files)
+	checkFiles(t, filepath.Join(dir, "Plugins", "SupraLink"), settings)
+}
+
+func TestSupraLinkInstallsNextToBoostDeck(t *testing.T) {
+	dir := shellFixtureDir(t)
+	stock := map[string][]byte{
+		"BoostDeck.xml":   []byte(`<?xml version='1.0' encoding='utf-8'?><pluginApps><pluginApp text="BoostDeck"/></pluginApps>`),
+		"supralink.prefs": {1, 0, 0, 0},
+	}
+	boost := writePlugin(t, dir, "BoostDeck", "100", stock)
+	tx, err := install(shellFixture{dir: dir}, bundled, "169.254.76.53", panel{1280, 480}, false, apps[0])
+	if err != nil {
 		t.Fatal(err)
 	}
-	settings := filepath.Join(slot, "tire-profile")
-	if err := os.Symlink(manifest, settings); err != nil {
+	checkFiles(t, boost, stock)
+	if _, err := os.Lstat(filepath.Join(dir, filepath.Base(tx), "old-BoostDeck")); !os.IsNotExist(err) {
+		t.Fatalf("BoostDeck was moved: %v", err)
+	}
+	// BoostDeck's own files are not SupraLink's settings.
+	if _, err := os.Lstat(filepath.Join(dir, "Plugins", "SupraLink", "supralink.prefs")); !os.IsNotExist(err) {
+		t.Fatalf("copied a file from BoostDeck: %v", err)
+	}
+	if got, err := os.ReadDir(filepath.Join(dir, "Plugins")); err != nil || len(got) != 2 {
+		t.Fatalf("expected BoostDeck and SupraLink: %v, %v", got, err)
+	}
+}
+
+func TestSupraLinkUpgradeRollsBackUnsafeTireSettings(t *testing.T) {
+	for _, folder := range []string{"SupraLink", "BoostDeck"} {
+		t.Run(folder, func(t *testing.T) {
+			dir := shellFixtureDir(t)
+			connector := map[string]string{"SupraLink": "130", "BoostDeck": "100"}[folder]
+			files := map[string][]byte{}
+			if folder == "BoostDeck" {
+				files["BoostDeck.xml"] = []byte(`<pluginApps><pluginApp text="SupraLink"/></pluginApps>`)
+			}
+			slot := writePlugin(t, dir, folder, connector, files)
+			manifest := filepath.Join(slot, folder+".manifest")
+			original, err := os.ReadFile(manifest)
+			if err != nil {
+				t.Fatal(err)
+			}
+			settings := filepath.Join(slot, "tire-profile")
+			if err := os.Symlink(manifest, settings); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := install(shellFixture{dir: dir}, bundled, "169.254.76.53", panel{1280, 480}, false, apps[0]); err == nil {
+				t.Fatal("upgrade followed or discarded a tire settings symlink")
+			}
+			if got, err := os.ReadFile(manifest); err != nil || !bytes.Equal(got, original) {
+				t.Fatalf("previous plugin not restored: %q, %v", got, err)
+			}
+			if got, err := os.Readlink(settings); err != nil || got != manifest {
+				t.Fatalf("original link not restored: %q, %v", got, err)
+			}
+			if folder == "BoostDeck" {
+				if _, err := os.Lstat(filepath.Join(dir, "Plugins", "SupraLink")); !os.IsNotExist(err) {
+					t.Fatalf("SupraLink was published after the rollback: %v", err)
+				}
+			}
+		})
+	}
+}
+
+func TestSupraLinkLeavesAnNBTAppsInstallAlone(t *testing.T) {
+	dir := shellFixtureDir(t)
+	saved := nbtappsPackage
+	nbtappsPackage = filepath.Join(t.TempDir(), "com.github.kchan438.supralink")
+	defer func() { nbtappsPackage = saved }()
+	if err := os.Mkdir(nbtappsPackage, 0755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := install(shellFixture{dir: dir}, bundled, "169.254.76.53", panel{1280, 480}, false, apps[0]); err == nil {
-		t.Fatal("upgrade followed or discarded a tire settings symlink")
+	slot := writePlugin(t, dir, "SupraLink", "130", map[string][]byte{"supralink.prefs": {1, 0, 0, 0}})
+	if _, err := install(shellFixture{dir: dir}, bundled, "169.254.76.53", panel{1280, 480}, false, apps[0]); err == nil || !strings.Contains(err.Error(), "NBTApps") {
+		t.Fatalf("installed over an NBTApps package: %v", err)
 	}
-	if got, err := os.ReadFile(manifest); err != nil || string(got) != original {
-		t.Fatalf("previous plugin not restored: %q, %v", got, err)
+	checkFiles(t, slot, map[string][]byte{"supralink.prefs": {1, 0, 0, 0}})
+	if leftovers, err := filepath.Glob(filepath.Join(dir, "GaugeDeck-*")); err != nil || len(leftovers) != 0 {
+		t.Fatalf("refused install left a transaction: %v, %v", leftovers, err)
 	}
-	if got, err := os.Readlink(settings); err != nil || got != manifest {
-		t.Fatalf("original link not restored: %q, %v", got, err)
+}
+
+func TestSupraLinkConnectorMustBeFree(t *testing.T) {
+	dir := shellFixtureDir(t)
+	writePlugin(t, dir, "OtherApp", "130", nil)
+	if _, err := install(shellFixture{dir: dir}, bundled, "169.254.76.53", panel{1280, 480}, false, apps[0]); err == nil || !strings.Contains(err.Error(), "connector 130") {
+		t.Fatalf("installed with a connector in use: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "Plugins", "SupraLink")); !os.IsNotExist(err) {
+		t.Fatalf("SupraLink was published: %v", err)
 	}
 }
 
 func TestSupraLinkPackage(t *testing.T) {
 	dir := shellFixtureDir(t)
-	slot := filepath.Join(dir, "Plugins", "BoostDeck")
-	if err := os.MkdirAll(slot, 0755); err != nil {
-		t.Fatal(err)
-	}
-	original := []byte("<plugin><name>BoostDeck</name></plugin>")
-	if err := os.WriteFile(filepath.Join(slot, "BoostDeck.manifest"), original, 0644); err != nil {
+	slot := writePlugin(t, dir, "SupraLink", "130", nil)
+	original, err := os.ReadFile(filepath.Join(slot, "SupraLink.manifest"))
+	if err != nil {
 		t.Fatal(err)
 	}
 	tx, err := install(shellFixture{dir: dir}, bundled, "169.254.76.53", panel{1280, 480}, false, apps[0])
@@ -127,14 +230,14 @@ func TestSupraLinkPackage(t *testing.T) {
 			t.Fatalf("unexpected contents for %s: %v", path, err)
 		}
 	}
-	check(filepath.Join(dir, filepath.Base(tx), "old-BoostDeck", "BoostDeck.manifest"), original)
+	check(filepath.Join(dir, filepath.Base(tx), "old-SupraLink", "SupraLink.manifest"), original)
 	check(filepath.Join(slot, "gateway-ip.txt"), []byte("169.254.76.53\n"))
-	files, err := bundled.ReadDir("payload/BoostDeck")
+	files, err := bundled.ReadDir("payload/SupraLink")
 	if err != nil || len(files) != 5 {
 		t.Fatalf("invalid embedded payload: %v", err)
 	}
 	for _, f := range files {
-		want, err := bundled.ReadFile("payload/BoostDeck/" + f.Name())
+		want, err := bundled.ReadFile("payload/SupraLink/" + f.Name())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -143,7 +246,7 @@ func TestSupraLinkPackage(t *testing.T) {
 	if got, err := os.ReadDir(filepath.Dir(slot)); err != nil || len(got) != 1 {
 		t.Fatal("unexpected change to another menu", err)
 	}
-	for _, other := range []request{{Apps: []string{"ShiftDeck"}}, {CarPlay: true}, {Apps: []string{"BoostDeck"}, Uninstall: true}, {Apps: []string{"ShiftDeck", "BoostDeck"}, Uninstall: true}, {Apps: []string{"ShiftDeck"}, Uninstall: true, CheckOnly: true}} {
+	for _, other := range []request{{Apps: []string{"ShiftDeck"}}, {CarPlay: true}, {Apps: []string{"SupraLink"}, Uninstall: true}, {Apps: []string{"ShiftDeck", "SupraLink"}, Uninstall: true}, {Apps: []string{"ShiftDeck"}, Uninstall: true, CheckOnly: true}} {
 		if _, err := installMenus(other); err == nil {
 			t.Fatalf("unexpectedly accepted out-of-scope operation: %+v", other)
 		}
