@@ -17,7 +17,7 @@ For a dashboard-only release, run `python tools/package-dashboard.py --payload b
 
 ## NBTApps
 
-SupraLink can also be installed from the [NBTApps](https://github.com/tom-pryor/nbtapps) phone app. `python3 tools/package-nbtapps.py --version VERSION --key KEY` builds the signed package and its catalogue record from `installer/payload/SupraLink`. [nbtapps/README.md](nbtapps/README.md) covers the package, its checks on the head unit and the release steps.
+SupraLink can also be installed from the [NBTApps](https://github.com/tom-pryor/nbtapps) phone app. `python3 tools/package-nbtapps.py --version VERSION --key KEY` builds the signed package and its catalogue record from `installer/payload/SupraLink`. Unlike the Windows installer, the package does not check the iDrive software version, so it installs on any ID6 software; SupraLink is tested on NBTevo_T24081I only. [nbtapps/README.md](nbtapps/README.md) covers the package, its checks on the head unit and the release steps.
 
 ## Development
 

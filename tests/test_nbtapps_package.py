@@ -12,8 +12,6 @@ root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "tools"))
 from dashboard_payload import DASHBOARD_FILES  # noqa: E402
 
-T24081I_FRAMEWORKS = {"libAppFramework.A.so": 51524, "libCoreFramework.A.so": 95312}
-
 
 class Manifest(unittest.TestCase):
     def test_places_the_dashboard_in_its_own_plugin_folder(self):
@@ -42,9 +40,6 @@ class Hooks(unittest.TestCase):
         self.unit = Path(temp.name) / "unit"
         self.plugins = self.unit / "var/opt/hmi/data/ID5/Plugins"
         self.plugins.mkdir(parents=True)
-        self.write("opt/sys/etc/nbt_version.txt", "BuildVersion=NBTevo_T24081I\n")
-        for name, size in T24081I_FRAMEWORKS.items():
-            self.write("opt/hmi/ID5/lib/" + name, "x" * size)
         self.screen("Screen 0\n  resolution: x=1280, y=480\n")
 
     def write(self, path, text):
@@ -67,23 +62,19 @@ class Hooks(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertIn(message, result.stdout)
 
-    def test_installs_on_t24081i_with_a_1280_by_480_display(self):
+    def test_installs_with_a_1280_by_480_display(self):
         result = self.run_hook("pre-install.sh")
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual(result.stdout, "")
         self.assertEqual(self.run_hook("pre-install.sh", "upgrade").returncode, 0)
 
-    def test_refuses_other_software(self):
-        self.write("opt/sys/etc/nbt_version.txt", "NBTevo_S19322I\n")
-        self.assertRefused("this head unit runs NBTevo_S19322I")
-        (self.unit / "opt/sys/etc/nbt_version.txt").unlink()
-        self.assertRefused("version could not be read")
-
-    def test_refuses_other_frameworks(self):
-        self.write("opt/hmi/ID5/lib/libCoreFramework.A.so", "x" * 95313)
-        self.assertRefused("libCoreFramework.A.so differs")
-        (self.unit / "opt/hmi/ID5/lib/libAppFramework.A.so").unlink()
-        self.assertRefused("libAppFramework.A.so differs")
+    def test_installs_on_any_idrive_6_software(self):
+        # The hook reads neither the software version nor the framework libraries.
+        self.write("opt/sys/etc/nbt_version.txt", "BuildVersion=NBTevo_S19322I\n")
+        self.write("opt/hmi/ID5/lib/libAppFramework.A.so", "x" * 1234)
+        result = self.run_hook("pre-install.sh")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(result.stdout, "")
 
     def test_refuses_another_display(self):
         self.screen("  resolution: x=1920, y=720\n")

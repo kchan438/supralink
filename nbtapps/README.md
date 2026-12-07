@@ -6,7 +6,7 @@ This folder holds what SupraLink's package needs. The archive itself is built by
 | File | What it is |
 | --- | --- |
 | `manifest.json` | The package manifest. The build fills in `version` and `contents`. |
-| `scripts/pre-install.sh` | Refuses the install on software other than NBTevo_T24081I, on other framework libraries, on a display the head unit reports as other than 1280 × 480, and while an older SupraLink is in BoostDeck's plugin folder. |
+| `scripts/pre-install.sh` | Refuses the install on a display the head unit reports as other than 1280 × 480, and while an older SupraLink is in BoostDeck's plugin folder. It does not check the iDrive software version or the framework libraries, so the package installs on any ID6 software. SupraLink is tested on NBTevo_T24081I only. |
 | `scripts/pre-remove.sh` | Deletes the settings SupraLink keeps in its plugin folder when the package is removed. NBTApps does not run it for an upgrade. |
 | `listing.json` | The catalogue entry for the pull request to [tom-pryor/nbtapps-packages](https://github.com/tom-pryor/nbtapps-packages). |
 
