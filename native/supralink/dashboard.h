@@ -10,18 +10,22 @@ enum channel { BOOST, RPM, PEDAL, BRAKE, AFR, INTAKE, OUTSIDE, OIL, COOLANT, TRA
                PRESSURE, RADIATOR, PUMP_TARGET, PUMP_ACTUAL, PUMP_AMPS, SPEED, MANIFOLD, CYL1, CYL2, CYL3, CYL4, CYL5, CYL6, IGN_OUTPUT, IGN_ACTUAL, IGN_TARGET, CHANNELS };
 #define BIT(ch) ((uint64_t)1 << (ch))
 #define WHEEL_BITS ((uint64_t)255 << FL_P)
-/* MHD_PAGE: the plugin asks the collector for the Overview set there (its
+/* Oil & Cooling shows the oil and the cooling readings side by side.
+ * MHD_PAGE: the plugin asks the collector for the Overview set there (its
  * engine speed gates Max Cooling), so the collector loop needs no new page. */
-enum { G_METER_PAGE = 5, MHD_PAGE = 6, LAST_PAGE = MHD_PAGE };
+enum { OVERVIEW_PAGE = 0, OIL_PAGE = 1, INTAKE_PAGE = 2, IGNITION_PAGE = 3,
+       G_METER_PAGE = 4, MHD_PAGE = 5, LAST_PAGE = MHD_PAGE };
+/* The cooling half of Oil & Cooling. These values change slowly, so they
+ * leave most of the link to engine speed and oil pressure (page_interval). */
+#define COOLING_BITS (BIT(COOLANT)|BIT(RADIATOR)|BIT(PUMP_TARGET)|BIT(PUMP_ACTUAL)|BIT(PUMP_AMPS)|BIT(SPEED))
 static inline uint64_t page_channels(unsigned page) {
     switch(page) {
-    case 0: return BIT(BOOST)|BIT(RPM)|BIT(AFR)|BIT(PRESSURE)|BIT(INTAKE)|
+    case OVERVIEW_PAGE: return BIT(BOOST)|BIT(RPM)|BIT(AFR)|BIT(PRESSURE)|BIT(INTAKE)|
                    BIT(OUTSIDE)|BIT(OIL)|BIT(COOLANT)|BIT(TRANS)|WHEEL_BITS;
     case MHD_PAGE: return BIT(RPM);
-    case 1: return BIT(PRESSURE)|BIT(RPM)|BIT(OIL);
-    case 2: return BIT(COOLANT)|BIT(RADIATOR)|BIT(PUMP_TARGET)|BIT(PUMP_ACTUAL)|BIT(PUMP_AMPS)|BIT(SPEED);
-    case 3: return BIT(INTAKE)|BIT(OUTSIDE)|BIT(MANIFOLD);
-    case 4: return ((BIT(IGN_TARGET)<<1)-BIT(CYL1));
+    case OIL_PAGE: return BIT(PRESSURE)|BIT(RPM)|BIT(OIL)|COOLING_BITS;
+    case INTAKE_PAGE: return BIT(INTAKE)|BIT(OUTSIDE)|BIT(MANIFOLD);
+    case IGNITION_PAGE: return ((BIT(IGN_TARGET)<<1)-BIT(CYL1));
     case G_METER_PAGE: return BIT(RPM)|BIT(PRESSURE);
     default: return 0;
     }
@@ -75,15 +79,25 @@ static inline void put(struct snapshot *s, unsigned ch, double value) {
     s->value[ch] = value;
 }
 struct scalar { unsigned channel, target, service, id, bytes, interval; };
+/* On Oil & Cooling the cooling values take a turn every two seconds; the
+ * collector stretches that further on MOST (cooling_interval_scale). */
+enum { COOLING_INTERVAL_MS = 2000 };
 static inline unsigned page_interval(unsigned page, const struct scalar *r,int grouped) {
     unsigned ch=r->channel;
-    if(page==0 && (ch==BOOST || ch==RPM || ch==PRESSURE)) return grouped ? 20 : 40;
-    if((page==1 || page==G_METER_PAGE) && ch==RPM) return 20;
-    if((page==1 || page==G_METER_PAGE) && ch==PRESSURE) return 50;
-    if(page==3 && ch==MANIFOLD) return 33;
-    if(page==4 && ch>=CYL1 && ch<=CYL6) return 20;
-    if(page==4 && ch>=IGN_OUTPUT && ch<=IGN_TARGET) return 100;
+    if(page==OVERVIEW_PAGE && (ch==BOOST || ch==RPM || ch==PRESSURE)) return grouped ? 20 : 40;
+    if((page==OIL_PAGE || page==G_METER_PAGE) && ch==RPM) return 20;
+    if((page==OIL_PAGE || page==G_METER_PAGE) && ch==PRESSURE) return 50;
+    if(page==OIL_PAGE && (COOLING_BITS & BIT(ch))) return COOLING_INTERVAL_MS;
+    if(page==INTAKE_PAGE && ch==MANIFOLD) return 33;
+    if(page==IGNITION_PAGE && ch>=CYL1 && ch<=CYL6) return 20;
+    if(page==IGNITION_PAGE && ch>=IGN_OUTPUT && ch<=IGN_TARGET) return 100;
     return r->interval;
+}
+/* A MOST read takes about 300 ms. Six cooling reads every two seconds would
+ * hold most of that link, so there they wait four times as long and engine
+ * speed and oil pressure keep about half of the link. */
+static inline unsigned cooling_interval_scale(unsigned page,unsigned ch,int on_most) {
+    return on_most && page==OIL_PAGE && (COOLING_BITS & BIT(ch)) ? 4 : 1;
 }
 /* supra-can origin/main 351aeee: config/pids.json, diagnostic_readings.json.
  * Keep temperatures in Celsius until the last display conversion. */

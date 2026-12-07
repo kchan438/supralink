@@ -95,26 +95,26 @@ def g_meter_replay(executable):
         threading.Thread(target=server.serve_forever, daemon=True).start()
         with subprocess.Popen([executable], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as child:
             try:
-                child.stdin.write(bytes([5]))
-                sample(5, 1, 1, rpm, rpm)
-                sample(5, 1, 1, pressure, group)
-                t1, values = sample(5, 1, 1, group, group)
+                child.stdin.write(bytes([4]))
+                sample(4, 1, 1, rpm, rpm)
+                sample(4, 1, 1, pressure, group)
+                t1, values = sample(4, 1, 1, group, group)
                 assert values[1] == 5850 and round(values[18], 1) == 62.4
-                t2, repeated = sample(5, 1, 1, group, group)
+                t2, repeated = sample(4, 1, 1, group, group)
                 assert t2 > t1 and repeated == values
                 server.oil_reply = bytes.fromhex("62 4807 ffff 4436 0a43")
-                _, values = sample(5, 1, 1, group, pressure)
+                _, values = sample(4, 1, 1, group, pressure)
                 assert round(values[18], 1) == 38.1
 
-                child.stdin.write(bytes([4, 5, 5]))
-                sample(5, 4, 1, group, pressure)
+                child.stdin.write(bytes([3, 4, 4]))
+                sample(4, 4, 1, group, pressure)
                 server.disconnect = True
                 server.oil_reply = bytes.fromhex("7f 22 31")
                 # First individual read on the new link cannot retain old pressure.
-                sample(5, 4, 2, rpm, rpm)
-                sample(5, 4, 2, pressure, group)
-                sample(5, 4, 2, rpm, group)
-                sample(5, 4, 2, pressure, group)
+                sample(4, 4, 2, rpm, rpm)
+                sample(4, 4, 2, pressure, group)
+                sample(4, 4, 2, rpm, group)
+                sample(4, 4, 2, pressure, group)
             finally:
                 child.terminate()
                 server.shutdown()
@@ -285,8 +285,8 @@ def main(executable, reference=None):
             set_phase(0)
             # Every page must publish exactly its own dependencies. Return to
             # Overview to exercise wheel identity and cache re-acquisition.
-            for page,indices in ((1,[1,7,18]),(2,[8,19,20,21,22,23]),
-                                 (3,[5,6,24]),(4,range(25,34)),(5,[1,18]),(0,[])):
+            for page,indices in ((1,[1,7,18,8,19,20,21,22,23]),(2,[5,6,24]),
+                                 (3,range(25,34)),(4,[1,18]),(0,[])):
                 child.stdin.write(bytes([page]))
                 mask=sum(1<<i for i in indices) if page else expected
                 _,v=receive(receiver,lambda bits,v: bits==mask)

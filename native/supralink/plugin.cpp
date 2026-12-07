@@ -490,6 +490,14 @@ class SupraLink: public bmw::PluginApp {
         boostArcNeedsPublish=false;
     }
     bool fahrenheit(unsigned bit) const { return !(preferences.bits & (1u<<bit)); }
+    // The Fahrenheit/Celsius bit of a topic page (action 53): Oil & Cooling keeps the bit of
+    // the former Oil page, Intake its own; bit 9 of the former Coolant page is unused.
+    static unsigned unitBit(unsigned page) { return page==OIL_PAGE?8:page==INTAKE_PAGE?10:0; }
+    // Topic pages without their own bit (G meter, MHD+) follow Units.
+    bool pageFahrenheit() const {
+        const unsigned bit=unitBit(unsigned(topics.page));
+        return bit?fahrenheit(bit):!barUnit();
+    }
     // A marker above a footer tab while one of its values is beyond a limit
     // (blinking) and afterwards until the tab is opened: steady after amber,
     // still blinking after red.
@@ -538,7 +546,7 @@ class SupraLink: public bmw::PluginApp {
                 view.rpm.value=view.rpm.valid?data.value[RPM]:0;
             }
             const bool showMhd=topics.page==MHD_PAGE;
-            if(topics.render(data,showMhd?!barUnit():fahrenheit(7+topics.page),now,showMeter?&view:0,
+            if(topics.render(data,pageFahrenheit(),now,showMeter?&view:0,
                              showMhd?&mhd:0)) {
                 if(fullscreen.active()) {
                     fullscreen.indexed(150,topics::WIDTH,topics::HEIGHT,topics.raw,topics::palette,0);
@@ -792,7 +800,7 @@ public:
         if((previous==0)!=(page==0))
             for(unsigned i=0;i<7;++i) setProperty(320+i,3,bmw::Parcel(page==0));
         for(unsigned i=0;i<4;++i) {
-            const int owner=i<2?int(i)+1:3;
+            const int owner=i<2?int(OIL_PAGE):int(INTAKE_PAGE);
             if(previous==owner || page==owner) setProperty(360+i,3,bmw::Parcel(page==owner));
         }
         // MHD+ tiles take touches only on their page.
@@ -833,13 +841,16 @@ public:
         }
         if(A && !footerFocus.enabled()) return true;
         if(A==13) {
-            if(topics.page>0 && topics.page<=3) {
-                preferences.bits^=1u<<(7+topics.page); save(); topics.force=true; refresh(now);
+            if(const unsigned bit=unitBit(unsigned(topics.page))) {
+                preferences.bits^=1u<<bit; save(); topics.force=true; refresh(now);
             }
             return true;
         }
         if(A>=8) {
-            const unsigned page=A==14?G_METER_PAGE:A==17?MHD_PAGE:A-8;
+            // Tabs: 48 Home, 49 Oil & Cooling, 51 Intake, 52 Cylinders, 54 G meter,
+            // 57 MHD+. 50 opened the former Coolant page and now opens Oil & Cooling.
+            const unsigned page=A==8?OVERVIEW_PAGE:A<=10?OIL_PAGE:A==11?INTAKE_PAGE:A==12?IGNITION_PAGE:
+                                A==14?G_METER_PAGE:MHD_PAGE;
             footerFocus.takeFocus();
             select(page);
             focusPage();
@@ -1130,10 +1141,10 @@ public:
         TIRE_CHOICE(0); TIRE_CHOICE(1); TIRE_CHOICE(2); TIRE_CHOICE(3); TIRE_CHOICE(4);
 #undef TIRE_CHOICE
 #define FOCUS(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::focus<i> >; addHandler(350+i,1,h)
-        FOCUS(0); FOCUS(1); FOCUS(2); FOCUS(3); FOCUS(4); FOCUS(5); FOCUS(6);
+        FOCUS(0); FOCUS(1); FOCUS(2); FOCUS(3); FOCUS(4); FOCUS(5);
 #undef FOCUS
 #define ROTARY(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::rotarySelect<i> >; addHandler(2480+i,h)
-        ROTARY(0); ROTARY(1); ROTARY(2); ROTARY(3); ROTARY(4); ROTARY(5); ROTARY(6);
+        ROTARY(0); ROTARY(1); ROTARY(2); ROTARY(3); ROTARY(4); ROTARY(5);
 #undef ROTARY
         ++generation; schedule(); return true;
     }

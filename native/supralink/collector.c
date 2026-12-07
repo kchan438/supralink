@@ -106,9 +106,9 @@ static int channel_index(unsigned ch) {
 }
 
 static uint64_t fast_group(unsigned page) {
-    if(page==0) return BIT(BOOST)|BIT(RPM)|BIT(PRESSURE);
-    if(page==1 || page==G_METER_PAGE) return BIT(RPM)|BIT(PRESSURE);
-    if(page==4) return (BIT(CYL6)<<1)-BIT(CYL1);
+    if(page==OVERVIEW_PAGE) return BIT(BOOST)|BIT(RPM)|BIT(PRESSURE);
+    if(page==OIL_PAGE || page==G_METER_PAGE) return BIT(RPM)|BIT(PRESSURE);
+    if(page==IGNITION_PAGE) return (BIT(CYL6)<<1)-BIT(CYL1);
     return 0;
 }
 
@@ -205,7 +205,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
     /* Drive watch (dashboard.h). watch_last records every read from either
      * source and spans page changes; last[] keeps the visible page's turns. */
     const uint64_t watch=watch_channels(on_most);
-    const unsigned cylinder_page=1u<<4;
+    const unsigned cylinder_page=1u<<IGNITION_PAGE;
     /* MOST reads take about 300 ms, so the watch reads there are rarer. */
     const unsigned watch_scale=on_most ? 4 : 1, busy_lend_ms=on_most ? 4000 : 2000;
     uint64_t watch_last[COUNT(channels)]={0}, watch_sweep_due=started+1000, watch_cost=0, busy_lend_at=started;
@@ -286,9 +286,10 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
             if(!(wanted & BIT(r->channel)) || (on_most && r->target!=0x12)) continue;
             /* Complete each individual sweep in cylinder order. Other ignition
              * readings earn turns between sweeps, outside the comparison window. */
-            if(sample.page==4 && !grouped && r->channel!=next_cylinder &&
+            if(sample.page==IGNITION_PAGE && !grouped && r->channel!=next_cylinder &&
                (next_cylinder!=CYL1 || r->channel<=CYL6)) continue;
-            unsigned interval=page_interval(sample.page,r,grouped);
+            unsigned interval=page_interval(sample.page,r,grouped)*
+                              cooling_interval_scale(sample.page,r->channel,on_most);
             if(interval<fastest) fastest=interval;
             uint64_t due=last[i]?last[i]+interval:started;
             if(due<earliest) earliest=due;
@@ -349,7 +350,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
             }
         }
         const int continuing=watch_follow>=0 || watch_cylinder;
-        const int visible_sweep=sample.page==4 && !grouped && next_cylinder!=CYL1;
+        const int visible_sweep=sample.page==IGNITION_PAGE && !grouped && next_cylinder!=CYL1;
         const int idle=!best && visible_due>=now+watch_cost;
         /* Overview with separate reads already shares its third turn
          * between all other gauges; it only lends idle gaps. */
@@ -370,7 +371,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
             int swept=0;
             read_channels=BIT(r->channel);
             if(r->channel==CYL1 && !(*disabled_groups & cylinder_page) && confirmed_groups) {
-                const uint64_t cylinders=fast_group(4);
+                const uint64_t cylinders=fast_group(IGNITION_PAGE);
                 int result=read_fast_group(link,cylinders,&sample,watch_last,now);
                 if(result<=0) {
                     /* The same rule as the Cylinder page's own group. */
@@ -461,7 +462,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                  * Stop grouping after three expensive replies. Relearn timing
                  * on each new link, keeping protocol refusals separate. */
                 uint64_t completed=bd_mono_ms(),elapsed=completed-now;
-                if(sample.page==4) {
+                if(sample.page==IGNITION_PAGE) {
                     /* A grouped reply has no per-DID acquisition times. Bound
                      * the maximum skew by the entire exchange duration. */
                     ignition.seen=0;
@@ -478,7 +479,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                     if(!single_cost[ch]) measured=0;
                 }
                 uint64_t group_only_values=sample.valid & group & ~single_values;
-                int lost_cylinder=sample.page==4 && (single_values & group & ~sample.valid);
+                int lost_cylinder=sample.page==IGNITION_PAGE && (single_values & group & ~sample.valid);
                 int costly=measured && elapsed>=40 && 10*elapsed>=9*separate;
                 if(!group_only_values && (costly || lost_cylinder)) {
                     if(++slow_groups>=3) costly_pages |= page_bit;
@@ -492,7 +493,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                     put(&sample,r->channel,v);
                     if(r->channel==SPEED) sample.speed_read=bd_mono_ms();
                 }
-                if(!on_most && (read_channels & (fast_group(0)|fast_group(4)))) {
+                if(!on_most && (read_channels & (fast_group(OVERVIEW_PAGE)|fast_group(IGNITION_PAGE)))) {
                     /* A negative reply still took a slot. Keep value coverage
                      * separate so timing never removes a grouped-only gauge. */
                     uint64_t elapsed=bd_mono_ms()-now;

@@ -1,10 +1,10 @@
-"""Draw SupraLink's own footer icons into artwork/footer-0..6.png.
+"""Draw SupraLink's own footer icons into artwork/footer-0..5.png.
 
 The footers come from the approved Qt pages (prototype/export_native.py). Two
 tab icons are drawn here instead, in the stroke weight and colours of the
 others: the cylinder of Cylinder Ignition (a liner with spark plug, spark,
 piston and connecting rod) and the engine control unit chip of MHD+. Every
-footer shows every tab, so each icon goes into all seven footers, highlighted
+footer shows every tab, so each icon goes into all six footers, highlighted
 in the footer of its own tab.
 
 Usage (Python with Pillow):  python3 footer_icons.py
@@ -18,7 +18,7 @@ from footer_layout import BUTTON_WIDTH, ICON_SIZE, TAB_ACTIONS, button_left
 ART = Path(__file__).with_name("artwork")
 WIDTH, ICON_TOP = 1172, 9
 IDLE, SELECTED = (128, 149, 158, 255), (120, 223, 255, 255)
-IGNITION_TAB, MHD_TAB = 4, 6
+IGNITION_TAB, MHD_TAB = 3, 5
 
 
 def _mask(draw, scale):

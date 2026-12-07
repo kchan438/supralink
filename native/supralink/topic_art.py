@@ -18,16 +18,17 @@ def export(out, font):
     def array(name,data):
         return "static const unsigned char "+name+"[]={\n"+",\n".join(
             ",".join(map(str,data[i:i+64])) for i in range(0,len(data),64))+"\n};\n"
-    imgs=[Image.open(ART/f"page-{i}.png").convert("RGB") for i in range(1,5)]
-    colors=Image.new("RGB",(WIDTH,HEIGHT*4))
+    imgs=[Image.open(ART/f"page-{i}.png").convert("RGB") for i in range(1,4)]
+    colors=Image.new("RGB",(WIDTH,HEIGHT*len(imgs)))
     for i,im in enumerate(imgs): colors.paste(im,(0,i*HEIGHT))
     reference=colors.quantize(colors=144)
-    palette=[0,0,0]+reference.getpalette()[:144*3]
+    # Pad to 144 entries so the ink indices stay fixed whatever the backplates hold.
+    palette=[0,0,0]+(reference.getpalette()[:144*3]+[0]*(144*3))[:144*3]
     inks=("b7cad9","00a9fa","39ca77","ffb020","ff4d4f","fafafa")
     for rgb in inks:
         for j in range(1,17):
             for v in bytes.fromhex(rgb): palette.append(round(v*j/16))
-    # Keep the four existing pages' palette and ink indices stable. Use the
+    # Keep the topic pages' palette and ink indices stable. Use the
     # remaining palette slots for the distance rings and their darker bands.
     for rgb in ("07151b","0a1c23","0c242c","709ba9","98c3d0","739fac","537782","c3dce4"):
         palette.extend(bytes.fromhex(rgb))
@@ -45,13 +46,13 @@ def export(out, font):
     g_reference=Image.new("P",(1,1))
     g_reference.putpalette(palette+[0]*(768-len(palette)))
     opaque=bytes(i if 0<i<len(palette)//3 else black+1 for i in range(256))
-    # The G-meter (5) and MHD+ (6) backplates use the full palette.
-    for n in (5,6):
+    # The G-meter (4) and MHD+ (5) backplates use the full palette.
+    for n in (4,5):
         g_indices=Image.open(ART/f"page-{n}.png").convert("RGB").quantize(
             palette=g_reference,dither=Image.Dither.NONE).tobytes()
         code+=array(f"background{n}",zlib.compress(g_indices.translate(opaque),9))
     code+='static const Backplate art[]={{0,0},'+','.join(
-        f'{{background{i},sizeof background{i}}}' for i in range(1,7))+'};\n'
+        f'{{background{i},sizeof background{i}}}' for i in range(1,6))+'};\n'
     face=ImageFont.truetype(font,64)
     mask=bytearray(); widths=[]
     for char in SYMBOLS:

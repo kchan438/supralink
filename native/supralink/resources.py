@@ -240,8 +240,9 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
                                   (43,(701,20,471,52)),(44,(701,76,471,52)),(45,(701,132,471,52)),(46,(701,190,471,202))]):
         props=component("button",320+j,*box,action=str(act),text=" ")
         ET.SubElement(props,"property",id="2",value="false")
-    # Temperature hit regions follow the visible topic cards.
-    for j,box in enumerate(((686,7,474,189),(12,7,615,386),(12,7,1148,225),(12,241,567,151))):
+    # Temperature hit regions follow the visible readings: the oil temperature
+    # row and the coolant and radiator rows of Oil & Cooling, then the Intake cards.
+    for j,box in enumerate(((12,188,568,52),(592,80,568,106),(12,7,1148,225),(12,241,567,151))):
         props=component("button",360+j,*box,action="53",text=" ")
         ET.SubElement(props,"property",id="2",value="false")
         ET.SubElement(props,"property",id="3",value="false")

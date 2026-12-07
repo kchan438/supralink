@@ -84,9 +84,34 @@ static void slowAndPartialTires() {
     assert(!hold.display(s,7001) && s.valid==BIT(FR_P));
 }
 
+// Oil & Cooling polls the cooling values every 2 s, and every 8 s on MOST.
+// They turn STALE after one and a half polls and expire after three.
+static void slowCooling(bool most) {
+    ReadingHold hold;
+    const unsigned poll=most ? 8000 : 2000;
+    snapshot s=packet(1000,OIL_PAGE);
+    if(most) s.recent_tires=SNAPSHOT_DME_MOST;
+    s.updated=BIT(COOLANT); put(&s,COOLANT,90); hold.observe(s);
+    snapshot d=s;
+    assert(!hold.display(d,1000+poll*3/2) && (d.valid&BIT(COOLANT)));
+    d=s;
+    assert(hold.display(d,1001+poll*3/2)==BIT(COOLANT) && d.value[COOLANT]==90);
+    d=s;
+    assert(hold.display(d,1000+poll*3)==BIT(COOLANT) && (d.valid&BIT(COOLANT)));
+    d=s;
+    assert(!hold.display(d,1001+poll*3) && !(d.valid&BIT(COOLANT)));
+    // Overview polls coolant every second and keeps the 3 s expiry.
+    s=packet(1000); s.updated=BIT(COOLANT); put(&s,COOLANT,90); hold.observe(s);
+    d=s;
+    assert(hold.display(d,4000)==BIT(COOLANT));
+    d=s;
+    assert(!hold.display(d,4001) && !(d.valid&BIT(COOLANT)));
+}
+
 int main() {
     checkOil(0); checkOil(1);
     lifecycle();
     slowAndPartialTires();
-    puts("PASS: per-reading fresh/stale/expiry, failed reads, recovery and generation boundaries");
+    slowCooling(false); slowCooling(true);
+    puts("PASS: per-reading fresh/stale/expiry, slow cooling polls, failed reads, recovery and generation boundaries");
 }

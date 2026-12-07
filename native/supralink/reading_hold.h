@@ -47,11 +47,15 @@ public:
             const scalar& r=channels[i];
             const unsigned ch=r.channel;
             const uint64_t bit=BIT(ch);
-            const unsigned interval=page_interval(page,&r,0);
+            // The poll period the collector uses for this page and link.
+            const unsigned interval=page_interval(page,&r,0)*cooling_interval_scale(page,ch,source!=0);
             // Allow half a poll period for scheduling, with 250 ms of jitter
             // for the fast group. One tunnel timeout can delay a reply for 2 s.
             const unsigned overdue=interval+interval/2<250 ? 250 : interval+interval/2;
-            const unsigned expiry=r.interval*3<2500 ? 2500 : r.interval*3;
+            // A reading polled less often than its own interval (the cooling
+            // half of Oil & Cooling) lasts three of its polls.
+            const unsigned held=r.interval*3<2500 ? 2500 : r.interval*3;
+            const unsigned expiry=interval*3>held ? interval*3 : held;
             if(!same || !at[ch] || now<at[ch] || now-at[ch]>expiry) {
                 out.valid&=~bit;
                 out.updated&=~bit;

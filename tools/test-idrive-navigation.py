@@ -16,7 +16,7 @@ from PIL import Image, ImageChops, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[1]
 NATIVE = ROOT / "native/supralink"
-PAGES = ("Overview", "Oil", "Cooling", "Intake", "Ignition", "G Meter")
+PAGES = ("Overview", "Oil & Cooling", "Intake", "Ignition", "G Meter", "MHD+")
 
 
 @dataclass(frozen=True)

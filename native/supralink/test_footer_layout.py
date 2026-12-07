@@ -82,7 +82,7 @@ class FooterLayoutTest(unittest.TestCase):
 
     def test_rotation_dispatches_selection_separately_from_a_press(self):
         actions = {a.get("id") for a in self.app.findall("actions/raAction")}
-        for page in range(7):
+        for page in range(6):
             with self.subTest(page=page):
                 button = self.app.find(f"hmiStates/hmiState[@id='100']/components/button[@id='{350 + page}']")
                 selection = button.get("selectAction")
@@ -94,18 +94,18 @@ class FooterLayoutTest(unittest.TestCase):
         buttons = self.app.findall("hmiStates/hmiState[@id='100']/components/button")
         targets = [button for button in buttons if button.find(
             "properties/property[@id='2'][@value='false']") is None]
-        self.assertEqual([int(button.get("id")) for button in targets], list(range(350, 357)))
+        self.assertEqual([int(button.get("id")) for button in targets], list(range(350, 356)))
         for i, button in enumerate(targets):
             with self.subTest(page=i):
                 props = {int(prop.get("id")): prop.get("value")
                          for prop in button.findall("properties/property")}
-                self.assertEqual(int(button.get("action")), (48, 49, 50, 51, 52, 54, 57)[i])
+                self.assertEqual(int(button.get("action")), (48, 49, 51, 52, 54, 57)[i])
                 self.assertEqual(props[25], "1")
                 rect = tuple(int(props[key]) for key in (20, 21, 9, 10))
-                self.assertEqual(rect, (274 + 96*i, 413, 96, 46))
+                self.assertEqual(rect, (322 + 96*i, 413, 96, 46))
 
     def test_focus_events_target_each_page_button(self):
-        for page, action in enumerate((48,49,50,51,52,54,57)):
+        for page, action in enumerate((48,49,51,52,54,57)):
             with self.subTest(page=page):
                 event = self.app.find(f"events/focusEvent[@id='{2500 + page}']")
                 self.assertIsNotNone(event)

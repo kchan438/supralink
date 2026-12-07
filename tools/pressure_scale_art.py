@@ -1,12 +1,11 @@
 """Generate assets/generated/topic_scale.inc: pre-rendered bar scales for the topic pages.
 
-The backplates artwork/page-1.png (Oil) and artwork/page-5.png (G-meter) have the pressure scale
-"0 30 60 90 PSI" baked in. In metric mode
-topics::Screen::pressureScale() draws these strips over it: "0 2 4 6 bar" on the same ticks
-(the bar then spans 0 to 6 bar instead of 0 to 90 PSI).
+The backplate artwork/page-4.png (G-meter) has the pressure scale "0 30 60 90 PSI" baked in.
+In metric mode topics::Screen::pressureScale() draws this strip over it: "0 2 4 6 bar" on the
+same ticks (the bar then spans 0 to 6 bar instead of 0 to 90 PSI). Oil & Cooling draws its
+scale ends at runtime and needs no strip.
 
-The backplates were typeset in Segoe UI (found by matching: page 1 Segoe UI 19 px,
-page 5 Segoe UI Semilight 17 px). The mask uses the same quantization as Screen::label():
+The backplate was typeset in Segoe UI Semilight 17 px (found by matching). The mask uses the same quantization as Screen::label():
 alpha>=12 -> shade (alpha+15)/16 of the ink ink(0)=b7cad9, otherwise background.
 
 Usage (Python with Pillow):  python3 tools/pressure_scale_art.py [--fonts DIR] [--preview DIR]
@@ -24,8 +23,7 @@ BG = (1, 3, 3)
 # page, backplate, digit top edge, left edge ("0"), right edge ("6 bar"), centers of the
 # inner ticks, font, size, strip (x0,y0,x1,y1 inclusive), original labels.
 SCALES = (
-    (1, "page-1.png", 193, 42, 639, (240, 440), "segoeui.ttf", 19, (36, 188, 647, 210), ("0", "30", "60", "90 PSI")),
-    (5, "page-5.png", 176, 718, 1128, (855, 992), "segoeuisl.ttf", 17, (712, 171, 1134, 192), ("0", "30", "60", "90 PSI")),
+    (4, "page-4.png", 176, 718, 1128, (855, 992), "segoeuisl.ttf", 17, (712, 171, 1134, 192), ("0", "30", "60", "90 PSI")),
 )
 
 

@@ -80,7 +80,7 @@ def p95(samples):
 def cylinder_cadence(child, server, seconds=4):
     """Measure native publication intervals and first-request-to-last-reply sweep time."""
     server.trace = []
-    child.stdin.write(bytes([4]))
+    child.stdin.write(bytes([3]))
     valid_times = [[] for _ in CYLINDERS]
     comparisons = []
     cutoff = time.monotonic() + .6
@@ -88,7 +88,7 @@ def cylinder_cadence(child, server, seconds=4):
         if not select.select([child.stdout], [], [], 2)[0]:
             raise AssertionError("collector stopped publishing ignition data")
         packet = child.stdout.read(FRAME.size)
-        if struct.unpack_from("<I", packet, 20)[0] != 4 or time.monotonic() < cutoff:
+        if struct.unpack_from("<I", packet, 20)[0] != 3 or time.monotonic() < cutoff:
             continue
         timestamp, valid, *_ = FRAME.unpack(packet)
         updated, _, _ = EXCHANGE.unpack_from(packet, FRAME.size - EXCHANGE.size)
@@ -144,7 +144,7 @@ def check_cylinder_comparisons(collector, server):
                 if predicate(updated, valid & CYLINDER_BITS, sweep, comparable):
                     return
         try:
-            child.stdin.write(bytes([4]))
+            child.stdin.write(bytes([3]))
             def complete(updated, valid, sweep, comparable):
                 return updated == valid == CYLINDER_BITS and sweep and comparable == 63
             observe(complete)
@@ -204,7 +204,7 @@ class GroupCostECU(PacedECU):
 
 def check_group_costs(collector, server):
     pages = ((0, OVERVIEW_GROUP, ("boost", "rpm", "oil")), (1, OIL_GROUP, ("rpm", "oil")),
-             (5, OIL_GROUP, ("rpm", "oil")))
+             (4, OIL_GROUP, ("rpm", "oil")))
     for mode, delay in (("per DID", .022), ("single outlier", .005), ("flat 45 ms", .045),
                         ("partial group savings", .028)):
         server.per_did = mode == "per DID"
@@ -235,7 +235,7 @@ def check_group_costs(collector, server):
                                 indices = [i for i, pid in enumerate(individual) if pid == SIGNALS[name][1]]
                                 gaps = [b - a for a, b in zip(indices, indices[1:])]
                                 assert gaps and max(gaps) <= 3, f"{name} delayed for {max(gaps, default=0)} reads"
-                        if page == 5:
+                        if page == 4:
                             # A new transport may complete the same group efficiently.
                             server.per_did = False
                             server.delay = .010
@@ -248,7 +248,7 @@ def check_group_costs(collector, server):
                         last_fast = next(req for req in reversed(requests) if req in fast)
                         assert group not in server.slow_once and requests.count(group) >= 4 and last_fast == group, (
                             f"page {page} stopped grouping on {mode} replies")
-                        if mode == "partial group savings" and page == 5:
+                        if mode == "partial group savings" and page == 4:
                             print(f"G-meter at 28 ms per single / 47 ms per group: p95 gaps {gaps}", flush=True)
             finally:
                 child.terminate()
@@ -268,7 +268,7 @@ def check_group_with_single_nrc(collector, server):
         names = ("rpm", "oil") if group_only else ("rpm",)
         with subprocess.Popen([collector], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as child:
             try:
-                _, acknowledged = measure(child, 5, names, seconds=2)
+                _, acknowledged = measure(child, 4, names, seconds=2)
                 assert acknowledged and OIL_GROUP in server.requests
                 fast = {OIL_GROUP, SIGNALS["rpm"][1], SIGNALS["oil"][1]}
                 last_fast = next(req for req in reversed(server.requests) if req in fast)
@@ -334,9 +334,9 @@ if __name__ == "__main__":
                 oil_rpm_limit = 55 if separate_reads and args.reply_ms > 10 else 40
                 for page, limits in ((0, overview),
                                      (1, {"rpm": oil_rpm_limit, "oil": 90}),
-                                     (5, {"rpm": oil_rpm_limit, "oil": 90}),
-                                     (3, {"manifold": 45}),
-                                     (4, {f"ign{i}": 240 for i in range(9)})):
+                                     (4, {"rpm": oil_rpm_limit, "oil": 90}),
+                                     (2, {"manifold": 45}),
+                                     (3, {f"ign{i}": 240 for i in range(9)})):
                     results, acknowledged = measure(child, page, limits)
                     print(f"page {page} p95 change intervals (ms): {results}", flush=True)
                     if not acknowledged:

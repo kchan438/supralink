@@ -48,7 +48,7 @@ struct Values {
             if(r[WATER_PUMP_TARGET].ok && r[WATER_PUMP_ACTUAL].ok && r[WATER_PUMP_CURRENT].ok && (s.valid&BIT(SPEED)))
                 r[COOLING_WORKLOAD_INDEX]=Reading(cooling::workload(r[COOLANT_TEMP_F].value,r[RADIATOR_OUTLET_TEMP].value,
                     r[WATER_PUMP_TARGET].value,r[WATER_PUMP_ACTUAL].value,r[WATER_PUMP_CURRENT].value,s.value[SPEED]),
-                    true,(stale&page_channels(2))!=0);
+                    true,(stale&COOLING_BITS)!=0);
         }
         if(r[INTAKE_TEMP].ok && r[AMBIENT_TEMP].ok)
             r[HEAT_SOAK_DELTA]=Reading(r[INTAKE_TEMP].value-r[AMBIENT_TEMP].value,true,r[INTAKE_TEMP].stale || r[AMBIENT_TEMP].stale);

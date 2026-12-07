@@ -1,4 +1,4 @@
-"""Generate artwork/page-6.png, the backplate of the MHD+ page.
+"""Generate artwork/page-5.png, the backplate of the MHD+ page.
 
 Matches the other topic backplates: black page, rounded cards with a teal edge,
 captions in Segoe UI Bold 19 px and notes in Segoe UI Semilight 17 px. Tile
@@ -56,7 +56,7 @@ def main():
                        (621, 362, "Tap a held position again to return the flap to auto."),
                        (621, 384, "Stock DME actuator control, not part of MHD.")):
         d.text((x, y), text, font=small, fill=INK, anchor="ls")
-    out = ART / "page-6.png"
+    out = ART / "page-5.png"
     im.save(out)
     print("wrote:", out)
 

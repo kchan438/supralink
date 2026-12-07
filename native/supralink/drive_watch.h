@@ -15,8 +15,8 @@ namespace drive {
 // workload and manifold pressure are read only while their page is open.
 enum Peak { OIL_MAX, COOLANT_MAX, TRANS_MAX, INTAKE_MAX, RADIATOR_MAX, MARGIN_MIN,
             RPM_MAX, OUTSIDE_MAX, MANIFOLD_MAX, PUMP_MAX, WORKLOAD_MAX, PEAKS };
-// Footer tabs with limits: Home (gearbox), Oil, Coolant, Intake, Cylinders.
-enum { TABS=5 };
+// Footer tabs with limits: Home (gearbox), Oil & Cooling, Intake, Cylinders.
+enum { TABS=4 };
 enum { RUNNING_RPM=500, PAIR_MS=400, ALERT_MS=3000 };
 // How long a reading stays current for the markers. On a busy link a watched
 // temperature can be read only every few seconds.
@@ -67,8 +67,8 @@ public:
         raise(INTAKE_MAX,INTAKE,fresh); raise(RADIATOR_MAX,RADIATOR,fresh);
         raise(RPM_MAX,RPM,fresh); raise(OUTSIDE_MAX,OUTSIDE,fresh);
         raise(MANIFOLD_MAX,MANIFOLD,fresh); raise(PUMP_MAX,PUMP_ACTUAL,fresh);
-        // The workload needs the pump and road speed, which only the Coolant
-        // page reads, together with current temperatures.
+        // The workload needs the pump and road speed, which only the Oil &
+        // Cooling page reads, together with current temperatures.
         static const unsigned coolingInputs[]={COOLANT,RADIATOR,PUMP_TARGET,PUMP_ACTUAL,PUMP_AMPS,SPEED};
         bool pumpRead=(fresh & (BIT(PUMP_TARGET)|BIT(PUMP_ACTUAL)|BIT(PUMP_AMPS)|BIT(SPEED)))!=0;
         for(unsigned i=0;pumpRead && i<6;++i) pumpRead=current(coolingInputs[i],s.time);
@@ -116,21 +116,19 @@ public:
         case 0:
             if(current(TRANS,now)) b=hot(limits::fluid(value[TRANS],lim.transHotC));
             break;
-        case 1:
+        case OIL_PAGE:
             if(current(OIL,now)) b=hot(limits::fluid(value[OIL],lim.oilHotC));
             if(current(PRESSURE,now) && running(now)) {
                 const bool modelled=marginAt && now>=marginAt && now-marginAt<=expiry(PRESSURE);
                 b=higher(b,limits::oilPressure(value[PRESSURE],modelled,margin,0));
             }
-            break;
-        case 2:
-            if(current(COOLANT,now)) b=hot(limits::fluid(value[COOLANT],lim.coolantHotC));
+            if(current(COOLANT,now)) b=higher(b,hot(limits::fluid(value[COOLANT],lim.coolantHotC)));
             if(current(RADIATOR,now)) b=higher(b,hot(limits::radiator(value[RADIATOR])));
             break;
-        case 3:
+        case INTAKE_PAGE:
             if(current(INTAKE,now)) b=limits::intake(value[INTAKE],0);
             break;
-        case 4:
+        case IGNITION_PAGE:
             if(sweepAt && now>=sweepAt && now-sweepAt<=ALERT_MS) b=sweepBand;
             break;
         }
