@@ -246,13 +246,15 @@ static void check_stale_pressure() {
     assert(display.next[144*topics::WIDTH+855]==display.ink(3));
     assert(display.next[151*topics::WIDTH+860]!=display.ink(1));
 }
-// Bars show their track and the dim thermal zones without a reading. A reading
-// fills the thermal bar in the colour of its zone, and a warning colours the bar
-// like its number, with the limits the Home readouts use.
+// With Bar colors set to Fill, bars show their track and the dim thermal zones
+// without a reading. A reading fills the thermal bar in the colour of its zone,
+// and a warning colours the bar like its number, with the limits the Home
+// readouts use.
 static void check_bars() {
     static topics::Screen display;
     const int w=topics::WIDTH, thermal=107*w, pressure=172*w;   // middle rows of both bars
     snapshot s={};
+    barcolors::current()=barcolors::Fill;
     display.select(1,1000,topics::Immediate);
     assert(display.render(s,true,1000));
     assert(display.next[thermal+720]==display.ink(1,4) && display.next[thermal+900]==display.ink(2,4));
@@ -272,6 +274,93 @@ static void check_bars() {
     assert(limits::oilPressure(40,true,4.9,5)==3 && limits::oilPressure(40,true,5,5)==5);
     assert(limits::intake(49.9,2)==2 && limits::intake(50,2)==3 && limits::intake(65.6,2)==4);
     assert(limits::outside(3,5)==1 && limits::outside(3.5,5)==5 && limits::outside(35,5)==3);
+    barcolors::current()=barcolors::Default;
+}
+static unsigned count_index(const topics::Screen& display,int row,int x,int width,unsigned index) {
+    unsigned count=0;
+    for(int i=x;i<x+width;++i) count+=display.next[row*topics::WIDTH+i]==index;
+    return count;
+}
+// All zones keeps the cold, normal and hot zones in full colour, also without
+// a reading; Active zone lights only the zone of the value. In both a tick with
+// a dark edge marks the value, and a warning colours only the number.
+static void check_bar_colors() {
+    static topics::Screen display;
+    const int w=topics::WIDTH, thermal=107*w, pressure=172*w;
+    snapshot s={};
+    assert(barcolors::current()==barcolors::AllZones);   // the default
+    display.select(1,1000,topics::Immediate);
+    assert(display.render(s,true,1000));
+    assert(display.next[thermal+720]==display.ink(1) && display.next[thermal+900]==display.ink(2));
+    assert(display.next[thermal+1120]==display.ink(4));
+    assert(!count_index(display,107,712,422,display.ink(5)));   // no tick without a reading
+    put(&s,OIL,105); put(&s,::RPM,3000); put(&s,PRESSURE,43);   // 4 psi above the minimum
+    assert(display.render(s,true,1100));
+    assert(display.next[thermal+720]==display.ink(1) && display.next[thermal+1120]==display.ink(4));
+    assert(count_index(display,107,712,422,display.ink(5))==3);
+    assert(count_index(display,107,712,422,display.ink(0,1))==2);
+    assert(display.next[pressure+60]==display.ink(1));           // the bar stays blue
+    assert(count_band(display,41,60,600,104,3)>80);              // the number turns amber
+
+    barcolors::current()=barcolors::ActiveZone;
+    display.force=true;
+    assert(display.render(s,true,1200));
+    assert(display.next[thermal+720]==display.ink(1,4) && display.next[thermal+900]==display.ink(2));
+    assert(display.next[thermal+1120]==display.ink(4,4));
+    assert(count_index(display,107,712,422,display.ink(5))==3);
+    assert(display.next[pressure+60]==display.ink(1));
+    put(&s,OIL,130);
+    assert(display.render(s,true,1300));
+    assert(display.next[thermal+900]==display.ink(2,4) && display.next[thermal+1120]==display.ink(4));
+    s.valid&=~BIT(OIL);
+    assert(display.render(s,true,1400));
+    assert(display.next[thermal+720]==display.ink(1,4) && display.next[thermal+1120]==display.ink(4,4));
+    barcolors::current()=barcolors::Default;
+}
+// Options > Developers options > Show STALE off hides the tag of held readings on the detail pages
+// and the G-meter. Options > Color coding > Colored values off draws the numbers white, while
+// the bars keep their colours and, in Fill, a warning still colours the bar.
+static void check_value_display() {
+    static topics::Screen display;
+    const int w=topics::WIDTH, thermal=107*w, pressure=172*w;
+    snapshot s={};
+    put(&s,PRESSURE,12); put(&s,::RPM,750); put(&s,OIL,130);   // low pressure, hot oil
+    display.staleChannels=BIT(PRESSURE);
+    display.select(1,1000,topics::Immediate);
+    assert(display.render(s,true,1000));
+    const unsigned red=count_band(display,41,60,420,104,4), hot=count_band(display,700,0,472,95,4);
+    assert(count_band(display,41,60,600,104,3)>80 && red>200 && hot>100);
+
+    valuedisplay::current()=valuedisplay::ColoredValues;           // Show STALE off
+    assert(display.render(s,true,1100));                          // repaints without force
+    assert(!count_band(display,41,60,600,104,3));
+    assert(count_band(display,41,60,420,104,4)==red && count_band(display,700,0,472,95,4)==hot);
+
+    valuedisplay::current()=valuedisplay::ShowStale;               // Colored values off
+    display.force=true;
+    assert(display.render(s,true,1200));
+    assert(count_band(display,41,60,600,104,3)>80);               // STALE is back
+    assert(!count_band(display,41,60,420,104,4) && !count_band(display,700,0,472,95,4));
+    assert(count_band(display,41,60,420,104,5)>200);              // white numbers
+    assert(display.next[thermal+1120]==display.ink(4));           // All zones: the hot zone stays red
+    barcolors::current()=barcolors::Fill;
+    display.force=true;
+    assert(display.render(s,true,1300));
+    assert(display.next[pressure+60]==display.ink(4));            // Fill: the low pressure bar stays red
+    assert(!count_band(display,41,60,420,104,4));
+
+    gm::View view={};
+    view.pressure.set(12); view.rpm.set(750);
+    display.select(G_METER_PAGE,2000,topics::Immediate);
+    assert(display.render(s,true,2000,&view));
+    assert(count_band(display,714,63,237,76,3)>80);
+    valuedisplay::current()=valuedisplay::ColoredValues;
+    display.force=true;
+    assert(display.render(s,true,2001,&view));
+    assert(!count_band(display,714,63,237,76,3));
+
+    valuedisplay::current()=valuedisplay::Default;
+    barcolors::current()=barcolors::Default;
 }
 // Held drive peaks repaint their page when they change, in the colour of their
 // limit; footer markers show on every page, Home included, until cleared.
@@ -281,6 +370,30 @@ static snapshot reading(uint64_t t,unsigned ch,double value) {
     put(&s,ch,value);
     return s;
 }
+// A held temperature peak never covers the STALE tag of the reading it
+// belongs to: the amber tag looks the same with and without the peak.
+static void check_peaks_clear_of_stale() {
+    struct Case { int page; unsigned ch; double peak; } cases[]={
+        {1,OIL,131},{2,COOLANT,120},{3,INTAKE,40}};
+    for(unsigned i=0;i<sizeof cases/sizeof cases[0];++i) {
+        static topics::Screen display;
+        drive::Watch watch;
+        snapshot s={};
+        put(&s,cases[i].ch,cases[i].peak-10);
+        display.watch=0;
+        display.staleChannels=BIT(cases[i].ch);
+        display.select(cases[i].page,1000,topics::Immediate);
+        assert(display.render(s,true,1000));
+        const unsigned stale=count_band(display,0,0,topics::WIDTH,topics::HEIGHT-10,3);
+        assert(stale>80);
+        watch.observe(reading(1100,cases[i].ch,cases[i].peak));
+        display.watch=&watch;
+        display.force=true;
+        assert(display.render(s,true,1100));
+        assert(count_band(display,0,0,topics::WIDTH,topics::HEIGHT-10,3)==stale);
+        display.watch=0;
+    }
+}
 static void check_peaks_and_markers() {
     static topics::Screen display;
     drive::Watch watch;
@@ -289,12 +402,12 @@ static void check_peaks_and_markers() {
     const int w=topics::WIDTH;
     display.select(1,1000,topics::Immediate);
     assert(display.render(empty,false,1000));
-    assert(!count_band(display,900,36,240,30,4));
+    assert(!count_band(display,900,150,240,34,4));
     assert(!display.render(empty,false,1001));
     watch.observe(reading(1100,OIL,131));
     assert(display.render(empty,false,1100));          // a new peak repaints
-    assert(count_band(display,900,36,240,30,4)>40);    // red: above the oil limit
-    assert(count_band(display,900,36,240,30,0)>40);    // grey name and unit
+    assert(count_band(display,900,150,240,34,4)>40);   // red: above the oil limit
+    assert(count_band(display,900,150,240,34,0)>40);   // grey name and unit
     assert(!display.render(empty,false,1101));
     watch.observe(reading(1200,OIL,120));               // lower value: same peak
     assert(!display.render(empty,false,1200));
@@ -331,6 +444,85 @@ static void check_peaks_and_markers() {
     assert(display.render(empty,false,2300));
     assert(count_band(display,0,0,w,topics::HEIGHT-10,4)==before);
     assert(!count_band(display,worst->x,worst->y+34,120,22,0));
+}
+// Options > Peak markers: a pointer at the drive peak of every bar, gone with
+// the option off while the Max tags stay. Oil pressure marks the pressure of
+// the lowest margin; the lower intake bar carries its pointer below.
+static int peakColumn(const topics::Slot* s,double f) { return s->x+int(f*(s->width-3))+1; }
+static bool pointerAbove(const topics::Screen& d,const topics::Slot* s,int cx) {
+    const int w=topics::WIDTH, top=s->y-11;
+    return d.next[top*w+cx-4]==d.ink(0) && d.next[top*w+cx+4]==d.ink(0) && d.next[(top+4)*w+cx]==d.ink(0) &&
+           d.next[(top+4)*w+cx-1]!=d.ink(0);
+}
+static bool pointerBelow(const topics::Screen& d,const topics::Slot* s,int cx) {
+    const int w=topics::WIDTH, tip=s->y+s->size+2;
+    return d.next[tip*w+cx]==d.ink(0) && d.next[tip*w+cx-1]!=d.ink(0) &&
+           d.next[(tip+4)*w+cx-4]==d.ink(0) && d.next[(tip+4)*w+cx+4]==d.ink(0);
+}
+static void check_peak_markers() {
+    using topics::Slot;
+    using topics::scale;
+    static topics::Screen display;
+    drive::Watch watch;
+    display.watch=&watch;
+    const snapshot empty={};
+    watch.observe(reading(1000,OIL,100));
+    snapshot pair=reading(1100,PRESSURE,42);
+    pair.updated|=BIT(::RPM); put(&pair,::RPM,2000);
+    watch.observe(pair);
+    watch.observe(reading(1200,::RPM,6100));
+    watch.observe(reading(1300,OUTSIDE,30));
+    watch.observe(reading(1300,INTAKE,50));
+    watch.observe(reading(1300,MANIFOLD,16));
+    watch.observe(reading(1400,COOLANT,95));
+    watch.observe(reading(1400,RADIATOR,85));
+    assert(watch.lowestMarginPressure()==42);
+
+    display.select(1,2000,topics::Immediate);
+    assert(display.render(empty,false,2000));
+    const Slot* pressure=display.slot(topics::BAR,topics::OIL_PRESSURE);
+    const Slot* rpm=display.slot(topics::BAR,topics::RPM);
+    const Slot* oil=display.slot(topics::THERMAL,topics::OIL_TEMP);
+    assert(pressure && rpm && oil);
+    const int oilAt=peakColumn(oil,topics::Screen::thermalFraction(100,topics::OIL_TEMP));
+    assert(pointerAbove(display,pressure,peakColumn(pressure,scale(42,0,90))));
+    assert(pointerAbove(display,rpm,peakColumn(rpm,scale(6100,0,7000))));
+    assert(pointerAbove(display,oil,oilAt));
+    capture("host-peak-markers-oil.png",display.encode(),display);
+    display.bar=true;                                   // metric: the bar spans 0-6 bar
+    assert(display.render(empty,false,2100));
+    assert(pointerAbove(display,pressure,peakColumn(pressure,scale(42,0,topics::BAR_SCALE_TOP_PSI))));
+    display.bar=false;
+
+    display.select(2,2200,topics::Immediate);
+    assert(display.render(empty,false,2200));
+    const Slot* coolant=display.slot(topics::THERMAL,topics::COOLANT_TEMP_F);
+    assert(coolant && pointerAbove(display,coolant,peakColumn(coolant,topics::Screen::thermalFraction(95,topics::COOLANT_TEMP_F))));
+
+    display.select(3,2300,topics::Immediate);
+    assert(display.render(empty,false,2300));
+    const Slot* outside=display.slot(topics::BAR,topics::AMBIENT_TEMP);
+    const Slot* intake=display.slot(topics::BAR,topics::INTAKE_TEMP);
+    const Slot* boost=display.slot(topics::SIGNEDBAR,topics::INTAKE_MANIFOLD_PRESSURE);
+    assert(outside && intake && boost);
+    assert(pointerAbove(display,outside,peakColumn(outside,scale(topics::toF(30),-4,194))));
+    assert(pointerBelow(display,intake,peakColumn(intake,scale(topics::toF(50),-4,194))));
+    assert(pointerAbove(display,boost,peakColumn(boost,scale(16,-14.5,23.2))));
+    capture("host-peak-markers-intake.png",display.encode(),display);
+
+    peakmarkers::current()=0;
+    display.force=true;
+    assert(display.render(empty,false,2400));
+    assert(!pointerAbove(display,outside,peakColumn(outside,scale(topics::toF(30),-4,194))));
+    assert(!pointerBelow(display,intake,peakColumn(intake,scale(topics::toF(50),-4,194))));
+    assert(!pointerAbove(display,boost,peakColumn(boost,scale(16,-14.5,23.2))));
+    display.select(1,2500,topics::Immediate);
+    assert(display.render(empty,false,2500));
+    assert(!pointerAbove(display,pressure,peakColumn(pressure,scale(42,0,90))));
+    assert(!pointerAbove(display,rpm,peakColumn(rpm,scale(6100,0,7000))));
+    assert(!pointerAbove(display,oil,oilAt));
+    assert(count_band(display,900,150,240,34,0)>40);   // the Max tag stays
+    peakmarkers::current()=peakmarkers::Default;
 }
 // Cylinder table: the spread once all six compare, zones from the warning
 // limits, held readings named in the Now column and in the timing card.
@@ -456,7 +648,11 @@ int main() {
     check_metric_pressure();
     check_stale_pressure();
     check_bars();
+    check_bar_colors();
+    check_value_display();
     check_peaks_and_markers();
+    check_peak_markers();
+    check_peaks_clear_of_stale();
     check_ignition_table();
     check_common_timing_ramp();
     snapshot s={};

@@ -10,6 +10,7 @@ from pathlib import Path
 import subprocess
 import sys
 import time
+from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
 from PIL import Image, ImageChops, ImageFilter
@@ -196,15 +197,18 @@ class Guest:
     def toggle(self, layout, next_layout, page):
         self.options(layout)
         self.wait(layout.name + "-options-focus", lambda im: option_focus(im) is not None, True)
-        # The fullscreen checkbox is the fifth row in the English F32 Options menu.
+        # The English F32 fixture prepends its display-off command to the app rows.
+        xml = ET.parse(ROOT / "installer/payload/BoostDeck/BoostDeck.xml")
+        rows = xml.findall(".//hmiState[@id='100']/optionComponents/*")
+        fullscreen_row = 1 + [row.get("id") for row in rows].index("302")
         for _ in range(6):
             screen = self.screenshot()
             row = option_focus(screen)
-            if row == 4:
+            if row == fullscreen_row:
                 break
             if row is None:
                 raise RuntimeError("Native Options cursor is missing")
-            direction = 1 if row < 4 else -1
+            direction = 1 if row < fullscreen_row else -1
             self.key("next" if direction > 0 else "prev")
             self.wait(f"{layout.name}-option-row-{row + direction}", option_focus, row + direction)
         else:

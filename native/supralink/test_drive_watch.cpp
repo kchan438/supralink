@@ -51,11 +51,12 @@ static void checkMargin() {
     watch.observe(read(3000,RPM,3000));
     watch.observe(read(3100,PRESSURE,floor+2));
     assert(watch.peak(drive::MARGIN_MIN)==2 && watch.band(1,3100)==3);
+    assert(watch.lowestMarginPressure()==floor+2);
     // Pressure and engine speed too far apart are no pair.
     watch.observe(read(5000,PRESSURE,floor-6));
     assert(watch.peak(drive::MARGIN_MIN)==2);
     watch.observe(read(5300,RPM,3000));
-    assert(watch.peak(drive::MARGIN_MIN)==-6);
+    assert(watch.peak(drive::MARGIN_MIN)==-6 && watch.lowestMarginPressure()==floor-6);
     assert(watch.band(1,5300)==4);
 }
 
@@ -133,10 +134,28 @@ static void checkIgnition() {
     assert(!watch.hasRetard(1));
 }
 
+// The peaks that only mark their bars (Options > Peak markers).
+static void checkBarPeaks() {
+    drive::Watch watch;
+    watch.observe(read(1000,RPM,3200,1));
+    watch.observe(read(1100,RPM,6400,1));
+    watch.observe(read(1200,RPM,900,1));
+    watch.observe(read(1300,OUTSIDE,21,3));
+    watch.observe(read(1400,OUTSIDE,18,3));
+    watch.observe(read(1500,MANIFOLD,-9.5,3));
+    watch.observe(read(1600,MANIFOLD,17.2,3));
+    watch.observe(read(1700,MANIFOLD,3,3));
+    assert(watch.peak(drive::RPM_MAX)==6400 && watch.peak(drive::OUTSIDE_MAX)==21);
+    assert(watch.peak(drive::MANIFOLD_MAX)==17.2);
+    watch.reset();
+    assert(!watch.has(drive::RPM_MAX) && !watch.has(drive::OUTSIDE_MAX) && !watch.has(drive::MANIFOLD_MAX));
+}
+
 int main() {
     checkTemperaturePeaks();
     checkMargin();
     checkMarkers();
     checkIgnition();
-    puts("PASS: drive peaks from every completed read, paired pressure margins, latched tab markers and confirmed ignition deviations");
+    checkBarPeaks();
+    puts("PASS: drive peaks from every completed read, paired pressure margins, latched tab markers, confirmed ignition deviations and the bar peaks");
 }

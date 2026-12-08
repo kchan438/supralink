@@ -851,7 +851,7 @@ for entry in $apps; do
         continue
     fi
     if test "$app" = BoostDeck; then
-        for pref in tire-profile supralink.prefs; do
+        for pref in tire-profile supralink.prefs warning-limits bar-colors value-display peak-markers; do
             if test ! -e "$old/$pref" && test ! -L "$old/$pref"; then continue; fi
             test -f "$old/$pref" && test ! -L "$old/$pref" ||
                 fail "Cannot preserve $pref from a non-regular file."

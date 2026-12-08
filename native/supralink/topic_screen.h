@@ -6,6 +6,9 @@ extern "C" int snprintf(char*,__SIZE_TYPE__,const char*,...);
 #include "value_limits.h"
 #include "drive_watch.h"
 #include "pump_test_view.h"
+#include "bar_colors.h"
+#include "value_display.h"
+#include "peak_markers.h"
 namespace topics {
 enum { WIDTH=1172, HEIGHT=400, PIXELS=WIDTH*HEIGHT };
 enum PageMotion { Slide, Immediate };
@@ -80,9 +83,11 @@ struct Screen {
     void tick(const Slot& s,double f,int color) {
         rect(s.x+int(f*(s.width-3)),s.y-2,3,s.size+4,color);
     }
-    // Thermal bars keep the cold, normal and hot zones as dim tracks. The fill
-    // takes the colour of the current zone, which is also the colour of the
-    // number, and a white tick marks the value.
+    // Thermal bars show the cold, normal and hot zones and a white tick at the
+    // value, drawn as Options > Color coding > Bar colors selects (bar_colors.h): Fill fills
+    // dim zones in the colour of the current zone, the colour of the number;
+    // All zones keeps every zone in full colour; Active zone lights only the
+    // zone of the value. On a full-colour zone the tick has a dark edge.
     enum { ZONE_SHADE=4 };
     static double thermalHot(int k) {
         return k==OIL_TEMP?limits::current().oilHotC:limits::current().coolantHotC;
@@ -96,6 +101,7 @@ struct Screen {
     void thermal(const Slot& s,const Reading& a,int k) {
         static const int bands[3]={1,2,4};
         const int cut[4]={0,int(.22*s.width),int(.78*s.width),s.width};
+        const unsigned mode=barcolors::current();
         int zone=-1,end=0;
         if(a.ok) {
             const double n=a.value;
@@ -104,13 +110,16 @@ struct Screen {
         }
         for(int z=0;z<3;++z) {
             const int x=cut[z]+(z?1:0), stop=cut[z+1];   // one panel column between zones
-            pill(s.x+x,s.y,stop-x,s.size,ink(bands[z],ZONE_SHADE),z==0,z==2);
-            if(zone>=0 && x<end) {
+            const bool lit=mode==barcolors::AllZones || (mode==barcolors::ActiveZone && z==zone);
+            pill(s.x+x,s.y,stop-x,s.size,lit?ink(bands[z]):ink(bands[z],ZONE_SHADE),z==0,z==2);
+            if(mode==barcolors::Fill && zone>=0 && x<end) {
                 const int fill=end<stop?end:stop;
                 pill(s.x+x,s.y,fill-x,s.size,ink(bands[zone]),z==0,z==2 && fill==stop);
             }
         }
-        if(zone>=0) rect(s.x+end-1,s.y-3,3,s.size+6,ink(5));
+        if(zone<0) return;
+        if(mode!=barcolors::Fill) rect(s.x+end-2,s.y-4,5,s.size+8,ink(0,1));   // near black
+        rect(s.x+end-1,s.y-3,3,s.size+6,ink(5));
     }
     static int glyph(char c) {
         for(int i=0;chars[i];++i) if(chars[i]==c) return i;
@@ -161,7 +170,9 @@ struct Screen {
         return 5;
     }
     void paint(const Slot& s,const Values& v,bool fahrenheit) {
-        int k=s.key, c=color(v,k);
+        // warning: the colour from the limits; c: the colour of the number,
+        // white with Options > Color coding > Colored values off.
+        const int k=s.key, warning=color(v,k), c=valuedisplay::band(warning);
         const Reading a=v.r[k];
         double n=a.value;
         char text[40];
@@ -203,7 +214,8 @@ struct Screen {
                 double origin=s.kind==SIGNEDBAR?scale(0,low,high):0;
                 int x1=int(origin*s.width),x2=int(scale(n,low,high)*s.width);
                 int band=k==INTAKE_TEMP?2:1;
-                if(c==3 || c==4) band=c;   // a warning colours the bar like its number
+                // With Bar colors set to Fill, a warning colours the bar like its number.
+                if((warning==3 || warning==4) && barcolors::current()==barcolors::Fill) band=warning;
                 // A signed bar keeps a square end at zero and rounds the value end.
                 const bool below=x2<x1, signedBar=s.kind==SIGNEDBAR;
                 pill(s.x+(below?x2:x1),s.y,below?x1-x2:x2-x1,s.size,ink(band),
@@ -260,15 +272,16 @@ struct Screen {
         label(s.x+used+8,s.y+s.size*43/100,small,0,unit,available-used-8);
     }
     // A held drive peak: grey name, the value in its warning colour, grey
-    // unit. Right-aligned tags end at x.
+    // unit. Right-aligned tags end at x. Temperature peaks sit below the zone
+    // captions or on the caption line, clear of the STALE tag of the reading.
     void peakTag(int x,int y,int size,const char* name,const char* value,int band,const char* unit,bool right) {
         const int width=measure(name,size)+8+measure(value,size)+(unit[0]?4+measure(unit,size):0);
         if(right) x-=width;
         x+=label(x,y,size,0,name,WIDTH)+8;
-        x+=label(x,y,size,band,value,WIDTH);
+        x+=label(x,y,size,valuedisplay::band(band),value,WIDTH);
         if(unit[0]) label(x+4,y,size,0,unit,WIDTH);
     }
-    // Drive peak on a thermal bar: a small pointer above the track.
+    // Drive peak on a bar: a small pointer above the track.
     void pointerAt(int cx,int top) {
         for(int j=0;j<5;++j) rect(cx-4+j,top-11+j,9-2*j,1,ink(0));
     }
@@ -345,25 +358,45 @@ struct Screen {
                  limits::fluid(c,thermalHot(key));
         peakTag(x,y,22,"Max",value,band,fahrenheit?"^F":"^C",right);
         const Slot* s=slot(THERMAL,key);
-        if(s) pointer(*s,thermalFraction(c,key));
+        if(s && peakmarkers::shown()) pointer(*s,thermalFraction(c,key));
+    }
+    // Drive peak on a plain bar, on the scale paint() draws it with. The
+    // lower of two stacked bars carries it below, pointing up.
+    void barPeakAt(int kind,int key,bool has,double n,bool below=false) {
+        const Slot* s=slot(kind,key);
+        if(!s || !has || !peakmarkers::shown()) return;
+        const double high=bar && key==OIL_PRESSURE?BAR_SCALE_TOP_PSI:s->high;
+        if(temperature(key)) n=toF(n);
+        const int cx=s->x+int(scale(n,s->low,high)*(s->width-3))+1;
+        if(below) for(int j=0;j<5;++j) rect(cx-j,s->y+s->size+2+j,1+2*j,1,ink(0));
+        else pointerAt(cx,s->y);
+    }
+    void barPeak(int kind,int key,drive::Peak p,bool below=false) {
+        barPeakAt(kind,key,watch->has(p),watch->peak(p),below);
     }
     void paintPeaks(bool fahrenheit) {
         char value[24];
         switch(page) {
         case 1:
-            temperaturePeak(drive::OIL_MAX,OIL_TEMP,1134,40,true,fahrenheit);
+            temperaturePeak(drive::OIL_MAX,OIL_TEMP,1134,156,true,fahrenheit);
             if(watch->has(drive::MARGIN_MIN)) {
                 const double margin=watch->peak(drive::MARGIN_MIN);
                 number(value,sizeof value,bar?barFromPsi(margin):margin,bar?2:1,true);
                 peakTag(640,72,22,"Lowest margin",value,limits::oilMargin(margin),bar?"bar":"PSI",true);
             }
+            // The oil pressure bar marks the pressure of the lowest margin.
+            barPeakAt(BAR,OIL_PRESSURE,watch->has(drive::MARGIN_MIN),watch->lowestMarginPressure());
+            barPeak(BAR,RPM,drive::RPM_MAX);
             break;
         case 2:
-            temperaturePeak(drive::COOLANT_MAX,COOLANT_TEMP_F,597,96,true,fahrenheit);
+            temperaturePeak(drive::COOLANT_MAX,COOLANT_TEMP_F,597,226,true,fahrenheit);
             temperaturePeak(drive::RADIATOR_MAX,RADIATOR_OUTLET_TEMP,41,352,false,fahrenheit);
             break;
         case 3:
-            temperaturePeak(drive::INTAKE_MAX,INTAKE_TEMP,560,96,true,fahrenheit);
+            temperaturePeak(drive::INTAKE_MAX,INTAKE_TEMP,535,54,true,fahrenheit);
+            barPeak(BAR,AMBIENT_TEMP,drive::OUTSIDE_MAX);
+            barPeak(BAR,INTAKE_TEMP,drive::INTAKE_MAX,true);
+            barPeak(SIGNEDBAR,INTAKE_MANIFOLD_PRESSURE,drive::MANIFOLD_MAX);
             break;
         case 4: {
             int worst=-1;
@@ -375,9 +408,9 @@ struct Screen {
                 char degrees[16];
                 number(degrees,sizeof degrees,d,1,true);
                 snprintf(value,sizeof value,"%s^",degrees);
-                label(s->x,s->y,s->size,limits::ignition(d),value,s->width);
+                label(s->x,s->y,s->size,valuedisplay::band(limits::ignition(d)),value,s->width);
                 const Slot* b=slot(ZONEBAR,IGN_FIRE_ANGLE_CYL_1+i);
-                if(b) pointerAt(b->x+zoneX(*b,d),b->y);
+                if(b && peakmarkers::shown()) pointerAt(b->x+zoneX(*b,d),b->y);
                 if(worst<0 || d<watch->retard(worst)) worst=i;
             }
             const Slot* s=slot(WORST,IGN_FIRE_ANGLE_CYL_1);
@@ -387,7 +420,7 @@ struct Screen {
             char degrees[16], name[]="Cylinder 1";
             number(degrees,sizeof degrees,d,1,true);
             snprintf(value,sizeof value,"%s^",degrees);
-            rightValue(*s,value,limits::ignition(d),"");
+            rightValue(*s,value,valuedisplay::band(limits::ignition(d)),"");
             name[sizeof name-2]=char('1'+worst);   // worst is 0..5
             label(s->x,s->y+34,16,0,name,s->width);
             break;
@@ -399,6 +432,8 @@ struct Screen {
         for(int i=0;i<FOOTER_TABS;++i)
             if(markers[i]) pill(314+96*i+8,HEIGHT-5,48,4,ink(markers[i]));
     }
+    // Held readings that carry the STALE tag: none with Options > Developers options > Show STALE off.
+    uint64_t shownStale() const { return valuedisplay::showStale()?staleChannels:0; }
     int staleTag(int right,int y) {
         label(right-60,y,19,3,"STALE",60);
         return 66;
@@ -467,7 +502,7 @@ struct Screen {
             meterHash=hash;
         }
         const int units=(fahrenheit?1:0)|(bar?2:0);
-        const uint64_t stale=staleChannels & page_channels(page);
+        const uint64_t stale=shownStale() & page_channels(page);
         if(page && (units!=paintedUnits || stale!=paintedStale)) changed=true;
         const unsigned revision=watch?watch->revision():0;
         if(page>=1 && page<=4 && revision!=paintedRevision) changed=true;

@@ -12,7 +12,9 @@ from footer_layout import BUTTON_GAP, BUTTON_WIDTH, TAB_ACTIONS, button_left
 from readout_art import AMBER, BLUE, CAPTION, GREEN, LAYOUT, RED, WHITE, export_atlas
 from tire_menu import add_tire_menus
 from limit_menu import add_limit_menus
-
+from color_menu import add_display_options
+from menu_help import add_help
+from value_menu import add_value_checkbox
 W, H = 1172, 400
 BG, PANEL, EDGE, TRACK = "#000000", "#010303", "#175363", "#0D252D"
 
@@ -75,7 +77,9 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
         table.append("TIRE_PROFILE(" + ", ".join(fields) + ")")
     (out.parent/"tire_profiles.inc").write_text("\n".join(table)+"\n",encoding="utf-8")
     opts = ET.SubElement(state,"optionComponents")
-    ET.SubElement(opts,"button",id="300",action="40",text="Toggle shift lights")
+    ET.SubElement(models, "raBoolModel", id="3636")
+    shift = ET.SubElement(opts, "checkbox", id="300", action="40", model="3636", text="Shift lights")
+    add_help(app, shift, 4390, ("Show the RPM lights", "as engine speed", "nears 6,500 RPM."))
     components = ET.SubElement(state,"components")
     def component(kind, cid, x,y,w,h, **attrs):
         item=ET.SubElement(components,kind,id=str(cid),**attrs)
@@ -160,10 +164,15 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
                 if not j: d.line((3,293,12,286),fill=CAPTION,width=2)
                 store(z,53000+idx*300+j,im)
             pic(1+idx,x,56,16,298)
-        # Fluid temperature bars. The track keeps the COLD/NORMAL/HOT zones in a
-        # dim tint; the fill runs from the left in the colour of the current zone,
-        # the same colour as the number beside it, and a white tick marks the value.
-        # Frame 0 has no reading; 1-10 cold, 11-33 normal, 34-43 hot (plugin.cpp).
+        # Fluid temperature bars, one set of frames per Options > Color coding > Bar colors mode
+        # (bar_colors.h). The track keeps the COLD/NORMAL/HOT zones; a white tick
+        # marks the value. Frame 0 has no reading; 1-10 cold, 11-33 normal,
+        # 34-43 hot (plugin.cpp).
+        #   51400 Fill: dim zones, the fill runs from the left in the colour of
+        #         the current zone, the same colour as the number beside it.
+        #   51450 All zones: every zone in full colour, also without a reading.
+        #   51500 Active zone: dim zones, only the zone of the value in colour.
+        # On a full-colour zone the tick has a dark edge.
         zones=((2,46,BLUE),(48,166,GREEN),(168,210,RED))
         def dim(c,a=.28):
             return tuple(round(int(c[i:i+2],16)*a+int(PANEL[i:i+2],16)*(1-a)) for i in (1,3,5))
@@ -173,16 +182,20 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
         frames+=[(0,max(5,2+round(n*44/9))) for n in range(10)]
         frames+=[(1,48+round(n*118/22)) for n in range(23)]
         frames+=[(2,168+round(n*42/9)) for n in range(10)]
-        for j,(zone,end) in enumerate(frames):
-            bar=canvas((213,20)); d=ImageDraw.Draw(bar)
-            for x,stop,c in zones:
-                d.rectangle((x,4,stop,15),fill=dim(c))
-                if zone is not None and x<=end:
-                    d.rectangle((x,4,min(stop,end),15),fill=zones[zone][2])
-            im=canvas((213,20)); im.paste(bar,(0,0),shape)
-            if zone is not None:
-                ImageDraw.Draw(im).rectangle((end-1,1,end+1,18),fill=WHITE)
-            store(z,51400+j,im)
+        for first,mode in ((51400,"fill"),(51450,"all"),(51500,"active")):
+            for j,(zone,end) in enumerate(frames):
+                bar=canvas((213,20)); d=ImageDraw.Draw(bar)
+                for k,(x,stop,c) in enumerate(zones):
+                    lit=mode=="all" or (mode=="active" and k==zone)
+                    d.rectangle((x,4,stop,15),fill=c if lit else dim(c))
+                    if mode=="fill" and zone is not None and x<=end:
+                        d.rectangle((x,4,min(stop,end),15),fill=zones[zone][2])
+                im=canvas((213,20)); im.paste(bar,(0,0),shape)
+                if zone is not None:
+                    tick=ImageDraw.Draw(im)
+                    if mode!="fill": tick.rectangle((end-2,0,end+2,19),fill=PANEL)
+                    tick.rectangle((end-1,1,end+1,18),fill=WHITE)
+                store(z,first+j,im)
         for i in range(3): pic(3+i,947,26+56*i,213,20)
         for j in range(16):
             im=canvas((W,12)); d=ImageDraw.Draw(im)
@@ -234,8 +247,9 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
                                         ("3601", "3721", "55", "Metric")):
         ET.SubElement(models, "raBoolModel", id=model)
         ET.SubElement(choices, "radiobutton", id=widget, model=model, action=action, text=name)
+    add_developer_menu(app)
     add_limit_menus(app)
-    add_connection_menu(app)
+    add_display_options(app)
     if len(components) > 60:
         raise ValueError(f"ID6 handles only 60 dashboard components, not {len(components)}")
     ET.indent(tree)
@@ -243,22 +257,36 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
     export_topics(out.parent/"topic_atlas.inc",font)
     export_atlas(out.parent/"readout_atlas.inc",font,regular)
 
-def add_connection_menu(app):
+def add_developer_menu(app):
     actions = app.find("actions")
     models = app.find("models")
     states = app.find("hmiStates")
     options = states.find("hmiState[@id='100']/optionComponents")
+    group = ET.SubElement(options, "button", id="4272", action="4271", text="Developers options")
+    developers = ET.SubElement(states, "hmiState", id="4270", parentId="100", text="Developers options")
+    ET.SubElement(actions, "hmiAction", id="4271", target=developers.get("id"))
+    children = ET.SubElement(developers, "components")
+    add_help(app, group, 4330, ("Set the data source", "and stale indicator."))
+
+    stale = add_value_checkbox(app, children, "Show STALE")
+    add_help(app, stale, 4340, ("Mark a held reading", "STALE until a fresh", "sample arrives or", "the reading expires."))
+
     title = "Diagnostic connection"
     ET.SubElement(actions, "hmiAction", id="4151", target="4150")
-    ET.SubElement(options, "button", id="4152", action="4151", text=title)
-    state = ET.SubElement(states, "hmiState", id="4150", parentId="100", text=title)
+    connection = ET.SubElement(children, "button", id="4152", action="4151", text=title)
+    state = ET.SubElement(states, "hmiState", id="4150", parentId=developers.get("id"), text=title)
+    add_help(app, connection, 4350, ("Select the link for", "vehicle readings."))
     items = ET.SubElement(state, "components")
-    for i, name in enumerate(("Auto", "MOST only", "ENET only")):
+    modes = (("Auto", ("Try MOST first.", "Use ENET if MOST", "is unavailable.")),
+             ("MOST only", ("Read vehicle data", "over MOST only.", "Wait if unavailable.")),
+             ("ENET only", ("Read vehicle data", "over ENET only.", "Wait if unavailable.")))
+    for i, (name, help_lines) in enumerate(modes):
         model = str(4153+i)
         action = str(4160+i)
         ET.SubElement(actions, "raAction", id=action)
         ET.SubElement(models, "raBoolModel", id=model)
-        ET.SubElement(items, "radiobutton", id=str(4170+i), model=model, action=action, text=name)
+        radio = ET.SubElement(items, "radiobutton", id=str(4170+i), model=model, action=action, text=name)
+        add_help(app, radio, 4360 + 10 * i, help_lines)
 
 
 if __name__=="__main__":

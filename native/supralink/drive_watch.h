@@ -9,7 +9,9 @@
 // warning on another tab is kept for the rest of the drive. A drive lasts from
 // the plugin start, normally the head unit start, until Options > Reset peaks.
 namespace drive {
-enum Peak { OIL_MAX, COOLANT_MAX, TRANS_MAX, INTAKE_MAX, RADIATOR_MAX, MARGIN_MIN, PEAKS };
+// Track peak readings for the visible dashboard bars.
+enum Peak { OIL_MAX, COOLANT_MAX, TRANS_MAX, INTAKE_MAX, RADIATOR_MAX, MARGIN_MIN,
+            RPM_MAX, OUTSIDE_MAX, MANIFOLD_MAX, PEAKS };
 // Footer tabs with limits: Home (gearbox), Oil, Coolant, Intake, Cylinders.
 enum { TABS=5 };
 enum { RUNNING_RPM=500, PAIR_MS=400, ALERT_MS=3000 };
@@ -19,18 +21,20 @@ inline unsigned expiry(unsigned ch) { return ch==PRESSURE || ch==RPM ? 3000 : 20
 
 class Watch {
     uint64_t at[CHANNELS], sweepAt, marginAt;
-    double value[CHANNELS], peakValue[PEAKS], retardValue[6], margin;
+    double value[CHANNELS], peakValue[PEAKS], retardValue[6], margin, marginPressure;
     unsigned peakSet, retardSet, sweepBand, latched[TABS];
     unsigned revisionCount;
 
     bool current(unsigned ch,uint64_t now) const {
         return at[ch] && now>=at[ch] && now-at[ch]<=expiry(ch);
     }
+    bool keep(Peak p,double v,bool lowest=false) {
+        if((peakSet & (1u<<p)) && (lowest ? v>=peakValue[p] : v<=peakValue[p])) return false;
+        peakValue[p]=v; peakSet|=1u<<p; ++revisionCount;
+        return true;
+    }
     void raise(Peak p,unsigned ch,uint64_t fresh) {
-        if(!(fresh & BIT(ch))) return;
-        if(!(peakSet & (1u<<p)) || value[ch]>peakValue[p]) {
-            peakValue[p]=value[ch]; peakSet|=1u<<p; ++revisionCount;
-        }
+        if(fresh & BIT(ch)) keep(p,value[ch]);
     }
     bool running(uint64_t now) const { return current(RPM,now) && value[RPM]>=RUNNING_RPM; }
     static unsigned hot(unsigned band) { return band==4 ? 4 : 0; }
@@ -45,7 +49,7 @@ public:
         sweepAt=marginAt=0;
         peakSet=retardSet=0;
         sweepBand=0;
-        margin=0;
+        margin=marginPressure=0;
         ++revisionCount;
     }
     // Changes whenever a peak shown on a page changes.
@@ -58,6 +62,8 @@ public:
             if(fresh & BIT(ch)) { at[ch]=s.time; value[ch]=s.value[ch]; }
         raise(OIL_MAX,OIL,fresh); raise(COOLANT_MAX,COOLANT,fresh); raise(TRANS_MAX,TRANS,fresh);
         raise(INTAKE_MAX,INTAKE,fresh); raise(RADIATOR_MAX,RADIATOR,fresh);
+        raise(RPM_MAX,RPM,fresh); raise(OUTSIDE_MAX,OUTSIDE,fresh);
+        raise(MANIFOLD_MAX,MANIFOLD,fresh);
         // One margin from a pressure and an engine speed read together. The
         // model needs a running engine; at rest the pressure is simply zero.
         if((fresh & (BIT(PRESSURE)|BIT(RPM))) && current(PRESSURE,s.time) && running(s.time) &&
@@ -66,9 +72,7 @@ public:
             if(apart<=PAIR_MS) {
                 margin=value[PRESSURE]-limits::oilPressureFloor(value[RPM],value[OIL]);
                 marginAt=s.time;
-                if(!(peakSet & (1u<<MARGIN_MIN)) || margin<peakValue[MARGIN_MIN]) {
-                    peakValue[MARGIN_MIN]=margin; peakSet|=1u<<MARGIN_MIN; ++revisionCount;
-                }
+                if(keep(MARGIN_MIN,margin,true)) marginPressure=value[PRESSURE];
             }
         }
         // Each confirmed sweep once. Only comparable cylinders count, so a
@@ -140,6 +144,8 @@ public:
 
     bool has(Peak p) const { return (peakSet & (1u<<p))!=0; }
     double peak(Peak p) const { return peakValue[p]; }
+    // The oil pressure read with the lowest margin (MARGIN_MIN).
+    double lowestMarginPressure() const { return marginPressure; }
     // Most negative comparable deviation from the sweep median per cylinder.
     bool hasRetard(unsigned cylinder) const { return cylinder<6 && (retardSet & (1u<<cylinder)); }
     double retard(unsigned cylinder) const { return retardValue[cylinder]; }

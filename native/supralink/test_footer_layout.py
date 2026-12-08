@@ -23,23 +23,18 @@ class FooterLayoutTest(unittest.TestCase):
         self.assertEqual(len(options), 1)
         self.assertIsNotNone(self.app.find(f"actions/raAction[@id='{options[0].get('action')}']"))
         self.assertEqual({item.get("text") for item in root.findall("optionComponents/*")},
-                         {"Tire temperature", "Tire pressure", "Toggle shift lights", "SupraLink on full screen", "Units",
-                          "Warning limits", "Reset peak values", "Diagnostic connection"})
+                         {"Tire profile", "Shift lights", "SupraLink on full screen", "Units",
+                          "Color coding", "Peak markers",
+                          "Developers options", "Warning limits", "Reset peak values"})
 
-    def test_diagnostic_connection_choices(self):
-        button = self.app.find(".//optionComponents/button[@text='Diagnostic connection']")
-        action = self.app.find(f"actions/hmiAction[@id='{button.get('action')}']")
-        menu = self.app.find(f"hmiStates/hmiState[@id='{action.get('target')}']")
-        self.assertEqual(menu.get("parentId"), "100")
-        radios = menu.findall("components/radiobutton")
-        self.assertEqual([r.get("text") for r in radios], ["Auto", "MOST only", "ENET only"])
-        for i, radio in enumerate(radios):
-            self.assertEqual(radio.get("action"), str(4160+i))
-            self.assertEqual(radio.get("model"), str(4153+i))
-            self.assertIsNotNone(self.app.find(f"actions/raAction[@id='{radio.get('action')}']"))
-            self.assertIsNotNone(self.app.find(f"models/raBoolModel[@id='{radio.get('model')}']"))
+    def test_back_can_reopen_the_factory_options_overlay(self):
+        event = self.app.find("events/focusEvent[@id='4401']")
+        self.assertIsNotNone(event, "Missing dashboard Options return event")
+        target = self.app.find(f"models/raIntModel[@id='{event.get('targetModel')}']")
+        self.assertIsNotNone(target)
+        self.assertEqual((target.get("modelType"), target.get("value")), ("NativeStateID", "2"))
 
-    def test_units_menu_returns_to_the_shared_dashboard(self):
+    def test_units_menu_uses_the_shared_dashboard_parent(self):
         home = self.app.find("hmiStates/hmiState[@id='100']")
         buttons = home.findall("optionComponents/button[@text='Units']")
         self.assertEqual(len(buttons), 1)
@@ -52,6 +47,51 @@ class FooterLayoutTest(unittest.TestCase):
         for radio in radios:
             self.assertIsNotNone(self.app.find(f"actions/raAction[@id='{radio.get('action')}']"))
             self.assertIsNotNone(self.app.find(f"models/raBoolModel[@id='{radio.get('model')}']"))
+
+    def test_diagnostic_connection_choices(self):
+        group = self.app.find(".//optionComponents/button[@text='Developers options']")
+        self.assertIsNotNone(group)
+        opener = self.app.find(f"actions/hmiAction[@id='{group.get('action')}']")
+        developers = self.app.find(f"hmiStates/hmiState[@id='{opener.get('target')}']")
+        self.assertEqual(developers.get("parentId"), "100")
+        self.assertEqual([item.get("text") for item in developers.find("components")],
+                         ["Show STALE", "Diagnostic connection"])
+        button = developers.find("components/button[@text='Diagnostic connection']")
+        action = self.app.find(f"actions/hmiAction[@id='{button.get('action')}']")
+        menu = self.app.find(f"hmiStates/hmiState[@id='{action.get('target')}']")
+        self.assertEqual(menu.get("parentId"), developers.get("id"))
+        radios = menu.findall("components/radiobutton")
+        self.assertEqual([r.get("text") for r in radios], ["Auto", "MOST only", "ENET only"])
+        for i, radio in enumerate(radios):
+            self.assertEqual(radio.get("action"), str(4160+i))
+            self.assertEqual(radio.get("model"), str(4153+i))
+            self.assertIsNotNone(self.app.find(f"actions/raAction[@id='{radio.get('action')}']"))
+            self.assertIsNotNone(self.app.find(f"models/raBoolModel[@id='{radio.get('model')}']"))
+
+    def test_shift_checkbox_drives_existing_action_and_persisted_state_model(self):
+        row = self.app.find(".//optionComponents/checkbox[@text='Shift lights']")
+        self.assertIsNotNone(row)
+        self.assertEqual((row.get("id"), row.get("model"), row.get("action")), ("300", "3636", "40"))
+        self.assertIsNotNone(self.app.find("models/raBoolModel[@id='3636']"))
+        self.assertIsNotNone(self.app.find("actions/raAction[@id='40']"))
+
+    def test_tire_developer_and_shift_options_have_focused_help(self):
+        controls = ("Tire profile", "Tire temperature", "Tire pressure", "Developers options",
+                    "Show STALE", "Diagnostic connection", "Auto", "MOST only", "ENET only", "Shift lights")
+        previews = set()
+        for name in controls:
+            with self.subTest(name=name):
+                row = next((n for n in self.app.iter() if n.get("text") == name and
+                            n.tag in ("button", "checkbox", "radiobutton")), None)
+                self.assertIsNotNone(row)
+                model = self.app.find(f"models/raPreviewModel[@id='{row.get('previewModel')}']")
+                self.assertIsNotNone(model)
+                previews.add(model.get("id"))
+                state = self.app.find(f"hmiStates/hmiState[@id='{model.get('previewState')}']")
+                lines = [label.get("text", "") for label in state.findall("components/label")]
+                self.assertTrue(1 <= len(lines) <= 4)
+                self.assertTrue(all(0 < len(line) <= 20 for line in lines), lines)
+        self.assertEqual(len(previews), len(controls))
 
     def test_dashboard_fits_the_id6_component_limit(self):
         # ID6 ignores every component after the 60th in a state: touches there do nothing.

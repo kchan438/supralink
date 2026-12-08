@@ -173,13 +173,25 @@ static void checkFullscreenPreference() {
     snprintf(file,sizeof file,"%s/prefs",directory);
     snprintf(temporary,sizeof temporary,"%s/staging",directory);
     DashboardPreferences prefs;
+    // A new install enables shift lights. Save failure keeps both the current
+    // checkbox state and its on-disk value, including when reopened.
+    assert(prefs.shiftLights());
+    assert(prefs.toggle(DashboardPreferences::ShiftLights,file,temporary));
+    assert(!prefs.shiftLights());
+    DashboardPreferences lightsOff;
+    lightsOff.load(file);
+    assert(!lightsOff.shiftLights());
+    assert(!lightsOff.toggle(DashboardPreferences::ShiftLights,file,directory));
+    assert(!lightsOff.shiftLights());
+    prefs.load(file);
+    assert(!prefs.shiftLights());
     // Older four-byte preferences carry the existing temperature and light bits.
     unsigned old=5;
     FILE *legacy=fopen(file,"wb");
     assert(legacy && fwrite(&old,sizeof old,1,legacy)==1 && fclose(legacy)==0);
     prefs.load(file);
-    assert(prefs.bits==old && !prefs.fullscreen());
-    assert(prefs.toggleFullscreen(file,temporary));
+    assert(prefs.bits==old && prefs.shiftLights() && !prefs.fullscreen());
+    assert(prefs.toggle(DashboardPreferences::Fullscreen,file,temporary));
     assert(prefs.fullscreen() && prefs.showFullscreen(true,true));
     assert(!prefs.showFullscreen(true,false));   // native Options has focus
     assert(!prefs.showFullscreen(false,false));  // Back to My Vehicle
@@ -188,8 +200,8 @@ static void checkFullscreenPreference() {
     assert(relaunched.bits==(old | (1u<<11)) && relaunched.fullscreen());
     assert(!relaunched.showFullscreen(false,true)); // focus before visibility
     assert(relaunched.showFullscreen(true,true));
-    assert(!relaunched.toggleFullscreen(file,directory) && relaunched.fullscreen());
-    assert(relaunched.toggleFullscreen(file,temporary) && !relaunched.fullscreen());
+    assert(!relaunched.toggle(DashboardPreferences::Fullscreen,file,directory) && relaunched.fullscreen());
+    assert(relaunched.toggle(DashboardPreferences::Fullscreen,file,temporary) && !relaunched.fullscreen());
     prefs.load(file);
     assert(prefs.bits==old && !prefs.showFullscreen(true,true));
     prefs.setMetric(true);
@@ -197,7 +209,7 @@ static void checkFullscreenPreference() {
     DashboardPreferences metricLaunch;
     metricLaunch.load(file);
     assert(metricLaunch.metric() && !metricLaunch.fullscreen());
-    assert(metricLaunch.toggleFullscreen(file,temporary));
+    assert(metricLaunch.toggle(DashboardPreferences::Fullscreen,file,temporary));
     DashboardPreferences fullscreenLaunch;
     fullscreenLaunch.load(file);
     assert(fullscreenLaunch.metric() && fullscreenLaunch.fullscreen());
@@ -216,6 +228,16 @@ static void checkFullscreenPreference() {
         next.setMetric(true);
         assert(next.connection()==mode);
     }
+    DashboardPreferences allEnabled;
+    allEnabled.load(file);
+    const unsigned previousBits=allEnabled.bits;
+    assert(allEnabled.shiftLights() && allEnabled.fullscreen() && !allEnabled.metric());
+    assert(allEnabled.toggle(DashboardPreferences::ShiftLights,file,temporary));
+    prefs.load(file);
+    assert(!prefs.shiftLights() && prefs.bits==(previousBits ^ 1u));
+    assert(prefs.toggle(DashboardPreferences::ShiftLights,file,temporary));
+    allEnabled.load(file);
+    assert(allEnabled.shiftLights() && allEnabled.bits==previousBits);
     assert(!unlink(file) && !rmdir(directory));
 }
 
@@ -395,6 +417,18 @@ int main() {
     v.image(151,52005);
     v.present(60); assert(posts==2);
     assert(!std::memcmp(artPixel(825,423),"\xff\xdf\x78\xff",4));
+    // A Home bar with its peak pointer arrives as RGBA rows (markedImage in
+    // plugin.cpp); a later image() of the same sprite replaces it again.
+    v.image(73,51450); v.present(61);
+    unsigned char sprite[4];
+    std::memcpy(sprite,artPixel(1047,36),4);
+    static unsigned char bar[(213*4+1)*20];
+    for(unsigned y=0;y<20;++y) for(unsigned x=0;x<213;++x)
+        std::memcpy(bar+y*(213*4+1)+1+4*x,"\x12\x34\x56\xff",4);
+    v.rgba(73,213,20,bar); v.present(62);
+    assert(!std::memcmp(artPixel(1047,36),"\x56\x34\x12\xff",4));
+    v.image(73,51450); v.present(63);
+    assert(!std::memcmp(artPixel(1047,36),sprite,4) && std::memcmp(sprite,"\x56\x34\x12\xff",4));
     assert(frame[panelHeight-1][panelWidth*4-1]==255 && frame[panelHeight-1][panelWidth*4]==0);
     assert(dashboardOnDisplay);
     v.close(); assert(!v.active() && !contexts && !windows && !events);
