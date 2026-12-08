@@ -202,9 +202,18 @@ struct Screen {
     double intakeFuelPosition(const Slot& s,double value) const {
         return scale(temperature(s.key)?toF(value):value,s.low,s.high);
     }
-    void intakeFuelBar(const Slot& s,const Values& v,bool fahrenheit) {
+    void intakeFuelBar(Slot s,const Values& v,bool fahrenheit) {
         const int k=s.key;
         const Reading a=v.r[k];
+        const Reading target=v.r[RAIL_REQUEST];
+        // Keep the approved 3,000 PSI scale at low load while giving a
+        // higher measured or requested pressure room on the same gauge.
+        if(k==RAIL_PRESSURE) {
+            const double requested=target.ok && !target.stale ? target.value : 0;
+            const double highest=a.ok && a.value>requested ? a.value : requested;
+            if(highest>s.high) s.high=highest>6000?7500:6000;
+        }
+        if(k==LOW_SIDE_PRESSURE && a.ok && a.value>s.high) s.high=200;
         const bool temp=temperature(k);
         const double f=intakeFuelPosition(s,a.value);
         pill(s.x,s.y,s.width,s.size,TRACK_INDEX);
@@ -232,7 +241,6 @@ struct Screen {
                 pill(s.x,s.y,rowX(s,f),s.size,ink(1),true,true);
             else tick(s,f,ink(5));
         }
-        const Reading target=v.r[RAIL_REQUEST];
         if(k==RAIL_PRESSURE && target.ok && !target.stale)
             tick(s,intakeFuelPosition(s,target.value),ink(3));
         for(int i=0;i<=4;++i) {
@@ -627,7 +635,7 @@ struct Screen {
         for(unsigned ch=0;page && !changed && ch<CHANNELS;++ch)
             if((relevant & BIT(ch)) && data.value[ch]!=painted.value[ch]) changed=true;
         uint64_t comparable=page==IGNITION_PAGE && !(staleChannels&(uint64_t(63)<<CYL1)) ? comparable_cylinders(&data,now) : 0;
-        if(page==INTAKE_PAGE && (pairedRail!=paintedRailPair)) changed=true;
+        if(page==INTAKE_PAGE && pairedRail!=paintedRailPair) changed=true;
         if(page==IGNITION_PAGE) {
             if(comparable!=painted.ignition.comparable ||
                (comparable && data.ignition.median!=painted.ignition.median)) changed=true;

@@ -686,6 +686,10 @@ static void check_intake_fuel() {
     assert(screen.next[rail->y*WIDTH+rail->x+int((1600./3000)*(rail->width-3))]!=screen.ink(3));
     screen.bar=true;
     assert(screen.render(s,false,1023));
+    screen.staleChannels=0;
+    put(&s,RAIL_ACTUAL,4300); put(&s,RAIL_TARGET,4500);
+    assert(screen.render(s,true,1024));
+    assert(screen.next[rail->y*WIDTH+rail->x+int((4500./6000)*(rail->width-3))]==screen.ink(3));
 }
 
 int main() {

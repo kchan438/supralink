@@ -94,7 +94,7 @@ static inline unsigned page_interval(unsigned page, const struct scalar *r,int g
     if((page==OIL_PAGE || page==G_METER_PAGE) && ch==RPM) return 20;
     if((page==OIL_PAGE || page==G_METER_PAGE) && ch==PRESSURE) return 50;
     if(page==OIL_PAGE && (COOLING_BITS & BIT(ch))) return COOLING_INTERVAL_MS;
-    if(page==INTAKE_PAGE && ch==MANIFOLD) return 200;
+    if(page==INTAKE_PAGE && ch==MANIFOLD) return 33;
     if(page==IGNITION_PAGE && ch>=CYL1 && ch<=CYL6) return 20;
     if(page==IGNITION_PAGE && ch>=IGN_OUTPUT && ch<=IGN_TARGET) return 100;
     return r->interval;
@@ -168,7 +168,7 @@ static inline int scalar_value(const struct scalar *r,const unsigned char *d,uns
     }
     case PRE_THROTTLE: *v=raw*.0234375-273.15; return *v>=-48 && *v<=200;
     case RAIL_ACTUAL: case RAIL_TARGET:
-        *v=raw*.002*145.038; return raw<=25000; /* 500 bar plausibility bound */
+        *v=raw*.002*145.038; return raw<=25000; /* 500 bar decoder ceiling */
     case LOW_FUEL: *v=(int16_t)raw*.0145038; return *v>=0 && *v<=200;
     case OUTSIDE: *v=raw*.5-40; return raw!=255;
     case COOLANT: *v=raw*.1-273.14; return *v>=-48 && *v<=150;

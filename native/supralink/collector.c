@@ -290,6 +290,10 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
          * gets the next slot. The third slot remains available to other gauges. */
         uint64_t reserved=(sample.page==0 && !grouped) ?
             (BIT(BOOST)|BIT(RPM)) & ~(previous_read|penultimate_read) : 0;
+        // Keep the existing intake response budget when the fuel reads share
+        // ENET. MOST has a slower schedule and needs turns for every channel.
+        if(sample.page==INTAKE_PAGE && !on_most && !(previous_read & BIT(MANIFOLD)))
+            reserved|=BIT(MANIFOLD);
         int reserved_selected=0;
         int read_wheels=!on_most && sample.page==0;
         uint64_t earliest=read_wheels ? chassis_due : UINT64_MAX, best=0;
