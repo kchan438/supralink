@@ -400,55 +400,56 @@ static void check_pump_diagnostics() {
     display.select(2,100);
     s.time=100; s.page=2; s.link_generation=1; s.page_generation=1;
     s.recent_tires=SNAPSHOT_DME_MOST;
-    put(&s,COOLANT,90); put(&s,RADIATOR,85);
+    put(&s,COOLANT,60); put(&s,RADIATOR,(63.-32)/1.8);
     display.pumpTransport=topics::pumpTransport(s,1,100);
-    assert(display.render(s,false,100));
-    assert(!display.render(s,false,101));
+    assert(display.render(s,true,100));
+    assert(!display.render(s,true,101));
     char value[40], raw[80];
-    const unsigned inputs[3]={50,0,12};
-    for(int i=0;i<3;++i) {
-        s.pump_test[i].status=PUMP_OK;
-        s.pump_test[i].length=1;
-        s.pump_test[i].data[0]=inputs[i];
-    }
-    topics::pumpReply(1,s.pump_test[1],value,raw);
+    drive::Watch watch;
+    display.watch=&watch;
+    watch.observe(reading(100,COOLANT,60));
+    watch.observe(reading(100,RADIATOR,(63.-32)/1.8));
+    const unsigned char feedback[]={0x00,0x7c,0xff,0x00,0x59,0x00,0x01,0x00,0x03,0,0,0,0};
+    pump_test_result& pump=s.pump_test[PROBE_TURBO_FEEDBACK];
+    pump.status=PUMP_OK; pump.length=sizeof feedback;
+    memcpy(pump.data,feedback,sizeof feedback);
+    topics::pumpReply(PROBE_TURBO_FEEDBACK,pump,value,raw);
+    assert(!strcmp(value,"0 RPM   -- A"));
+    assert(!strcmp(raw,"Raw 00 7C FF 00 59 00 01 00 03 00 00 00 00"));
+    pump_test_result& target=s.pump_test[PROBE_TURBO_TARGET];
+    target.status=PUMP_OK; target.length=1;
+    topics::pumpReply(PROBE_TURBO_TARGET,target,value,raw);
     assert(!strcmp(value,"0 RPM") && !strcmp(raw,"Raw 00"));
-    topics::pumpReply(2,s.pump_test[2],value,raw);
-    assert(!strcmp(value,"6.0 A") && !strcmp(raw,"Raw 0C"));
-    pump_test_result observation={};
-    const unsigned char states[]={PUMP_WAITING,PUMP_NRC,PUMP_NO_REPLY,PUMP_LINK_LOST,PUMP_TIMEOUT,PUMP_OK};
-    const char* labels[]={"WAIT","NRC 31","NO REPLY","LINK LOST","TIMEOUT","Empty payload"};
-    observation.nrc=0x31;
-    for(unsigned i=0;i<sizeof states;++i) {
-        observation.status=states[i];
-        topics::pumpReply(3,observation,value,raw);
-        assert(!strcmp(value,labels[i]) && !*raw);
-    }
-    observation.status=PUMP_OK; observation.length=1; observation.data[0]=255;
-    topics::pumpReply(2,observation,value,raw);
-    assert(!strcmp(value,"Unavailable") && !strcmp(raw,"Raw FF"));
-    s.pump_test[3].status=PUMP_NRC; s.pump_test[3].nrc=0x31;
-    s.pump_test[4].status=PUMP_TIMEOUT;
-    assert(display.render(s,false,101));
-    capture("host-cooling-test.png",display.encode(),display);
-    s.pump_test[3].status=PUMP_OK; s.pump_test[3].length=18;
-    for(unsigned i=0;i<16;++i) s.pump_test[3].data[i]=(unsigned char)i;
-    topics::pumpReply(3,s.pump_test[3],value,raw);
-    assert(strstr(raw,"0E 0F") && strstr(value,"18 bytes"));
-    s.pump_test[4].status=PUMP_OK; s.pump_test[4].length=1;
-    s.pump_test[4].data[0]=0;
-    topics::pumpReply(4,s.pump_test[4],value,raw);
-    assert(!strcmp(raw,"Raw 00"));
-    assert(display.render(s,false,102));
-    capture("host-cooling-block.png",display.encode(),display);
-    assert(!display.render(s,false,103));
+    pump_test_result& fan=s.pump_test[PROBE_FAN_REQUEST];
+    topics::pumpReply(PROBE_FAN_REQUEST,fan,value,raw);
+    assert(!strcmp(value,"--") && !*raw);
+    assert(display.render(s,true,101));
+    capture("host-cooling-activity.png",display.encode(),display);
+    pump.data[2]=12; pump.data[5]=100;
+    topics::pumpReply(PROBE_TURBO_FEEDBACK,pump,value,raw);
+    assert(!strcmp(value,"100 RPM   2.4 A"));
+    pump.length=12;
+    topics::pumpReply(PROBE_TURBO_FEEDBACK,pump,value,raw);
+    assert(strstr(value,"Unexpected length") && *raw);
+    fan.status=PUMP_OK; fan.length=2;
+    fan.data[0]=0x09; fan.data[1]=0xc4;
+    topics::pumpReply(PROBE_FAN_REQUEST,fan,value,raw);
+    assert(!strcmp(value,"25.0 %") && !strcmp(raw,"Raw 09 C4"));
+    fan.data[0]=0xff;
+    topics::pumpReply(PROBE_FAN_REQUEST,fan,value,raw);
+    assert(!strcmp(value,"--") && *raw);
+    fan.status=PUMP_NRC; fan.nrc=0x31;
+    topics::pumpReply(PROBE_FAN_REQUEST,fan,value,raw);
+    assert(!strcmp(value,"--") && !strcmp(raw,"NRC 31"));
+    assert(display.render(s,true,102));
+    assert(!display.render(s,true,103));
     assert(!topics::pumpTransport(s,2,103));
     assert(!topics::pumpTransport(s,1,3000));
     s.recent_tires=0;
     display.pumpTransport=topics::pumpTransport(s,1,103);
-    assert(display.render(s,false,103)); // transport only
+    assert(display.render(s,true,103)); // transport only
     display.pumpTransport=topics::PumpOffline;
-    assert(display.render(s,false,104)); // expired replies clear even if last packet is unchanged
+    assert(display.render(s,true,104)); // expired replies clear even if last packet is unchanged
 }
 int main() {
     check_pump_diagnostics();

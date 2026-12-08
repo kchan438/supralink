@@ -15,14 +15,14 @@ import time
 from fixture import Gateway, Handler, payload, DME
 
 # Keep these offsets in declaration order with struct snapshot in dashboard.h.
-SCALARS = struct.Struct("<QQ8x36d")
+SCALARS = struct.Struct("<QQ8x37d")
 IGNITION = struct.Struct("<QQ7d")
 EXCHANGE = struct.Struct("<QII")
 PUMP_RESULT = struct.Struct("<BBB16s")
 IGNITION_OFFSET = SCALARS.size + 16  # brake_read and speed_read
 EXCHANGE_OFFSET = IGNITION_OFFSET + IGNITION.size
 PUMP_OFFSET = EXCHANGE_OFFSET + EXCHANGE.size
-FRAME = struct.Struct(SCALARS.format + f"{PUMP_OFFSET - SCALARS.size + 5 * PUMP_RESULT.size + 1}x")
+FRAME = struct.Struct(SCALARS.format + f"{PUMP_OFFSET - SCALARS.size + 6 * PUMP_RESULT.size + 6}x")
 
 
 OVERVIEW_GROUP = "22420548074436"
@@ -36,6 +36,7 @@ PUMP_REPLIES = {
     "2258ed": "6258ed0c",
     "2240e6": "6240e6" + bytes(range(20)).hex(),
     "225910": "7f2231",
+    "225593": "62559309c4",          # Fan request 25.00%.
 }
 
 
@@ -51,7 +52,7 @@ class CoolingDME(Handler):
 
 def pump_rows(packet):
     return [PUMP_RESULT.unpack_from(packet, PUMP_OFFSET + i * PUMP_RESULT.size)
-            for i in range(5)]
+            for i in range(6)]
 
 
 def cooling_most_replay(executable):
@@ -66,13 +67,13 @@ def cooling_most_replay(executable):
                     continue
                 rows = pump_rows(packet)
                 if all(status for status, _, _, _ in rows):
-                    assert [row[:3] for row in rows] == [(2, 0x31, 0)] * 5, rows
+                    assert [row[:3] for row in rows] == [(2, 0x31, 0)] * 6, rows
                     assert FRAME.unpack(packet)[1] & (1 << 8), "Missing coolant control"
                     break
         finally:
             child.terminate()
             child.wait(timeout=4)
-    print("PASS: all five DME refusals reported on the MOST Cooling page")
+    print("PASS: all six DME refusals reported on the MOST Cooling page")
 
 
 def cooling_replay(executable, port=46801):
@@ -99,7 +100,7 @@ def cooling_replay(executable, port=46801):
             assert server.pump_reads.keys() == PUMP_REPLIES.keys(), server.pump_reads
             assert [(s, nrc, n, data[:n]) for s, nrc, n, data in results] == [
                 (1, 0, 1, b"\x00"), (1, 0, 1, b"\x32"), (1, 0, 1, b"\x0c"),
-                (1, 0, 20, bytes(range(16))), (2, 0x31, 0, b"")], results
+                (1, 0, 20, bytes(range(16))), (2, 0x31, 0, b""), (1, 0, 2, bytes.fromhex("09c4"))], results
 
             child.stdin.write(bytes([1]))
             for sample in on_page(1):
@@ -125,7 +126,7 @@ def cooling_replay(executable, port=46801):
                 if (EXCHANGE.unpack_from(sample, EXCHANGE_OFFSET)[1] != failed_link
                         and all(status for status, _, _, _ in results)):
                     assert [row[:3] for row in results] == [
-                        (5, 0, 0), (1, 0, 1), (1, 0, 1), (1, 0, 20), (2, 0x31, 0)], results
+                        (5, 0, 0), (1, 0, 1), (1, 0, 1), (1, 0, 20), (2, 0x31, 0), (1, 0, 2)], results
                     break
             print("PASS: Cooling-only DME readout, zero, truncated block, refusal and recovery past a timed-out DID")
         finally:
@@ -407,7 +408,7 @@ def main(executable, reference=None):
             actual={(addr,req) for _,addr,req,_ in map(json.loads,server.trace.read_text().splitlines())}
             # A short visit can end just after the first single readings,
             # before the optional grouped request.
-            optional={("0x12",req) for req in (OVERVIEW_GROUP,OIL_GROUP,CYLINDER_GROUP,"2240e6","225910")}
+            optional={("0x12",req) for req in (OVERVIEW_GROUP,OIL_GROUP,CYLINDER_GROUP,"2240e6","225910","225593")}
             assert actual-optional==allowed,(actual,allowed)
             print("PASS: page-specific requests, AFR, wheel assignments, parked readings and signal loss")
         finally:

@@ -404,31 +404,28 @@ struct Screen {
         return 66;
     }
     void paintMeter(const gm::View&);
-    void paintPumpTest(const snapshot& data,const Reading& workload) {
+    void paintCoolingActivity(const snapshot& data,const Reading& workload) {
         label(41,231,20,0,"Calculated workload",255);
         char percent[24]="--";
         if(workload.ok) snprintf(percent,sizeof percent,"%.0f %%",workload.value);
         label(366,230,23,workload.stale?3:5,percent,115);
         if(workload.stale) staleTag(597,233);
-        // Replace only the right-hand workload/pump cards on the temporary test page.
         const int x=642, width=519, left=x+18, right=x+width-18;
         rect(x,7,width,385,back[60*WIDTH+60]);
         rect(x,8,width,1,ink(1,5));
-        label(left,13,26,5,"Cooling DID test",340);
+        label(left,13,26,5,"Cooling activity",340);
         const char* source=pumpTransport==PumpMost?"MOST":pumpTransport==PumpHsfz?"ENET":"WAITING";
         label(right-measure(source,21),17,21,0,source,150);
-        static const char* names[5]={"4306  Pump target","58EA  Pump actual","58ED  Pump current",
-                                     "40E6  Turbo speed + current","5910  Turbo target"};
-        for(int i=0;i<5;++i) {
-            const int y=52+67*i;
+        static const char* names[]={"Turbo coolant pump","Turbo pump target","Radiator fan request"};
+        static const unsigned probes[]={PROBE_TURBO_FEEDBACK,PROBE_TURBO_TARGET,PROBE_FAN_REQUEST};
+        for(int i=0;i<3;++i) {
+            const int y=56+110*i;
             rect(left,y,right-left,1,ink(0,3));
-            label(left,y+5,20,0,names[i],255);
-            char value[40]="WAIT", raw[80]="";
-            if(pumpTransport!=PumpOffline) pumpReply(i,data.pump_test[i],value,raw);
-            const int band=pumpTransport!=PumpOffline && data.pump_test[i].status==PUMP_OK?5:3;
-            const int w=measure(value,21), limit=214;
-            label(right-(w<limit?w:limit),y+5,21,band,value,limit);
-            if(raw[0]) label(left,y+32,21,5,raw,right-left);
+            label(left,y+7,21,0,names[i],right-left);
+            char value[40]="--", detail[80]="";
+            if(pumpTransport!=PumpOffline) pumpReply(probes[i],data.pump_test[probes[i]],value,detail);
+            label(left,y+32,29,5,value,right-left);
+            if(detail[0]) label(left,y+72,16,0,detail,right-left);
         }
     }
     int measure(const char* s,int size) const {
@@ -497,7 +494,7 @@ struct Screen {
                 for(unsigned i=0;i<sizeof slots/sizeof slots[0];++i)
                     if(slots[i].page==page && (page!=2 || slots[i].x<642)) paint(slots[i],values,fahrenheit);
                 if(watch) paintPeaks(fahrenheit);
-                if(page==2) paintPumpTest(data,values.r[COOLING_WORKLOAD_INDEX]);
+                if(page==2) paintCoolingActivity(data,values.r[COOLING_WORKLOAD_INDEX]);
             }
             paintMarkers();
             memcpy(paintedMarkers,markers,sizeof markers);

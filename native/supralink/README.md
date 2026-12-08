@@ -28,9 +28,11 @@ Each detail page also shows its drive peaks: the highest oil, coolant, radiator,
 |---|---|
 | Overview | Boost, shift-light RPM and oil pressure together every 20 ms on HSFZ when grouped reads are fast enough. Individual reads target 40 ms each, with boost and RPM first under contention. AFR 250 ms, intake/oil/coolant/transmission temperatures 1 s, outside temperature 2 s, each wheel about 1 s. Local CDS supplies both pedal bars. |
 | Oil | RPM 20 ms, oil pressure on the same grouped reply or every 50 ms individually, oil temperature 1 s |
-| Coolant | Coolant and radiator temperatures, pump target/actual/current and vehicle speed 1 s |
+| Coolant | Coolant and radiator temperatures and workload inputs target 1 s. Turbo coolant pump feedback, turbo pump target and radiator fan request each target 4 s. |
 | Air | Manifold pressure 33 ms, intake temperature 1 s, outside temperature 2 s |
 | Ignition | Six cylinder angles together every 20 ms when HSFZ supports efficient grouped reads. With individual reads, the collector finishes all six in sequence. The three summary angles target 100 ms and share the available bandwidth. |
+
+Cooling activity shows the turbocharger coolant pump speed and current, its speed target and the requested electric radiator fan percentage. Each row retains the raw reply or diagnostic refusal for parked verification. A dash marks an unavailable value, including a pump current byte of `FF`. The calculated workload still uses the original pump inputs on vehicles that supply them. A request-out-of-range reply suspends that workload input until the next Cooling visit or reconnection. [Native Cooling preview](../../docs/previews/dashboard-polish/cooling-activity.png)
 
 Shared inputs are collected once. The factory tire worker and pedal subscriptions are active only on Overview. SupraLink stops the diagnostic worker when hidden.
 

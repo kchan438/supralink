@@ -103,11 +103,12 @@ static int query(struct diag_link *link, unsigned ecu, unsigned service, unsigne
 
 static int pump_test_index(unsigned ch) {
     switch(ch) {
-    case PUMP_TARGET: return 0;
-    case PUMP_ACTUAL: return 1;
-    case PUMP_AMPS: return 2;
-    case TURBO_PUMP_FEEDBACK: return 3;
-    case TURBO_PUMP_TARGET: return 4;
+    case PUMP_TARGET: return PROBE_PUMP_TARGET;
+    case PUMP_ACTUAL: return PROBE_PUMP_ACTUAL;
+    case PUMP_AMPS: return PROBE_PUMP_AMPS;
+    case TURBO_PUMP_FEEDBACK: return PROBE_TURBO_FEEDBACK;
+    case TURBO_PUMP_TARGET: return PROBE_TURBO_TARGET;
+    case RADIATOR_FAN_REQUEST: return PROBE_FAN_REQUEST;
     default: return -1;
     }
 }
@@ -192,7 +193,7 @@ static void update_wheels(struct snapshot *sample,const struct wheel_record reco
 struct page_subscription {
     unsigned page, generation;
     int full_load, pump_on_most;
-    unsigned char pump_failure[5];
+    unsigned char pump_failure[COOLING_PROBES];
 };
 
 static int collect(struct diag_link *link,int parent,struct page_subscription *subscription,
@@ -302,6 +303,10 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
             if(sample.page==2) {
                 int pump=pump_test_index(r->channel);
                 if(pump>=0 && subscription->pump_failure[pump]) continue;
+                /* Keep the legacy workload on variants that answer these reads.
+                 * A refused input is reconsidered on a new page visit or link. */
+                if(pump>=PROBE_PUMP_TARGET && pump<=PROBE_PUMP_AMPS &&
+                   sample.pump_test[pump].status==PUMP_NRC && sample.pump_test[pump].nrc==0x31) continue;
             }
             /* Complete each individual sweep in cylinder order. Other ignition
              * readings earn turns between sweeps, outside the comparison window. */
