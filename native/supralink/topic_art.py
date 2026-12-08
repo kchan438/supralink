@@ -44,12 +44,14 @@ def export(out, font):
         code+=array(f"background{i+1}",zlib.compress(indices.translate(table),9))
     g_reference=Image.new("P",(1,1))
     g_reference.putpalette(palette+[0]*(768-len(palette)))
-    g_indices=Image.open(ART/"page-5.png").convert("RGB").quantize(
-        palette=g_reference,dither=Image.Dither.NONE).tobytes()
     opaque=bytes(i if 0<i<len(palette)//3 else black+1 for i in range(256))
-    code+=array("background5",zlib.compress(g_indices.translate(opaque),9))
+    # The G-meter (5) and MHD+ (6) backplates use the full palette.
+    for n in (5,6):
+        g_indices=Image.open(ART/f"page-{n}.png").convert("RGB").quantize(
+            palette=g_reference,dither=Image.Dither.NONE).tobytes()
+        code+=array(f"background{n}",zlib.compress(g_indices.translate(opaque),9))
     code+='static const Backplate art[]={{0,0},'+','.join(
-        f'{{background{i},sizeof background{i}}}' for i in range(1,6))+'};\n'
+        f'{{background{i},sizeof background{i}}}' for i in range(1,7))+'};\n'
     face=ImageFont.truetype(font,64)
     mask=bytearray(); widths=[]
     for char in SYMBOLS:

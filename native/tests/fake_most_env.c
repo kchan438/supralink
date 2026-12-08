@@ -1,6 +1,6 @@
 /* Host workers only: decides what the fake DSI does when a worker falls back to MOST.
  * ID6_FAKE_MOST unset: no library, as on a unit without DSI. "up": a DME answering the gauge DIDs, OBD
- * 01 0C / 01 0D, the MHD slot selector, and the fault code read and clear. "no-server": the library loads
+ * 01 0C / 01 0D, the MHD slot selector, Max Cooling, the exhaust flap, and the fault code read and clear. "no-server": the library loads
  * but no server answers. "drop": the link is lost at the fifth read. "mhd-refuse": "up", but 2F gets
  * 7F 2F 31. "codes-512" and "codes-513": "up", but 19 02 returns 127 codes in 512 or 513 bytes.
  * ID6_FAKE_MOST_DELAY_MS (0-2000) slows each reply and the close by that much.
@@ -72,6 +72,19 @@ int most_fake_bind(void)
         echo[2] = (uint8_t)i;
         snprintf(hex, sizeof hex, "2F01%02X", i);
         fake_dme_raw(hex, echo, sizeof echo);
+    }
+    for (i = 0; i < 2; ++i) {   /* 2F 03 <off|on> echoes Max Cooling */
+        char hex[7];
+        uint8_t echo[3] = {0x6F, 0x03, 0};
+        echo[2] = (uint8_t)i;
+        snprintf(hex, sizeof hex, "2F03%02X", i);
+        fake_dme_raw(hex, echo, sizeof echo);
+    }
+    {   /* stock exhaust flap actuator control 2F 60FD: auto, open, closed */
+        static const uint8_t flap[] = {0x6F, 0x60, 0xFD, 0x03}, released[] = {0x6F, 0x60, 0xFD, 0x00};
+        fake_dme_raw("2F60FD00", released, sizeof released);
+        fake_dme_raw("2F60FD0314FE", flap, sizeof flap);
+        fake_dme_raw("2F60FD032328", flap, sizeof flap);
     }
     fake_dme_raw("1902AF", codes, sizeof codes);
     fake_dme_raw("14FFFFFF", cleared, sizeof cleared);

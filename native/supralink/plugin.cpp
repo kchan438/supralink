@@ -107,6 +107,12 @@ class SupraLink: public bmw::PluginApp {
     boost_arc::Renderer boostArc;
     bool boostArcNeedsPublish;
     topics::DashboardScreen topics;
+    // MHD+ requests run one at a time in the collector's one-shot --mhd mode.
+    mhdui::View mhd;
+    int mhdChild, mhdClosing, mhdInput;
+    unsigned mhdUsed;
+    mhd_result mhdIncoming;
+    uint64_t mhdStarted;
     expanded::View fullscreen;
     bool dashboardVisible, pageFramePending;
     uint64_t hideAt;
@@ -176,10 +182,87 @@ class SupraLink: public bmw::PluginApp {
             control[i]=-1;
         }
     }
+    // The MHD+ page shows engine speed from the Overview set, which the collector already polls.
+    unsigned collectorPage() const { return topics.page==MHD_PAGE?0u:unsigned(topics.page); }
+    // The Options submenu mirrors the page: radio indicators and the status line.
+    void mhdModels() {
+        for(unsigned i=0;i<MHD_CONTROLS;++i) updateModel(3610u+i,mhdui::active(mhd,i));
+        char text[64];
+        int band;
+        mhdui::status(mhd,text,sizeof text,band);
+        updateModel(3620u,bmw::BasicString<char>(text));
+    }
+    void finishMhd(bool complete) {
+        if(mhdInput>=0) close(mhdInput);
+        mhdInput=-1;
+        if(complete && mhdIncoming.magic[0]=='M' && mhdIncoming.magic[1]=='H' &&
+           mhdIncoming.control==mhd.pending) mhdui::apply(mhd,mhdIncoming);
+        else mhdui::lost(mhd);
+        mhdUsed=0;
+        mhdModels();
+        trace_event(mhd.status==MHD_ACCEPTED?"SupraLink MHD request accepted\n":"SupraLink MHD request not accepted\n");
+        if(dashboardVisible) refresh(milliseconds());
+    }
+    void sendMhd(unsigned control) {
+        const uint64_t now=milliseconds();
+        if(worker_process::finished(mhdChild)) mhdChild=-1;
+        if(worker_process::finished(mhdClosing)) mhdClosing=-1;
+        // One request at a time: a press while one is on the wire is ignored.
+        // A worker that already reported may still close its link; the next
+        // one waits for the diagnostic lease meanwhile.
+        if(control>=MHD_CONTROLS || mhdInput>=0 || (mhdChild>0 && mhdClosing>0)) return;
+        if(mhdChild>0) { mhdClosing=mhdChild; mhdChild=-1; }
+        mhdui::sending(mhd,control);
+        int nullfd=open("/dev/null",2), ends[2];
+        if(nullfd>=0 && !pipe(ends)) {
+            char mode[]="--mhd", argument[]={char('0'+control),0};
+            char *args[]={collectorPath,mode,argument,0}, *env[]={collectorLibs,0};
+            int descriptors[]={nullfd,ends[1],nullfd};
+            mhdChild=spawn(collectorPath,3,descriptors,0,args,env);
+            close(ends[1]);
+            if(mhdChild>0) { mhdInput=ends[0]; mhdUsed=0; mhdStarted=now; }
+            else close(ends[0]);
+        }
+        if(nullfd>=0) close(nullfd);
+        if(mhdInput<0) {
+            mhd.pending=mhdui::None; mhd.control=control; mhd.status=MHD_INVALID;
+            trace_event("SupraLink MHD worker launch failed\n");
+        }
+        mhdModels();
+        if(dashboardVisible) refresh(now);
+    }
+    void serviceMhd(uint64_t now) {
+        for(unsigned i=0;mhdInput>=0 && i<4;++i) {
+            pollfd f={mhdInput,1,0};
+            if(poll(&f,1,0)<=0) break;
+            const int n=read(mhdInput,(char*)&mhdIncoming+mhdUsed,sizeof mhdIncoming-mhdUsed);
+            if(n<=0) { finishMhd(false); break; }
+            mhdUsed+=n;
+            if(mhdUsed==sizeof mhdIncoming) finishMhd(true);
+        }
+        // Lease wait, MOST open and two 1.6 s requests fit well inside this budget.
+        if(mhdInput>=0 && now-mhdStarted>15000) {
+            if(mhdChild>0) kill(mhdChild,15);
+            finishMhd(false);
+        }
+        if(worker_process::finished(mhdChild)) mhdChild=-1;
+        if(worker_process::finished(mhdClosing)) mhdClosing=-1;
+    }
+    template<unsigned I> bool mhdAction(const bmw::Parcel&) { sendMhd(I); return true; }
+    // A tile press on the page; a lit right-hand tile releases its setting.
+    template<unsigned T> bool mhdTile(const bmw::Parcel&) {
+        if(topics.page==MHD_PAGE) sendMhd(mhdui::press(mhd,T));
+        return true;
+    }
+    bool mhdMenuShown(const bmw::Parcel& p) {
+        bool shown;
+        if(p.readBool(shown) && shown) mhdModels();
+        return true;
+    }
     void sendPage() {
         // One outstanding byte, acknowledged in the next collector snapshot.
         // Keep the read end open locally so a child exit cannot raise SIGPIPE.
-        unsigned char page=(unsigned char)topics.page;
+        unsigned char page=(unsigned char)collectorPage();
         if(control[1]>=0 && primary.page_generation==sentGeneration &&
            (page!=sentPage || newGVisit) && write(control[1],&page,1)==1) {
             sentPage=page; ++sentGeneration; newGVisit=false;
@@ -371,7 +454,9 @@ class SupraLink: public bmw::PluginApp {
                 view.pressure.value=view.pressure.valid?data.value[PRESSURE]:0;
                 view.rpm.value=view.rpm.valid?data.value[RPM]:0;
             }
-            if(topics.render(data,fahrenheit(7+topics.page),now,showMeter?&view:0)) {
+            const bool showMhd=topics.page==MHD_PAGE;
+            if(topics.render(data,showMhd?!barUnit():fahrenheit(7+topics.page),now,showMeter?&view:0,
+                             showMhd?&mhd:0)) {
                 if(fullscreen.active()) {
                     fullscreen.indexed(150,topics::WIDTH,topics::HEIGHT,topics.raw,topics::palette,0);
                 }
@@ -500,13 +585,15 @@ public:
               const bmw::Bundle& cfg,const bmw::Bundle& res)
        : PluginApp(d,n,a,b,v,cfg,res),child(-1),input(-1),watcher(0),streamGeneration(0),watching(false),sentPage(0),sentGeneration(0),load(),sentFullLoad(false),newGVisit(false),tireSettings(),focusedTireField(tires::NoField),tireState(0),used(0),pending(),primary(),
          tireChild(-1),tireInput(-1),tireUsed(0),tireRetry(0),tireCompleteAt(0),tirePending(),factory(),visible(false),preferences(),
-         generation(0),images(),pedals(),acceleration(accelerationChanged,this),meterSince(0),cdsFault(0),retry(0),peak(),data(),boostArcNeedsPublish(true),dashboardVisible(false),pageFramePending(false),hideAt(0),dashboardFocused(false),dashboardFocusKnown(false),fullscreenVisible(false),fullscreenGeometry(false),previous_text(),previous_band() {
+         generation(0),images(),pedals(),acceleration(accelerationChanged,this),meterSince(0),cdsFault(0),retry(0),peak(),data(),boostArcNeedsPublish(true),mhd(mhdui::idle()),mhdChild(-1),mhdClosing(-1),mhdInput(-1),mhdUsed(0),mhdIncoming(),mhdStarted(0),dashboardVisible(false),pageFramePending(false),hideAt(0),dashboardFocused(false),dashboardFocusKnown(false),fullscreenVisible(false),fullscreenGeometry(false),previous_text(),previous_band() {
         control[0]=control[1]=-1; topics.watch=&watch;
         focusedLimit=warnings::NoField;
     }
     ~SupraLink() { onFinalize(); }
     bool onFinalize() {
         pedals.disconnect(*this); acceleration.disconnect(*this);
+        // A request already on the wire finishes on its own; only its result is dropped.
+        if(mhdInput>=0) { close(mhdInput); mhdInput=-1; }
         pageFramePending=false; fullscreen.close(); dashboardVisible=false; dashboardFocused=false; dashboardFocusKnown=false; hideAt=0;
         visible=false; ++generation; stopChild(); stopTires(); reap();
 
@@ -623,6 +710,9 @@ public:
             const int owner=i<2?int(i)+1:3;
             if(previous==owner || page==owner) setProperty(360+i,3,bmw::Parcel(page==owner));
         }
+        // MHD+ tiles take touches only on their page.
+        if(previous==MHD_PAGE || page==MHD_PAGE)
+            for(unsigned i=0;i<mhdui::TILES;++i) setProperty(370+i,3,bmw::Parcel(page==MHD_PAGE));
         trace_event("SupraLink page changed\n");
     }
     template<unsigned Page> bool focus(const bmw::Parcel& p) {
@@ -664,7 +754,7 @@ public:
             return true;
         }
         if(A>=8) {
-            const unsigned page=A==14?G_METER_PAGE:A-8;
+            const unsigned page=A==14?G_METER_PAGE:A==17?MHD_PAGE:A-8;
             footerFocus.takeFocus();
             select(page);
             focusPage();
@@ -890,8 +980,18 @@ public:
 #define REGISTER(bit) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::action<bit> >; addHandler(40+bit,h)
         REGISTER(0); REGISTER(1); REGISTER(2); REGISTER(3); REGISTER(4); REGISTER(5); REGISTER(6); REGISTER(7);
         REGISTER(8); REGISTER(9); REGISTER(10); REGISTER(11); REGISTER(12); REGISTER(13); REGISTER(14);
-        REGISTER(15); REGISTER(16);
+        REGISTER(15); REGISTER(16); REGISTER(17);
 #undef REGISTER
+        // MHD+ requests from the Options radiobuttons (3800-3808) and page tiles (3810-3816).
+#define MHD(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::mhdAction<i> >; addHandler(3800+i,h)
+        MHD(0); MHD(1); MHD(2); MHD(3); MHD(4); MHD(5); MHD(6); MHD(7); MHD(8);
+#undef MHD
+#define MHD_TILE(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::mhdTile<i> >; addHandler(3810+i,h)
+        MHD_TILE(0); MHD_TILE(1); MHD_TILE(2); MHD_TILE(3); MHD_TILE(4); MHD_TILE(5); MHD_TILE(6);
+#undef MHD_TILE
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::mhdMenuShown>;
+        addHandler(3750,11,h);
+        mhdModels();
         // Units submenu visibility (both dashboards) -> refresh the radio indicator.
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::unitsMenuShown>;
         addHandler(3700,11,h);
@@ -927,10 +1027,10 @@ public:
         TIRE_CHOICE(0); TIRE_CHOICE(1); TIRE_CHOICE(2); TIRE_CHOICE(3); TIRE_CHOICE(4);
 #undef TIRE_CHOICE
 #define FOCUS(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::focus<i> >; addHandler(350+i,1,h)
-        FOCUS(0); FOCUS(1); FOCUS(2); FOCUS(3); FOCUS(4); FOCUS(5);
+        FOCUS(0); FOCUS(1); FOCUS(2); FOCUS(3); FOCUS(4); FOCUS(5); FOCUS(6);
 #undef FOCUS
 #define ROTARY(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::rotarySelect<i> >; addHandler(2480+i,h)
-        ROTARY(0); ROTARY(1); ROTARY(2); ROTARY(3); ROTARY(4); ROTARY(5);
+        ROTARY(0); ROTARY(1); ROTARY(2); ROTARY(3); ROTARY(4); ROTARY(5); ROTARY(6);
 #undef ROTARY
         ++generation; schedule(); return true;
     }
@@ -966,7 +1066,7 @@ public:
             if(dashboardVisible && topics.page==G_METER_PAGE) acceleration.connect(*this,now);
             start(now);
         }
-        if(!ready) schedule();
+        if(!ready) { schedule(); serviceMhd(now); }
         for(unsigned i=0;visible && input>=0 && i<16;++i) {
             pollfd f={input,1,0};
             if(poll(&f,1,0)<=0) break;
@@ -979,7 +1079,7 @@ public:
                     watch.observe(pending);
                     if(!primary.time) trace_event("SupraLink display received telemetry\n");
                     const bool current=dashboardVisible && pending.page==sentPage &&
-                        pending.page==unsigned(topics.page) && pending.page_generation==sentGeneration;
+                        pending.page==collectorPage() && pending.page_generation==sentGeneration;
                     if(current) {
                         hold.observe(pending);
                         receiveEngine(pending,now);

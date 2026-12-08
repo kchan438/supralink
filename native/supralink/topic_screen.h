@@ -3,6 +3,7 @@
 #include "g_meter.h"
 extern "C" int uncompress(unsigned char*,unsigned long*,const unsigned char*,unsigned long);
 extern "C" int snprintf(char*,__SIZE_TYPE__,const char*,...);
+#include "mhd_view.h"
 #include "value_limits.h"
 #include "drive_watch.h"
 #include "pump_test_view.h"
@@ -31,7 +32,7 @@ struct Screen {
     int page, direction, backgroundPage;
     uint64_t began;
     snapshot painted;
-    unsigned long lastHash, meterHash;
+    unsigned long lastHash, meterHash, mhdHash;
     bool hasFrame, force;
     bool bar;            // pressure in bar instead of PSI (set by the plugin before draw())
     int paintedUnits;    // units of the last painted frame; a change forces a repaint
@@ -41,9 +42,9 @@ struct Screen {
     const drive::Watch* watch;
     unsigned paintedRevision;
     PumpTransport pumpTransport, paintedPumpTransport;
-    enum { FOOTER_TABS=G_METER_PAGE+1 };
+    enum { FOOTER_TABS=7 };
     unsigned char markers[FOOTER_TABS], paintedMarkers[FOOTER_TABS];
-    Screen():page(0),direction(0),backgroundPage(0),began(0),painted(),lastHash(0),meterHash(0),hasFrame(false),force(true),
+    Screen():page(0),direction(0),backgroundPage(0),began(0),painted(),lastHash(0),meterHash(0),mhdHash(0),hasFrame(false),force(true),
              bar(false),paintedUnits(-1),staleChannels(0),paintedStale(0),watch(0),paintedRevision(0),
              pumpTransport(PumpOffline),paintedPumpTransport(PumpOffline) {
         memset(next,0,PIXELS); memset(back,0,PIXELS);
@@ -397,7 +398,7 @@ struct Screen {
     // Footer warning markers: a short bar above each footer tab.
     void paintMarkers() {
         for(int i=0;i<FOOTER_TABS;++i)
-            if(markers[i]) pill(314+96*i+8,HEIGHT-5,48,4,ink(markers[i]));
+            if(markers[i]) pill(266+96*i+8,HEIGHT-5,48,4,ink(markers[i]));
     }
     int staleTag(int right,int y) {
         label(right-60,y,19,3,"STALE",60);
@@ -431,6 +432,7 @@ struct Screen {
             if(raw[0]) label(left,y+32,21,5,raw,right-left);
         }
     }
+    void paintMhd(const snapshot&,const mhdui::View&);
     int measure(const char* s,int size) const {
         int width=0;
         for(;*s;++s) width+=(font[glyph(*s)].width*size+32)/64;
@@ -448,7 +450,8 @@ struct Screen {
             }
         }
     }
-    bool render(const snapshot& data,bool fahrenheit,uint64_t now,const gm::View* meter=0) {
+    bool render(const snapshot& data,bool fahrenheit,uint64_t now,const gm::View* meter=0,
+                const mhdui::View* mhdView=0) {
         uint64_t relevant=data.valid & page_channels(page);
         bool changed=page && relevant!=(painted.valid & page_channels(page));
         if(page==2 && (pumpTransport!=paintedPumpTransport ||
@@ -468,6 +471,11 @@ struct Screen {
             unsigned long hash=meter?crc32(0,(const unsigned char*)meter,sizeof *meter):0;
             changed=hash!=meterHash;
             meterHash=hash;
+        }
+        if(page==MHD_PAGE) {
+            unsigned long hash=mhdView?crc32(0,(const unsigned char*)mhdView,sizeof *mhdView):0;
+            if(hash!=mhdHash) changed=true;
+            mhdHash=hash;
         }
         const int units=(fahrenheit?1:0)|(bar?2:0);
         const uint64_t stale=staleChannels & page_channels(page);
@@ -492,6 +500,8 @@ struct Screen {
             if(page==G_METER_PAGE) {
                 static const gm::View missing={};
                 paintMeter(meter?*meter:missing);
+            } else if(page==MHD_PAGE) {
+                paintMhd(data,mhdView?*mhdView:mhdui::idle());
             } else if(page) {
                 Values values(data,comparable,stale);
                 for(unsigned i=0;i<sizeof slots/sizeof slots[0];++i)
@@ -543,8 +553,9 @@ struct Screen {
         p=readout::chunk(p,"IDAT",p+8,capacity);
         return readout::chunk(p,"IEND",0,0)-png;
     }
-    unsigned draw(const snapshot& data,bool fahrenheit,uint64_t now,const gm::View* meter=0) {
-        return render(data,fahrenheit,now,meter)?encode():0;
+    unsigned draw(const snapshot& data,bool fahrenheit,uint64_t now,const gm::View* meter=0,
+                  const mhdui::View* mhdView=0) {
+        return render(data,fahrenheit,now,meter,mhdView)?encode():0;
     }
 };
 
@@ -555,4 +566,5 @@ struct DashboardScreen : Screen {
 };
 }
 #include "g_meter_screen.h"
+#include "mhd_screen.h"
 #endif
