@@ -83,21 +83,47 @@ static int finish_probe(struct hsfz_probe *probe) {
 
 /* SupraLink's channel table contains read-only DIDs. Return zero for an
  * unavailable channel and -1 only when the transport must be reopened. */
-static int query(struct diag_link *link, unsigned ecu, unsigned service, unsigned id, unsigned char result[64]) {
+static int query(struct diag_link *link, unsigned ecu, unsigned service, unsigned id,
+                 unsigned char result[64], struct pump_test_result *test) {
     unsigned size = service == 1 ? 2 : 3;
     const unsigned char request[] = {service, service == 1 ? id : id >> 8, id};
     const unsigned char prefix[] = {service + 0x40, request[1], request[2]};
-    unsigned char reply[3 + 64];
+    unsigned char reply[3 + 255];
     unsigned negative;
     /* Optional chassis reads have their own budget and do not count as loss of the DME path. */
     int n=ecu==0x29 ? diag_hsfz_exchange(link->fd,ecu,request,size,prefix,size,
                                          reply,size+64,CHASSIS_TIMEOUT_MS,&negative) :
                        diag_link_request(link,ecu,request,size,prefix,size,
-                                         reply,size+64,DME_TIMEOUT_MS,&negative);
+                                         reply,test?sizeof reply:size+64,DME_TIMEOUT_MS,&negative);
+    if(test) {
+        memset(test,0,sizeof *test);
+        if(n>=(int)size) {
+            test->status=PUMP_OK;
+            test->length=(unsigned char)(n-size);
+            unsigned copied=test->length<sizeof test->data ? test->length : sizeof test->data;
+            memcpy(test->data,reply+size,copied);
+        } else if(n==-2) {
+            test->status=PUMP_NRC;
+            test->nrc=(unsigned char)negative;
+        } else if(link->request_timed_out) test->status=PUMP_TIMEOUT;
+        else test->status=n==-1 ? PUMP_LINK_LOST : PUMP_NO_REPLY;
+    }
     if(n < 0) return n == -1 ? -1 : 0;
     unsigned payload = (unsigned)n - size;
+    if(payload>64) return 0; /* The probe already retained the raw reply above. */
     memcpy(result, reply + size, payload);
     return (int)payload;
+}
+
+static int pump_test_index(unsigned ch) {
+    switch(ch) {
+    case PUMP_TARGET: return 0;
+    case PUMP_ACTUAL: return 1;
+    case PUMP_AMPS: return 2;
+    case TURBO_PUMP_FEEDBACK: return 3;
+    case TURBO_PUMP_TARGET: return 4;
+    default: return -1;
+    }
 }
 
 static int channel_index(unsigned ch) {
@@ -177,7 +203,11 @@ static void update_wheels(struct snapshot *sample,const struct wheel_record reco
         seen |= r->corner_bit;
     }
 }
-struct page_subscription { unsigned page, generation; int full_load; };
+struct page_subscription {
+    unsigned page, generation;
+    int full_load, pump_on_most;
+    unsigned char pump_failure[5];
+};
 
 static int collect(struct diag_link *link,int parent,struct page_subscription *subscription,
                    unsigned link_generation,unsigned *disabled_groups,
@@ -191,6 +221,12 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
     int matched=0;
     const int on_most=diag_link_on_most(link);
     int reported=0;
+    if(subscription->pump_on_most!=on_most) {
+        memset(subscription->pump_failure,0,sizeof subscription->pump_failure);
+        subscription->pump_on_most=on_most;
+    }
+    for(unsigned i=0;i<COUNT(sample.pump_test);++i)
+        sample.pump_test[i].status=subscription->pump_failure[i];
     unsigned confirmed_groups=0;
     unsigned slow_groups=0,costly_pages=0;
     struct ignition_sweep ignition={0};
@@ -249,6 +285,8 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                 sample.page_generation=++subscription->generation;
                 subscription->page=sample.page=selected;
                 sample.valid=0;
+                memset(sample.pump_test,0,sizeof sample.pump_test);
+                memset(subscription->pump_failure,0,sizeof subscription->pump_failure);
                 sample.ignition.time=0;
                 ignition.seen=0;
                 next_cylinder=CYL1;
@@ -284,6 +322,12 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
         for(unsigned i=0;i<COUNT(channels);++i) {
             const struct scalar *r=channels+i;
             if(!(wanted & BIT(r->channel)) || (on_most && r->target!=0x12)) continue;
+            /* A silent pump can retire the socket. Retry it on the next visit
+             * or transport so the remaining DIDs get a turn after reconnect. */
+            if(sample.page==2) {
+                int pump=pump_test_index(r->channel);
+                if(pump>=0 && subscription->pump_failure[pump]) continue;
+            }
             /* Complete each individual sweep in cylinder order. Other ignition
              * readings earn turns between sweeps, outside the comparison window. */
             if(sample.page==4 && !grouped && r->channel!=next_cylinder &&
@@ -375,7 +419,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                 if(result<=0) {
                     /* The same rule as the Cylinder page's own group. */
                     if(result==0 || !(confirmed_groups & cylinder_page)) *disabled_groups |= cylinder_page;
-                    if(result<0) return COLLECT_RETRY;
+                    if(result<0) goto link_lost;
                     watch_cylinder=watch_sweeps=0;
                     watch_sweep_due=now+watch_sweep_interval(subscription->full_load,sweep_ms);
                     continue;
@@ -392,8 +436,8 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                 swept=1;
             } else {
                 sample.valid &= ~BIT(r->channel);
-                int n=query(link,r->target,r->service,r->id,data);
-                if(n<0) return COLLECT_RETRY;
+                int n=query(link,r->target,r->service,r->id,data,NULL);
+                if(n<0) goto link_lost;
                 double v;
                 if(scalar_value(r,data,n,&v)) put(&sample,r->channel,v);
                 if(r->channel>=CYL1 && r->channel<=CYL6) {
@@ -415,7 +459,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
             const uint64_t elapsed=bd_mono_ms()-now;
             watch_cost=watch_cost ? (3*watch_cost+elapsed+2)/4 : elapsed;
         } else if(chassis) {
-            int n=query(link,0x29,0x22,chassis_step?0xdc97+chassis_step:0xf150,data);
+            int n=query(link,0x29,0x22,chassis_step?0xdc97+chassis_step:0xf150,data,NULL);
             if(n<0) {
                 /* Retire the stream before a delayed chassis reply can be mistaken for a new one. */
                 *chassis_retry_at=bd_mono_ms()+CHASSIS_RETRY_MS;
@@ -452,7 +496,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                     /* Some gateways drop the socket on unsupported requests.
                      * Remember this page even across reconnects and page changes. */
                     if(result==0 || !(confirmed_groups & page_bit)) *disabled_groups |= page_bit;
-                    if(result<0) return COLLECT_RETRY;
+                    if(result<0) goto link_lost;
                     continue;
                 }
                 read_channels=group;
@@ -485,8 +529,12 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                 } else slow_groups=0;
             } else {
                 sample.valid &= ~BIT(r->channel);
-                int n=query(link,r->target,r->service,r->id,data);
-                if(n<0) return COLLECT_RETRY;
+                int pump=sample.page==2 ? pump_test_index(r->channel) : -1;
+                int n=query(link,r->target,r->service,r->id,data,pump>=0 ? &sample.pump_test[pump] : NULL);
+                if(n<0) {
+                    if(pump>=0) subscription->pump_failure[pump]=sample.pump_test[pump].status;
+                    goto link_lost;
+                }
                 double v;
                 if(scalar_value(r,data,n,&v)) {
                     put(&sample,r->channel,v);
@@ -529,6 +577,20 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
         if(!reported) { trace_event("SupraLink snapshot published\n"); reported=1; }
     }
     return COLLECT_STOP;
+
+link_lost:
+    if(sample.page==2) {
+        /* Only the cause of a terminal probe failure spans sockets. Successful
+         * bytes and other live results must come from the current link. */
+        memset(sample.pump_test,0,sizeof sample.pump_test);
+        for(unsigned i=0;i<COUNT(sample.pump_test);++i)
+            sample.pump_test[i].status=subscription->pump_failure[i];
+        sample.valid=sample.updated=0;
+        sample.time=bd_mono_ms();
+        sample.recent_tires=on_most ? SNAPSHOT_DME_MOST : 0;
+        if(write(1,&sample,sizeof sample)!=sizeof sample) return COLLECT_STOP;
+    }
+    return COLLECT_RETRY;
 }
 #ifdef SUPRALINK_INSTALLER_GATEWAY
 static const char *installer_host(char host[16]) {
@@ -578,7 +640,7 @@ int main(int argc,char **argv) {
 #endif
         return run_mhd(&cfg,argv[2]);
     }
-    struct page_subscription subscription={0,0,0};
+    struct page_subscription subscription={0};
     unsigned link_generation=0,disabled_groups=0;
     struct hsfz_probe probe={0};
     probe.usable=pthread_mutex_init(&probe.lock,NULL)==0;

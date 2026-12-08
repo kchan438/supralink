@@ -3,11 +3,11 @@
 #include <stdint.h>
 
 /* Bump whenever the collector/plugin pipe record layout changes. */
-#define SUPRALINK_SNAPSHOT_ABI "SupraLink snapshot ABI: 2"
+#define SUPRALINK_SNAPSHOT_ABI "SupraLink snapshot ABI: 3"
 
 enum channel { BOOST, RPM, PEDAL, BRAKE, AFR, INTAKE, OUTSIDE, OIL, COOLANT, TRANS,
                FL_P, FL_T, FR_P, FR_T, RL_P, RL_T, RR_P, RR_T,
-               PRESSURE, RADIATOR, PUMP_TARGET, PUMP_ACTUAL, PUMP_AMPS, SPEED, MANIFOLD, CYL1, CYL2, CYL3, CYL4, CYL5, CYL6, IGN_OUTPUT, IGN_ACTUAL, IGN_TARGET, CHANNELS };
+               PRESSURE, RADIATOR, PUMP_TARGET, PUMP_ACTUAL, PUMP_AMPS, SPEED, MANIFOLD, CYL1, CYL2, CYL3, CYL4, CYL5, CYL6, IGN_OUTPUT, IGN_ACTUAL, IGN_TARGET, TURBO_PUMP_FEEDBACK, TURBO_PUMP_TARGET, CHANNELS };
 #define BIT(ch) ((uint64_t)1 << (ch))
 #define WHEEL_BITS ((uint64_t)255 << FL_P)
 /* MHD_PAGE: the plugin asks the collector for the Overview set there (its
@@ -19,7 +19,8 @@ static inline uint64_t page_channels(unsigned page) {
                    BIT(OUTSIDE)|BIT(OIL)|BIT(COOLANT)|BIT(TRANS)|WHEEL_BITS;
     case MHD_PAGE: return BIT(RPM);
     case 1: return BIT(PRESSURE)|BIT(RPM)|BIT(OIL);
-    case 2: return BIT(COOLANT)|BIT(RADIATOR)|BIT(PUMP_TARGET)|BIT(PUMP_ACTUAL)|BIT(PUMP_AMPS)|BIT(SPEED);
+    case 2: return BIT(COOLANT)|BIT(RADIATOR)|BIT(PUMP_TARGET)|BIT(PUMP_ACTUAL)|BIT(PUMP_AMPS)|BIT(SPEED)|
+                   BIT(TURBO_PUMP_FEEDBACK)|BIT(TURBO_PUMP_TARGET);
     case 3: return BIT(INTAKE)|BIT(OUTSIDE)|BIT(MANIFOLD);
     case 4: return ((BIT(IGN_TARGET)<<1)-BIT(CYL1));
     case G_METER_PAGE: return BIT(RPM)|BIT(PRESSURE);
@@ -59,6 +60,12 @@ struct ignition_comparison {
     uint64_t time, comparable;
     double median, deviation[6];
 };
+/* The Cooling probe keeps the bytes following the echoed DID. Length is the
+ * received payload size even when only a prefix fits on the dashboard. */
+enum pump_test_status { PUMP_WAITING, PUMP_OK, PUMP_NRC, PUMP_NO_REPLY, PUMP_LINK_LOST, PUMP_TIMEOUT };
+struct pump_test_result {
+    unsigned char status, nrc, length, data[16];
+};
 struct snapshot {
     uint64_t time, valid;
     unsigned recent_tires, page;
@@ -69,6 +76,7 @@ struct snapshot {
      * A multi-bit update comes from one validated grouped response. */
     uint64_t updated;
     unsigned link_generation, page_generation;
+    struct pump_test_result pump_test[5];
 };
 static inline void put(struct snapshot *s, unsigned ch, double value) {
     s->valid |= BIT(ch);
@@ -108,10 +116,13 @@ static const struct scalar channels[] = {
     {CYL6,0x12,0x22,0x4a4f,2,500},
     {IGN_OUTPUT,0x12,0x22,0x5624,1,500},
     {IGN_ACTUAL,0x12,0x22,0x59fa,1,500},
-    {IGN_TARGET,0x12,0x22,0x59fd,1,500}
+    {IGN_TARGET,0x12,0x22,0x59fd,1,500},
+    /* Test-only reads. Keep the raw reply without creating a scalar gauge. */
+    {TURBO_PUMP_FEEDBACK,0x12,0x22,0x40e6,0,4000},
+    {TURBO_PUMP_TARGET,0x12,0x22,0x5910,0,4000}
 };
 static inline int scalar_value(const struct scalar *r,const unsigned char *d,unsigned n,double *v) {
-    if(n!=r->bytes) return 0;
+    if(!n || n!=r->bytes) return 0;
     unsigned raw=n==1?d[0]:256u*d[0]+d[1];
     switch(r->channel) {
     case PRESSURE: *v=raw*.0145038; return raw!=65535;

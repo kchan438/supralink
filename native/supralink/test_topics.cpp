@@ -425,7 +425,64 @@ static void check_mhd() {
     assert(!screen.draw(s,true,7601,0,&v));
 }
 
+static void check_pump_diagnostics() {
+    static topics::DashboardScreen display;
+    snapshot s={};
+    display.select(2,100);
+    s.time=100; s.page=2; s.link_generation=1; s.page_generation=1;
+    s.recent_tires=SNAPSHOT_DME_MOST;
+    put(&s,COOLANT,90); put(&s,RADIATOR,85);
+    display.pumpTransport=topics::pumpTransport(s,1,100);
+    assert(display.render(s,false,100));
+    assert(!display.render(s,false,101));
+    char value[40], raw[80];
+    const unsigned inputs[3]={50,0,12};
+    for(int i=0;i<3;++i) {
+        s.pump_test[i].status=PUMP_OK;
+        s.pump_test[i].length=1;
+        s.pump_test[i].data[0]=inputs[i];
+    }
+    topics::pumpReply(1,s.pump_test[1],value,raw);
+    assert(!strcmp(value,"0 RPM") && !strcmp(raw,"Raw 00"));
+    topics::pumpReply(2,s.pump_test[2],value,raw);
+    assert(!strcmp(value,"6.0 A") && !strcmp(raw,"Raw 0C"));
+    pump_test_result observation={};
+    const unsigned char states[]={PUMP_WAITING,PUMP_NRC,PUMP_NO_REPLY,PUMP_LINK_LOST,PUMP_TIMEOUT,PUMP_OK};
+    const char* labels[]={"WAIT","NRC 31","NO REPLY","LINK LOST","TIMEOUT","Empty payload"};
+    observation.nrc=0x31;
+    for(unsigned i=0;i<sizeof states;++i) {
+        observation.status=states[i];
+        topics::pumpReply(3,observation,value,raw);
+        assert(!strcmp(value,labels[i]) && !*raw);
+    }
+    observation.status=PUMP_OK; observation.length=1; observation.data[0]=255;
+    topics::pumpReply(2,observation,value,raw);
+    assert(!strcmp(value,"Unavailable") && !strcmp(raw,"Raw FF"));
+    s.pump_test[3].status=PUMP_NRC; s.pump_test[3].nrc=0x31;
+    s.pump_test[4].status=PUMP_TIMEOUT;
+    assert(display.render(s,false,101));
+    capture("host-cooling-test.png",display.encode(),display);
+    s.pump_test[3].status=PUMP_OK; s.pump_test[3].length=18;
+    for(unsigned i=0;i<16;++i) s.pump_test[3].data[i]=(unsigned char)i;
+    topics::pumpReply(3,s.pump_test[3],value,raw);
+    assert(strstr(raw,"0E 0F") && strstr(value,"18 bytes"));
+    s.pump_test[4].status=PUMP_OK; s.pump_test[4].length=1;
+    s.pump_test[4].data[0]=0;
+    topics::pumpReply(4,s.pump_test[4],value,raw);
+    assert(!strcmp(raw,"Raw 00"));
+    assert(display.render(s,false,102));
+    capture("host-cooling-block.png",display.encode(),display);
+    assert(!display.render(s,false,103));
+    assert(!topics::pumpTransport(s,2,103));
+    assert(!topics::pumpTransport(s,1,3000));
+    s.recent_tires=0;
+    display.pumpTransport=topics::pumpTransport(s,1,103);
+    assert(display.render(s,false,103)); // transport only
+    display.pumpTransport=topics::PumpOffline;
+    assert(display.render(s,false,104)); // expired replies clear even if last packet is unchanged
+}
 int main() {
+    check_pump_diagnostics();
     check_metric_pressure();
     check_stale_pressure();
     check_bars();

@@ -3,6 +3,7 @@ import argparse
 from collections import Counter
 import json
 import math
+import os
 from pathlib import Path
 import select
 import struct
@@ -13,14 +14,124 @@ import threading
 import time
 from fixture import Gateway, Handler, payload, DME
 
-# The native frame ends with legacy timestamps, the ignition comparison, then exchange metadata.
+# Keep these offsets in declaration order with struct snapshot in dashboard.h.
+SCALARS = struct.Struct("<QQ8x36d")
+IGNITION = struct.Struct("<QQ7d")
 EXCHANGE = struct.Struct("<QII")
-FRAME = struct.Struct(f"<QQ8x34d{16+struct.calcsize('<QQ7d')+EXCHANGE.size}x")
+PUMP_RESULT = struct.Struct("<BBB16s")
+IGNITION_OFFSET = SCALARS.size + 16  # brake_read and speed_read
+EXCHANGE_OFFSET = IGNITION_OFFSET + IGNITION.size
+PUMP_OFFSET = EXCHANGE_OFFSET + EXCHANGE.size
+FRAME = struct.Struct(SCALARS.format + f"{PUMP_OFFSET - SCALARS.size + 5 * PUMP_RESULT.size + 1}x")
+
 
 OVERVIEW_GROUP = "22420548074436"
 OIL_GROUP = "2248074436"
 CYLINDER_GROUP = "224a494a4a4a4c4a4d4a4e4a4f"
 FAST = (1 << 0) | (1 << 1) | (1 << 18)
+
+PUMP_REPLIES = {
+    "224306": "62430600",            # A real zero target.
+    "2258ea": "6258ea32",
+    "2258ed": "6258ed0c",
+    "2240e6": "6240e6" + bytes(range(20)).hex(),
+    "225910": "7f2231",
+}
+
+
+class CoolingDME(Handler):
+    def response(self, target, req, mode):
+        if target == 0x12 and req in PUMP_REPLIES:
+            self.server.pump_reads[req] += 1
+            if req == self.server.timeout_did:
+                time.sleep(1.5)  # Exceed the collector's HSFZ reply deadline.
+            return bytes.fromhex(PUMP_REPLIES[req])
+        return super().response(target, req, mode)
+
+
+def pump_rows(packet):
+    return [PUMP_RESULT.unpack_from(packet, PUMP_OFFSET + i * PUMP_RESULT.size)
+            for i in range(5)]
+
+
+def cooling_most_replay(executable):
+    # This host DSI fixture answers coolant and refuses every pump DID.
+    with subprocess.Popen([executable], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0,
+                          env=dict(os.environ, ID6_FAKE_MOST="up")) as child:
+        try:
+            child.stdin.write(bytes([2]))
+            for packet in packets(child.stdout, timeout=18):
+                flags, page = struct.unpack_from("<II", packet, 16)
+                if page != 2 or not flags & (1 << 8):
+                    continue
+                rows = pump_rows(packet)
+                if all(status for status, _, _, _ in rows):
+                    assert [row[:3] for row in rows] == [(2, 0x31, 0)] * 5, rows
+                    assert FRAME.unpack(packet)[1] & (1 << 8), "Missing coolant control"
+                    break
+        finally:
+            child.terminate()
+            child.wait(timeout=4)
+    print("PASS: all five DME refusals reported on the MOST Cooling page")
+
+
+def cooling_replay(executable, port=46801):
+    with tempfile.TemporaryDirectory() as tmp, Gateway(("127.0.0.1", port), CoolingDME) as server:
+        server.phase = Path(tmp) / "phase"
+        server.phase.write_text("0")
+        server.trace = Path(tmp) / "trace"
+        server.seen = set()
+        server.pump_reads = Counter()
+        server.timeout_did = None
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        child = subprocess.Popen([executable], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
+        try:
+            def on_page(page, timeout=10):
+                for packet in packets(child.stdout, timeout):
+                    if struct.unpack_from("<I", packet, 20)[0] == page:
+                        yield packet
+
+            child.stdin.write(bytes([2]))
+            for sample in on_page(2):
+                results = pump_rows(sample)
+                if all(status for status, _, _, _ in results):
+                    break
+            assert server.pump_reads.keys() == PUMP_REPLIES.keys(), server.pump_reads
+            assert [(s, nrc, n, data[:n]) for s, nrc, n, data in results] == [
+                (1, 0, 1, b"\x00"), (1, 0, 1, b"\x32"), (1, 0, 1, b"\x0c"),
+                (1, 0, 20, bytes(range(16))), (2, 0x31, 0, b"")], results
+
+            child.stdin.write(bytes([1]))
+            for sample in on_page(1):
+                assert not any(status for status, _, _, _ in pump_rows(sample))
+                switched = FRAME.unpack(sample)[0]
+                initial = server.pump_reads.copy()
+                break
+            for sample in on_page(1):
+                if FRAME.unpack(sample)[0] - switched >= 2200:
+                    break
+            assert server.pump_reads == initial, "Cooling requests continued on Oil"
+
+            server.timeout_did = "224306"
+            child.stdin.write(bytes([2]))
+            for sample in on_page(2):
+                results = pump_rows(sample)
+                if results[0][0] == 5:
+                    failed_link = EXCHANGE.unpack_from(sample, EXCHANGE_OFFSET)[1]
+                    assert all(row[2] == 0 for row in results), results
+                    break
+            for sample in on_page(2, timeout=16):
+                results = pump_rows(sample)
+                if (EXCHANGE.unpack_from(sample, EXCHANGE_OFFSET)[1] != failed_link
+                        and all(status for status, _, _, _ in results)):
+                    assert [row[:3] for row in results] == [
+                        (5, 0, 0), (1, 0, 1), (1, 0, 1), (1, 0, 20), (2, 0x31, 0)], results
+                    break
+            print("PASS: Cooling-only DME readout, zero, truncated block, refusal and recovery past a timed-out DID")
+        finally:
+            child.terminate()
+            child.wait(timeout=3)
+            server.shutdown()
 
 
 class GroupedDME(Handler):
@@ -80,7 +191,7 @@ def g_meter_replay(executable):
         for packet in packets(child.stdout, 5):
             timestamp, bits, *values = FRAME.unpack(packet)
             current_page = struct.unpack_from("<I", packet, 20)[0]
-            event = EXCHANGE.unpack_from(packet, FRAME.size - EXCHANGE.size)
+            event = EXCHANGE.unpack_from(packet, EXCHANGE_OFFSET)
             if (current_page, event, bits) == (page, (updated, link, generation), valid):
                 assert timestamp > 0
                 return timestamp, values
@@ -270,7 +381,7 @@ def main(executable, reference=None):
                 time.sleep(.02)
             set_phase("oil-failed")
             for frame in packets(receiver):
-                _,link,_=EXCHANGE.unpack_from(frame,FRAME.size-EXCHANGE.size)
+                _,link,_=EXCHANGE.unpack_from(frame,EXCHANGE_OFFSET)
                 _,bits,*values=FRAME.unpack(frame)
                 if link>1 and bits & 2:
                     assert not bits & (1<<18) and values[1]==5000
@@ -296,7 +407,7 @@ def main(executable, reference=None):
             actual={(addr,req) for _,addr,req,_ in map(json.loads,server.trace.read_text().splitlines())}
             # A short visit can end just after the first single readings,
             # before the optional grouped request.
-            optional={("0x12",req) for req in (OVERVIEW_GROUP,OIL_GROUP,CYLINDER_GROUP)}
+            optional={("0x12",req) for req in (OVERVIEW_GROUP,OIL_GROUP,CYLINDER_GROUP,"2240e6","225910")}
             assert actual-optional==allowed,(actual,allowed)
             print("PASS: page-specific requests, AFR, wheel assignments, parked readings and signal loss")
         finally:
@@ -304,4 +415,9 @@ def main(executable, reference=None):
 if __name__=="__main__":
     p=argparse.ArgumentParser(); p.add_argument("worker")
     p.add_argument("--supra-tree",type=Path)
-    args=p.parse_args(); g_meter_replay(args.worker); grouped_replay(args.worker); main(args.worker,args.supra_tree)
+    args=p.parse_args()
+    cooling_replay(args.worker)
+    cooling_most_replay(args.worker)
+    g_meter_replay(args.worker)
+    grouped_replay(args.worker)
+    main(args.worker,args.supra_tree)

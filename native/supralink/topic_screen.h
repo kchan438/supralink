@@ -6,6 +6,7 @@ extern "C" int snprintf(char*,__SIZE_TYPE__,const char*,...);
 #include "mhd_view.h"
 #include "value_limits.h"
 #include "drive_watch.h"
+#include "pump_test_view.h"
 namespace topics {
 enum { WIDTH=1172, HEIGHT=400, PIXELS=WIDTH*HEIGHT };
 enum PageMotion { Slide, Immediate };
@@ -40,10 +41,12 @@ struct Screen {
     // band to draw above each footer tab now, 0 for none.
     const drive::Watch* watch;
     unsigned paintedRevision;
+    PumpTransport pumpTransport, paintedPumpTransport;
     enum { FOOTER_TABS=7 };
     unsigned char markers[FOOTER_TABS], paintedMarkers[FOOTER_TABS];
     Screen():page(0),direction(0),backgroundPage(0),began(0),painted(),lastHash(0),meterHash(0),mhdHash(0),hasFrame(false),force(true),
-             bar(false),paintedUnits(-1),staleChannels(0),paintedStale(0),watch(0),paintedRevision(0) {
+             bar(false),paintedUnits(-1),staleChannels(0),paintedStale(0),watch(0),paintedRevision(0),
+             pumpTransport(PumpOffline),paintedPumpTransport(PumpOffline) {
         memset(next,0,PIXELS); memset(back,0,PIXELS);
         memset(markers,0,sizeof markers); memset(paintedMarkers,0,sizeof paintedMarkers);
     }
@@ -402,6 +405,33 @@ struct Screen {
         return 66;
     }
     void paintMeter(const gm::View&);
+    void paintPumpTest(const snapshot& data,const Reading& workload) {
+        label(41,231,20,0,"Calculated workload",255);
+        char percent[24]="--";
+        if(workload.ok) snprintf(percent,sizeof percent,"%.0f %%",workload.value);
+        label(366,230,23,workload.stale?3:5,percent,115);
+        if(workload.stale) staleTag(597,233);
+        // Replace only the right-hand workload/pump cards on the temporary test page.
+        const int x=642, width=519, left=x+18, right=x+width-18;
+        rect(x,7,width,385,back[60*WIDTH+60]);
+        rect(x,8,width,1,ink(1,5));
+        label(left,13,26,5,"Cooling DID test",340);
+        const char* source=pumpTransport==PumpMost?"MOST":pumpTransport==PumpHsfz?"ENET":"WAITING";
+        label(right-measure(source,21),17,21,0,source,150);
+        static const char* names[5]={"4306  Pump target","58EA  Pump actual","58ED  Pump current",
+                                     "40E6  Turbo speed + current","5910  Turbo target"};
+        for(int i=0;i<5;++i) {
+            const int y=52+67*i;
+            rect(left,y,right-left,1,ink(0,3));
+            label(left,y+5,20,0,names[i],255);
+            char value[40]="WAIT", raw[80]="";
+            if(pumpTransport!=PumpOffline) pumpReply(i,data.pump_test[i],value,raw);
+            const int band=pumpTransport!=PumpOffline && data.pump_test[i].status==PUMP_OK?5:3;
+            const int w=measure(value,21), limit=214;
+            label(right-(w<limit?w:limit),y+5,21,band,value,limit);
+            if(raw[0]) label(left,y+32,21,5,raw,right-left);
+        }
+    }
     void paintMhd(const snapshot&,const mhdui::View&);
     int measure(const char* s,int size) const {
         int width=0;
@@ -424,6 +454,9 @@ struct Screen {
                 const mhdui::View* mhdView=0) {
         uint64_t relevant=data.valid & page_channels(page);
         bool changed=page && relevant!=(painted.valid & page_channels(page));
+        if(page==2 && (pumpTransport!=paintedPumpTransport ||
+           (pumpTransport!=PumpOffline && pumpRepliesChanged(painted,data))))
+            changed=true;
         for(unsigned ch=0;page && !changed && ch<CHANNELS;++ch)
             if((relevant & BIT(ch)) && data.value[ch]!=painted.value[ch]) changed=true;
         uint64_t comparable=page==4 && !(staleChannels&(uint64_t(63)<<CYL1)) ? comparable_cylinders(&data,now) : 0;
@@ -472,12 +505,14 @@ struct Screen {
             } else if(page) {
                 Values values(data,comparable,stale);
                 for(unsigned i=0;i<sizeof slots/sizeof slots[0];++i)
-                    if(slots[i].page==page) paint(slots[i],values,fahrenheit);
+                    if(slots[i].page==page && (page!=2 || slots[i].x<642)) paint(slots[i],values,fahrenheit);
                 if(watch) paintPeaks(fahrenheit);
+                if(page==2) paintPumpTest(data,values.r[COOLING_WORKLOAD_INDEX]);
             }
             paintMarkers();
             memcpy(paintedMarkers,markers,sizeof markers);
             paintedRevision=revision;
+            paintedPumpTransport=pumpTransport;
             painted=data;
             painted.ignition.comparable=comparable;
         }

@@ -434,6 +434,10 @@ class SupraLink: public bmw::PluginApp {
         image(7,barUnit()?5101:5100);
         image(FooterImage,topics.footerImage());
         select_tire_source(&data,&primary,&factory,now);
+        // Tire fallback can clear recent_tires in the display copy. The collector
+        // packet carries the DME transport for this page and subscription.
+        topics.pumpTransport=topics.page==2 && sentPage==2
+            ? topics::pumpTransport(primary,sentGeneration,now) : topics::PumpOffline;
         topics.staleChannels=hold.display(data,now);
         topics.bar=barUnit();
         if(valid(BOOST)) {

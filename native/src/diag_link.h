@@ -15,6 +15,7 @@ struct diag_link {
     struct diag_link_cfg cfg;
     int fd, lock;                     /* HSFZ connection and lease lock, -1 when closed */
     int on_most, most_usable, lost;
+    int request_timed_out;            /* Last diagnostic request exhausted its reply deadline. */
     int hsfz_seen;                    /* original AUTO sticks to a previously connected gateway */
     unsigned hsfz_fails;              /* RECOVER counts failed connections and broken exchanges */
     uint64_t retry_at, lease_until, most_retry_at;
