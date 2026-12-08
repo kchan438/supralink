@@ -80,6 +80,10 @@
       <hmiAction id="3910" target="3900" />
       <hmiAction id="3915" target="3901" />
       <hmiAction id="3917" target="3902" />
+      <hmiAction id="4151" target="4150" />
+      <raAction id="4160" />
+      <raAction id="4161" />
+      <raAction id="4162" />
     </actions>
     <models>
       <raImageModel id="77" />
@@ -147,6 +151,9 @@
       <raDataModel id="3950" modelType="Richtext" />
       <raDataModel id="3951" modelType="Richtext" />
       <raDataModel id="3952" modelType="Richtext" />
+      <raBoolModel id="4153" />
+      <raBoolModel id="4154" />
+      <raBoolModel id="4155" />
     </models>
     <events>
       <focusEvent id="2500" target="350" />
@@ -166,6 +173,7 @@
           <button id="3711" action="3710" text="Units" />
           <button id="3911" action="3910" text="Warning limits" />
           <button id="3912" action="3913" text="Reset peak values" />
+          <button id="4152" action="4151" text="Diagnostic connection" />
         </optionComponents>
         <components>
           <image id="217" model="77">
@@ -748,6 +756,13 @@
           <gauge id="3945" text="Pressure margin" model="4105" changeAction="4125" action="4145" />
           <gauge id="3946" text="Ignition caution" model="4106" changeAction="4126" action="4146" />
           <gauge id="3947" text="Ignition critical" model="4107" changeAction="4127" action="4147" />
+        </components>
+      </hmiState>
+      <hmiState id="4150" parentId="100" text="Diagnostic connection">
+        <components>
+          <radiobutton id="4170" model="4153" action="4160" text="Auto" />
+          <radiobutton id="4171" model="4154" action="4161" text="MOST only" />
+          <radiobutton id="4172" model="4155" action="4162" text="ENET only" />
         </components>
       </hmiState>
     </hmiStates>

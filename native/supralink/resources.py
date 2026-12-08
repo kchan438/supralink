@@ -235,12 +235,31 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
         ET.SubElement(models, "raBoolModel", id=model)
         ET.SubElement(choices, "radiobutton", id=widget, model=model, action=action, text=name)
     add_limit_menus(app)
+    add_connection_menu(app)
     if len(components) > 60:
         raise ValueError(f"ID6 handles only 60 dashboard components, not {len(components)}")
     ET.indent(tree)
     (out/"BoostDeck.xml").write_bytes(ET.tostring(tree.getroot(), encoding="utf-8", xml_declaration=True))
     export_topics(out.parent/"topic_atlas.inc",font)
     export_atlas(out.parent/"readout_atlas.inc",font,regular)
+
+def add_connection_menu(app):
+    actions = app.find("actions")
+    models = app.find("models")
+    states = app.find("hmiStates")
+    options = states.find("hmiState[@id='100']/optionComponents")
+    title = "Diagnostic connection"
+    ET.SubElement(actions, "hmiAction", id="4151", target="4150")
+    ET.SubElement(options, "button", id="4152", action="4151", text=title)
+    state = ET.SubElement(states, "hmiState", id="4150", parentId="100", text=title)
+    items = ET.SubElement(state, "components")
+    for i, name in enumerate(("Auto", "MOST only", "ENET only")):
+        model = str(4153+i)
+        action = str(4160+i)
+        ET.SubElement(actions, "raAction", id=action)
+        ET.SubElement(models, "raBoolModel", id=model)
+        ET.SubElement(items, "radiobutton", id=str(4170+i), model=model, action=action, text=name)
+
 
 if __name__=="__main__":
     p=argparse.ArgumentParser()

@@ -250,7 +250,10 @@ class SupraLink: public bmw::PluginApp {
     }
     void start(uint64_t now) {
         if(child>0 || now<retry) return;
-        char *argv[]={collectorPath,0}, *env[]={collectorLibs,0};
+        char option[]="--transport",automatic[]="auto",most[]="most",enet[]="hsfz";
+        const DashboardPreferences::Connection mode=preferences.connection();
+        char *argv[]={collectorPath,option,mode==DashboardPreferences::MostOnly?most:
+            mode==DashboardPreferences::EnetOnly?enet:automatic,0}, *env[]={collectorLibs,0};
         closeInput();
         int nullfd=open("/dev/null",2);
         if(nullfd>=0) {
@@ -643,6 +646,28 @@ public:
         }
         return true;
     }
+    void connectionModels() {
+        for(unsigned i=0;i<3;++i) updateModel(4153u+i,i==unsigned(preferences.connection()));
+    }
+    bool connectionMenuShown(const bmw::Parcel& p) {
+        bool shown=false;
+        if(p.readBool(shown) && shown) connectionModels();
+        return true;
+    }
+    template<DashboardPreferences::Connection Mode> bool chooseConnection(const bmw::Parcel&) {
+        if(preferences.connection()==Mode) return true;
+        DashboardPreferences next=preferences;
+        next.setConnection(Mode);
+        if(!next.save(prefs,prefsTemporary)) { connectionModels(); return false; }
+        preferences=next;
+        connectionModels();
+        // Discard old-route samples before the normal worker lifecycle restarts telemetry.
+        stopChild();
+        retry=0;
+        topics.force=true;
+        if(dashboardVisible) refresh(milliseconds());
+        return true;
+    }
     template<unsigned A> bool action(const bmw::Parcel&) {
         uint64_t now=milliseconds();
         if(A==15 || A==16) {
@@ -895,6 +920,15 @@ public:
         // Units submenu visibility (both dashboards) -> refresh the radio indicator.
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::unitsMenuShown>;
         addHandler(3700,11,h);
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::connectionMenuShown>;
+        addHandler(4150,11,h);
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::chooseConnection<DashboardPreferences::Automatic> >;
+        addHandler(4160,h);
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::chooseConnection<DashboardPreferences::MostOnly> >;
+        addHandler(4161,h);
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::chooseConnection<DashboardPreferences::EnetOnly> >;
+        addHandler(4162,h);
+        connectionModels();
 #define TIRE_STATE(id) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::tireVisibility<id> >; addHandler(id,11,h)
         TIRE_STATE(3200); TIRE_STATE(3201); TIRE_STATE(3202); TIRE_STATE(3203); TIRE_STATE(3204);
 #undef TIRE_STATE

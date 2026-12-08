@@ -17,53 +17,35 @@ static const char *installer_host(char host[16]);
 #define COUNT(a) (sizeof(a)/sizeof((a)[0]))
 int run_factory_tires(int parent);
 
-enum { DME_TIMEOUT_MS=650, CHASSIS_TIMEOUT_MS=150, CHASSIS_RETRY_MS=10000, HSFZ_PROBE_INTERVAL_MS=30000 };
+enum { DME_TIMEOUT_MS=650, CHASSIS_TIMEOUT_MS=150, CHASSIS_RETRY_MS=10000 };
 enum { COLLECT_RETRY=-1, COLLECT_STOP, COLLECT_RESTORED, COLLECT_CHASSIS_FAILED };
 
-struct hsfz_probe {
+struct most_probe {
     pthread_t thread;
     pthread_mutex_t lock;
-    int usable, active, complete, result;
-    const char *host;
-#ifdef SUPRALINK_INSTALLER_GATEWAY
-    char configured_host[16];
-#endif
-    unsigned port;
+    int usable, active, complete;
+    struct diag_link candidate;
 };
 
-static void *probe_hsfz(void *context) {
-    struct hsfz_probe *probe=context;
-    static const unsigned char request[]={0x22,0x48,0x07}, prefix[]={0x62,0x48,0x07};
-    unsigned char rpm[5];
-    unsigned negative;
-#ifdef SUPRALINK_INSTALLER_GATEWAY
-    /* The file may have been restored or corrected since MOST took over. */
-    probe->host=installer_host(probe->configured_host);
-#endif
-    int fd=probe->host ? diag_hsfz_connect(probe->host,probe->port) : -1;
-    if(fd>=0 &&
-       (diag_hsfz_exchange(fd,0x12,request,sizeof request,prefix,sizeof prefix,
-                           rpm,sizeof rpm,DME_TIMEOUT_MS,&negative)!=(int)sizeof rpm ||
-        (rpm[3]==255 && rpm[4]==255))) {
-        close(fd);
-        fd=-1;
-    }
+/* Keep polling Ethernet while a separate link opens MOST and verifies DME RPM. */
+static void *probe_most(void *context) {
+    struct most_probe *probe=context;
+    diag_link_try_most(&probe->candidate);
     pthread_mutex_lock(&probe->lock);
-    probe->result=fd;
     probe->complete=1;
     pthread_mutex_unlock(&probe->lock);
     return NULL;
 }
 
-static void start_probe(struct hsfz_probe *probe,const struct diag_link_cfg *cfg) {
-    if(!probe->usable || probe->active) return;
-    probe->host=cfg->host;
-    probe->port=cfg->port;
+static void start_probe(struct most_probe *probe,struct diag_link *link) {
+    if(!probe->usable || probe->active || !link->most_usable) return;
+    diag_link_init(&probe->candidate,&link->cfg);
     probe->complete=0;
-    probe->active=pthread_create(&probe->thread,NULL,probe_hsfz,probe)==0;
+    probe->active=pthread_create(&probe->thread,NULL,probe_most,probe)==0;
+    if(!probe->active) probe->usable=0;
 }
 
-static int probe_complete(struct hsfz_probe *probe) {
+static int probe_complete(struct most_probe *probe) {
     if(!probe->active) return 0;
     pthread_mutex_lock(&probe->lock);
     int complete=probe->complete;
@@ -71,13 +53,18 @@ static int probe_complete(struct hsfz_probe *probe) {
     return complete;
 }
 
-static int finish_probe(struct hsfz_probe *probe) {
-    if(!probe->active) return -1;
-    /* During collection we only join after completion. On exit, the socket's
-     * connect and exchange deadlines bound the rest of the probe. */
+static int finish_probe(struct most_probe *probe,struct diag_link *link) {
+    if(!probe->active) return 0;
     pthread_join(probe->thread,NULL);
     probe->active=0;
-    return probe->result;
+    if(probe->candidate.on_most) {
+        diag_link_drop(link);
+        *link=probe->candidate;
+        return 1;
+    }
+    link->most_retry_at=probe->candidate.most_retry_at;
+    link->most_usable=probe->candidate.most_usable;
+    return 0;
 }
 
 /* SupraLink's channel table contains read-only DIDs. Return zero for an
@@ -210,7 +197,7 @@ struct page_subscription {
 
 static int collect(struct diag_link *link,int parent,struct page_subscription *subscription,
                    unsigned link_generation,unsigned *disabled_groups,
-                   struct hsfz_probe *probe,uint64_t *chassis_retry_at) {
+                   struct most_probe *probe,uint64_t *chassis_retry_at) {
     struct snapshot sample={0};
     sample.page=subscription->page;
     sample.page_generation=subscription->generation;
@@ -236,7 +223,6 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
     uint64_t primed=0;
     uint64_t previous_read=0,penultimate_read=0;
     uint64_t started=bd_mono_ms(), last[COUNT(channels)]={0}, chassis_due=started;
-    uint64_t check_hsfz=started+HSFZ_PROBE_INTERVAL_MS;
     /* Drive watch (dashboard.h). watch_last records every read from either
      * source and spans page changes; last[] keeps the visible page's turns. */
     const uint64_t watch=watch_channels(on_most);
@@ -251,19 +237,9 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
         unsigned char data[64];
         uint64_t now=bd_mono_ms();
         diag_link_tick(link);
-        if(on_most) {
-            if(probe_complete(probe)) {
-                int fd=finish_probe(probe);
-                if(fd>=0) {
-                    link->cfg.host=probe->host;
-                    int restored=diag_link_restore_hsfz(link,fd);
-                    if(restored) return restored;
-                }
-            }
-            if(now>=check_hsfz) {
-                start_probe(probe,&link->cfg);
-                check_hsfz=now+HSFZ_PROBE_INTERVAL_MS;
-            }
+        if(!on_most && link->cfg.transport==DIAG_PREFER_MOST) {
+            if(probe_complete(probe) && finish_probe(probe,link)) return COLLECT_RESTORED;
+            if(now>=link->most_retry_at) start_probe(probe,link);
         }
         struct pollfd control={0,POLLIN,0};
         if(poll(&control,1,0)>0 && (control.revents&POLLIN)) {
@@ -616,7 +592,13 @@ int main(int argc,char **argv) {
     int parent=getppid();
     if(argc==2 && !strcmp(argv[1],"--factory-tires")) return run_factory_tires(parent);
     trace_event("SupraLink collector started\n");
-    struct diag_link_cfg cfg={NULL,6801,DIAG_AUTO_RECOVER,DIAG_LOOP,"supralink",0};
+    struct diag_link_cfg cfg={NULL,6801,DIAG_PREFER_MOST,DIAG_LOOP,"supralink",0};
+    if(argc>=2 && !strcmp(argv[1],"--transport")) {
+        if(argc!=3) return 2;
+        if(!strcmp(argv[2],"most")) cfg.transport=DIAG_MOST;
+        else if(!strcmp(argv[2],"hsfz")) cfg.transport=DIAG_HSFZ;
+        else if(strcmp(argv[2],"auto")) return 2;
+    }
 #if defined(SUPRALINK_INSTALLER_GATEWAY)
     char host[16];
 #elif defined(VEHICLE_GATEWAY_BYTES)
@@ -634,7 +616,7 @@ int main(int argc,char **argv) {
 #endif
     struct page_subscription subscription={0};
     unsigned link_generation=0,disabled_groups=0;
-    struct hsfz_probe probe={0};
+    struct most_probe probe={0};
     probe.usable=pthread_mutex_init(&probe.lock,NULL)==0;
     uint64_t chassis_retry_at=0;
     struct diag_link link;
@@ -643,17 +625,18 @@ int main(int argc,char **argv) {
     diag_link_init(&link,&cfg);
     while(diag_running && getppid()==parent) {
 #ifdef SUPRALINK_INSTALLER_GATEWAY
-        if(link.fd<0 && !link.on_most) link.cfg.host=installer_host(host);
+        if(link.fd<0 && !link.on_most && link.cfg.transport!=DIAG_MOST)
+            link.cfg.host=installer_host(host);
 #endif
         if(diag_link_up(&link)) {
+            if(link.on_most && link.cfg.transport==DIAG_PREFER_MOST) fputs("transport: MOST\n",stderr);
             trace_event("SupraLink telemetry connected\n");
             int result=collect(&link,parent,&subscription,++link_generation,&disabled_groups,
                                &probe,&chassis_retry_at);
-            int unused=finish_probe(&probe);
-            if(unused>=0) close(unused);
+            int switched=finish_probe(&probe,&link);
             if(result==COLLECT_STOP) break;
-            if(result==COLLECT_RESTORED) continue;
-            if(diag_link_lost(&link)) { status=1; break; }
+            if(switched || result==COLLECT_RESTORED) continue;
+            if(link.cfg.transport==DIAG_MOST && diag_link_lost(&link)) { status=1; break; }
             diag_link_drop(&link);
             if(result==COLLECT_CHASSIS_FAILED) continue;
         }

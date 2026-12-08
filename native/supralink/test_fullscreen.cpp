@@ -205,6 +205,17 @@ static void checkFullscreenPreference() {
     assert(fullscreenLaunch.save(file,temporary));
     metricLaunch.load(file);
     assert(!metricLaunch.metric() && metricLaunch.fullscreen());
+    assert(metricLaunch.connection()==DashboardPreferences::Automatic);
+    for(int choice=1;choice<=2;++choice) {
+        DashboardPreferences::Connection mode=static_cast<DashboardPreferences::Connection>(choice);
+        metricLaunch.setConnection(mode);
+        assert(metricLaunch.save(file,temporary));
+        DashboardPreferences next;
+        next.load(file);
+        assert(next.connection()==mode && next.fullscreen() && !next.metric());
+        next.setMetric(true);
+        assert(next.connection()==mode);
+    }
     assert(!unlink(file) && !rmdir(directory));
 }
 
