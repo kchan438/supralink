@@ -23,7 +23,7 @@ class ReadingHold {
     unsigned period[LAST_PAGE+1][CHANNELS], periodSource;
 
     unsigned requestedPeriod(const scalar& r) const {
-        return page_interval(page,&r,0)*cooling_interval_scale(page,r.channel,source!=0);
+        return page_interval(page,&r,0)*transport_interval_scale(page,r.channel,source!=0);
     }
     static bool fast(unsigned ch) { return ch==RPM || ch==BOOST || ch==PRESSURE; }
     static unsigned expiry(const scalar& r,unsigned periodMs) {
@@ -86,6 +86,13 @@ public:
             at[ch]=s.time;
             value[ch]=s.value[ch];
         }
+    }
+
+    bool railPair(uint64_t stale,const snapshot& sample) const {
+        const uint64_t pair=BIT(RAIL_ACTUAL)|BIT(RAIL_TARGET);
+        if((sample.valid & ~stale & pair)!=pair) return false;
+        const uint64_t a=at[RAIL_ACTUAL], b=at[RAIL_TARGET];
+        return a && b && (a>b ? a-b : b-a)<=750;
     }
 
     // Apply after per-wheel source selection. Wheel eligibility and expiry are

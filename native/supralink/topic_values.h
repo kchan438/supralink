@@ -11,7 +11,8 @@ struct Reading {
 inline double limit(double x,double lo,double hi) { return x<lo?lo:x>hi?hi:x; }
 inline double scale(double x,double lo,double hi) { return limit((x-lo)/(hi-lo),0,1); }
 inline bool temperature(int key) {
-    return key==OIL_TEMP || key==COOLANT_TEMP_F || key==RADIATOR_OUTLET_TEMP || key==INTAKE_TEMP || key==AMBIENT_TEMP;
+    return key==OIL_TEMP || key==COOLANT_TEMP_F || key==RADIATOR_OUTLET_TEMP || key==INTAKE_TEMP || key==AMBIENT_TEMP ||
+           key==PRE_THROTTLE_TEMP || key==FUEL_TEMPERATURE;
 }
 inline bool deltaTemp(int key) { return key==HEAT_SOAK_DELTA || key==COOLANT_RADIATOR_DELTA; }
 inline double toF(double c) { return c*1.8+32; }
@@ -29,11 +30,14 @@ struct Values {
     Values(const snapshot& s,uint64_t comparable,uint64_t stale=0) {
         static const int channelsForKey[]={PRESSURE,-1,-1,OIL,::RPM,COOLANT,RADIATOR,-1,RADIATOR_FAN_REQUEST,
             TURBO_PUMP_TARGET,TURBO_PUMP_ACTUAL,TURBO_PUMP_CURRENT,INTAKE,OUTSIDE,-1,MANIFOLD,
-            CYL1,CYL2,CYL3,CYL4,CYL5,CYL6,IGN_OUTPUT,IGN_ACTUAL,IGN_TARGET};
+            CYL1,CYL2,CYL3,CYL4,CYL5,CYL6,IGN_OUTPUT,IGN_ACTUAL,IGN_TARGET,PRE_THROTTLE,RAIL_ACTUAL,RAIL_TARGET,LOW_FUEL,AFR,FUEL_TEMP,-1,-1,-1};
+        typedef char ChannelMapSize[sizeof channelsForKey/sizeof channelsForKey[0]==KEY_COUNT ? 1 : -1];
+        (void)sizeof(ChannelMapSize);
         for(int i=0;i<KEY_COUNT;++i) {
             int ch=channelsForKey[i];
             if(ch>=0 && (s.valid&BIT(ch))) r[i]=Reading(s.value[ch],true,(stale&BIT(ch))!=0);
         }
+        if(r[LAMBDA].ok) r[LAMBDA].value/=14.7;
         if(r[RPM].ok && r[OIL_TEMP].ok && r[OIL_PRESSURE].ok) {
             r[OIL_PRESSURE_MIN]=Reading(limits::oilPressureFloor(r[RPM].value,r[OIL_TEMP].value),true,
                                         r[RPM].stale || r[OIL_TEMP].stale);

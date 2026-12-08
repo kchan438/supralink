@@ -3,11 +3,11 @@
 #include <stdint.h>
 
 /* Bump whenever the collector/plugin pipe record layout changes. */
-#define SUPRALINK_SNAPSHOT_ABI "SupraLink snapshot ABI: 5"
+#define SUPRALINK_SNAPSHOT_ABI "SupraLink snapshot ABI: 6"
 
 enum channel { BOOST, RPM, PEDAL, BRAKE, AFR, INTAKE, OUTSIDE, OIL, COOLANT, TRANS,
                FL_P, FL_T, FR_P, FR_T, RL_P, RL_T, RR_P, RR_T,
-               PRESSURE, RADIATOR, PUMP_TARGET, PUMP_ACTUAL, PUMP_AMPS, SPEED, MANIFOLD, CYL1, CYL2, CYL3, CYL4, CYL5, CYL6, IGN_OUTPUT, IGN_ACTUAL, IGN_TARGET, TURBO_PUMP_ACTUAL, TURBO_PUMP_CURRENT, TURBO_PUMP_TARGET, RADIATOR_FAN_REQUEST, CHANNELS };
+               PRESSURE, RADIATOR, PUMP_TARGET, PUMP_ACTUAL, PUMP_AMPS, SPEED, MANIFOLD, CYL1, CYL2, CYL3, CYL4, CYL5, CYL6, IGN_OUTPUT, IGN_ACTUAL, IGN_TARGET, TURBO_PUMP_ACTUAL, TURBO_PUMP_CURRENT, TURBO_PUMP_TARGET, RADIATOR_FAN_REQUEST, PRE_THROTTLE, RAIL_ACTUAL, RAIL_TARGET, LOW_FUEL, FUEL_TEMP, CHANNELS };
 #define BIT(ch) ((uint64_t)1 << (ch))
 #define WHEEL_BITS ((uint64_t)255 << FL_P)
 enum { OVERVIEW_PAGE = 0, OIL_PAGE = 1, INTAKE_PAGE = 2, IGNITION_PAGE = 3,
@@ -15,12 +15,14 @@ enum { OVERVIEW_PAGE = 0, OIL_PAGE = 1, INTAKE_PAGE = 2, IGNITION_PAGE = 3,
 /* The cooling half of Oil & Cooling. These values change slowly, so they
  * leave most of the link to engine speed and oil pressure (page_interval). */
 #define COOLING_BITS (BIT(COOLANT)|BIT(RADIATOR)|BIT(TURBO_PUMP_ACTUAL)|BIT(TURBO_PUMP_CURRENT)|BIT(TURBO_PUMP_TARGET)|BIT(RADIATOR_FAN_REQUEST))
+#define FUEL_PRESSURE_BITS (BIT(RAIL_ACTUAL)|BIT(RAIL_TARGET)|BIT(LOW_FUEL))
 static inline uint64_t page_channels(unsigned page) {
     switch(page) {
     case OVERVIEW_PAGE: return BIT(BOOST)|BIT(RPM)|BIT(AFR)|BIT(PRESSURE)|BIT(INTAKE)|
                    BIT(OUTSIDE)|BIT(OIL)|BIT(COOLANT)|BIT(TRANS)|WHEEL_BITS;
     case OIL_PAGE: return BIT(PRESSURE)|BIT(RPM)|BIT(OIL)|COOLING_BITS;
-    case INTAKE_PAGE: return BIT(INTAKE)|BIT(OUTSIDE)|BIT(MANIFOLD);
+    case INTAKE_PAGE: return BIT(INTAKE)|BIT(OUTSIDE)|BIT(MANIFOLD)|BIT(BOOST)|BIT(RPM)|BIT(AFR)|
+                              BIT(PRE_THROTTLE)|BIT(FUEL_TEMP)|FUEL_PRESSURE_BITS;
     case IGNITION_PAGE: return ((BIT(IGN_TARGET)<<1)-BIT(CYL1));
     case G_METER_PAGE: return BIT(RPM)|BIT(PRESSURE);
     default: return 0;
@@ -84,7 +86,7 @@ static inline void put(struct snapshot *s, unsigned ch, double value) {
 }
 struct scalar { unsigned channel, target, service, id, bytes, interval; };
 /* On Oil & Cooling the cooling values take a turn every two seconds; the
- * collector stretches that further on MOST (cooling_interval_scale). */
+ * collector stretches that further on MOST (transport_interval_scale). */
 enum { COOLING_INTERVAL_MS = 2000 };
 static inline unsigned page_interval(unsigned page, const struct scalar *r,int grouped) {
     unsigned ch=r->channel;
@@ -92,7 +94,7 @@ static inline unsigned page_interval(unsigned page, const struct scalar *r,int g
     if((page==OIL_PAGE || page==G_METER_PAGE) && ch==RPM) return 20;
     if((page==OIL_PAGE || page==G_METER_PAGE) && ch==PRESSURE) return 50;
     if(page==OIL_PAGE && (COOLING_BITS & BIT(ch))) return COOLING_INTERVAL_MS;
-    if(page==INTAKE_PAGE && ch==MANIFOLD) return 33;
+    if(page==INTAKE_PAGE && ch==MANIFOLD) return 200;
     if(page==IGNITION_PAGE && ch>=CYL1 && ch<=CYL6) return 20;
     if(page==IGNITION_PAGE && ch>=IGN_OUTPUT && ch<=IGN_TARGET) return 100;
     return r->interval;
@@ -100,7 +102,8 @@ static inline unsigned page_interval(unsigned page, const struct scalar *r,int g
 /* A MOST read takes about 300 ms. Five cooling reads every two seconds would
  * hold most of that link, so there they wait four times as long and engine
  * speed and oil pressure keep about half of the link. */
-static inline unsigned cooling_interval_scale(unsigned page,unsigned ch,int on_most) {
+static inline unsigned transport_interval_scale(unsigned page,unsigned ch,int on_most) {
+    if(on_most && page==INTAKE_PAGE) return 3;
     return on_most && page==OIL_PAGE && (COOLING_BITS & BIT(ch)) ? 4 : 1;
 }
 /* supra-can origin/main 351aeee: config/pids.json, diagnostic_readings.json.
@@ -131,7 +134,14 @@ static const struct scalar channels[] = {
     {TURBO_PUMP_ACTUAL,0x12,0x22,0x40e6,13,2000},
     {TURBO_PUMP_CURRENT,0x12,0x22,0x40e6,13,2000},
     {TURBO_PUMP_TARGET,0x12,0x22,0x5910,1,2000},
-    {RADIATOR_FAN_REQUEST,0x12,0x22,0x5593,2,2000}
+    {RADIATOR_FAN_REQUEST,0x12,0x22,0x5593,2,2000},
+    /* Definitions and widths also used by supra-can. These are read-only candidates
+     * on the head-unit transports; a rejected or implausible read stays unavailable. */
+    {PRE_THROTTLE,0x12,0x22,0x59d4,2,2000},
+    {RAIL_ACTUAL,0x12,0x22,0x5658,2,500},
+    {RAIL_TARGET,0x12,0x22,0x56c1,2,500},
+    {LOW_FUEL,0x12,0x22,0x5463,2,750},
+    {FUEL_TEMP,0x12,0x22,0x4ad5,1,2500}
 };
 static inline int scalar_value(const struct scalar *r,const unsigned char *d,unsigned n,double *v) {
     if(n!=r->bytes) return 0;
@@ -156,10 +166,14 @@ static inline int scalar_value(const struct scalar *r,const unsigned char *d,uns
         double lambda=raw*16./65535.;
         *v=lambda*14.7; return lambda>=.5 && lambda<=2.;
     }
+    case PRE_THROTTLE: *v=raw*.0234375-273.15; return *v>=-48 && *v<=200;
+    case RAIL_ACTUAL: case RAIL_TARGET:
+        *v=raw*.002*145.038; return raw<=25000; /* 500 bar plausibility bound */
+    case LOW_FUEL: *v=(int16_t)raw*.0145038; return *v>=0 && *v<=200;
     case OUTSIDE: *v=raw*.5-40; return raw!=255;
     case COOLANT: *v=raw*.1-273.14; return *v>=-48 && *v<=150;
     case OIL: *v=raw*.75-48; return *v<=200;
-    case RADIATOR: case TRANS: case INTAKE:
+    case RADIATOR: case TRANS: case INTAKE: case FUEL_TEMP:
         *v=raw*.75-48; return *v>=-48 && *v<=200 && raw!=255;
     default: return 0;
     }

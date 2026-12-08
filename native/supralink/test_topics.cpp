@@ -502,17 +502,12 @@ static void check_peaks_and_markers() {
 }
 // Options > Peak markers: a pointer at the drive peak of every bar, gone with
 // the option off while the drive peak values stay. Oil pressure marks the
-// pressure of the lowest margin; the lower intake bar carries its pointer below.
+// pressure of the lowest margin.
 static int peakColumn(const topics::Slot* s,double f) { return s->x+int(f*(s->width-3))+1; }
 static bool pointerAbove(const topics::Screen& d,const topics::Slot* s,int cx) {
     const int w=topics::WIDTH, top=s->y-11;
     return d.next[top*w+cx-4]==d.ink(0) && d.next[top*w+cx+4]==d.ink(0) && d.next[(top+4)*w+cx]==d.ink(0) &&
            d.next[(top+4)*w+cx-1]!=d.ink(0);
-}
-static bool pointerBelow(const topics::Screen& d,const topics::Slot* s,int cx) {
-    const int w=topics::WIDTH, tip=s->y+s->size+2;
-    return d.next[tip*w+cx]==d.ink(0) && d.next[tip*w+cx-1]!=d.ink(0) &&
-           d.next[(tip+4)*w+cx-4]==d.ink(0) && d.next[(tip+4)*w+cx+4]==d.ink(0);
 }
 static void check_peak_markers() {
     using topics::Slot;
@@ -571,21 +566,20 @@ static void check_peak_markers() {
 
     display.select(INTAKE_PAGE,2300,topics::Immediate);
     assert(display.render(empty,false,2300));
-    const Slot* outside=display.slot(topics::BAR,topics::AMBIENT_TEMP);
-    const Slot* intake=display.slot(topics::BAR,topics::INTAKE_TEMP);
-    const Slot* boost=display.slot(topics::SIGNEDBAR,topics::INTAKE_MANIFOLD_PRESSURE);
-    assert(outside && intake && boost);
-    assert(pointerAbove(display,outside,peakColumn(outside,scale(topics::toF(30),-4,194))));
-    assert(pointerBelow(display,intake,peakColumn(intake,scale(topics::toF(50),-4,194))));
-    assert(pointerAbove(display,boost,peakColumn(boost,scale(16,-14.5,23.2))));
+    const Slot* outside=display.slot(topics::INTAKE_FUEL_BAR,topics::AMBIENT_TEMP);
+    const Slot* intake=display.slot(topics::INTAKE_FUEL_BAR,topics::INTAKE_TEMP);
+    assert(outside && intake);
+    const int outsidePeak=peakColumn(outside,display.intakeFuelPosition(*outside,30));
+    const int intakePeak=peakColumn(intake,display.intakeFuelPosition(*intake,50));
+    assert(pointerAbove(display,outside,outsidePeak));
+    assert(pointerAbove(display,intake,intakePeak));
     capture("host-peak-markers-intake.png",display.encode(),display);
 
     peakmarkers::current()=0;
     display.force=true;
     assert(display.render(empty,false,2400));
-    assert(!pointerAbove(display,outside,peakColumn(outside,scale(topics::toF(30),-4,194))));
-    assert(!pointerBelow(display,intake,peakColumn(intake,scale(topics::toF(50),-4,194))));
-    assert(!pointerAbove(display,boost,peakColumn(boost,scale(16,-14.5,23.2))));
+    assert(!pointerAbove(display,outside,outsidePeak));
+    assert(!pointerAbove(display,intake,intakePeak));
     display.select(OIL_PAGE,2500,topics::Immediate);
     assert(display.render(empty,false,2500));
     assert(!pointerAbove(display,pressure,peakColumn(pressure,scale(42,0,90))));
@@ -661,6 +655,39 @@ static void check_ignition_table() {
     assert(count_band(display,target->x,target->y,target->width,36,5)>40);
     display.staleChannels=0;
 }
+static void check_intake_fuel() {
+    using namespace topics;
+    static Screen screen;
+    drive::Watch watch;
+    screen.watch=&watch;
+    screen.select(INTAKE_PAGE,1000,Immediate);
+    snapshot s={};
+    assert(screen.render(s,true,1000));
+    capture("host-intake-fuel-unavailable.png",screen.encode(),screen);
+    s.time=1010;
+    put(&s,::RPM,800);
+    put(&s,INTAKE,30); put(&s,OUTSIDE,22.22); put(&s,MANIFOLD,0);
+    put(&s,PRE_THROTTLE,43.33); put(&s,FUEL_TEMP,47.78);
+    put(&s,RAIL_ACTUAL,1450); put(&s,RAIL_TARGET,1600);
+    put(&s,LOW_FUEL,64); put(&s,AFR,14.7); put(&s,BOOST,16.8);
+    s.updated=s.valid;
+    watch.observe(s);
+    put(&s,LOW_FUEL,72);
+    screen.pairedRail=true;
+    assert(screen.render(s,true,1020));
+    const Slot* rail=screen.slot(INTAKE_FUEL_BAR,RAIL_PRESSURE);
+    assert(rail);
+    assert(screen.next[rail->y*WIDTH+rail->x+int((1600./3000)*(rail->width-3))]==screen.ink(3));
+    capture("host-intake-fuel.png",screen.encode(),screen);
+    screen.pairedRail=false;
+    assert(screen.render(s,true,1021)); // same values, but timestamps no longer pair
+    screen.staleChannels=BIT(RAIL_TARGET);
+    assert(screen.render(s,true,1022));
+    assert(screen.next[rail->y*WIDTH+rail->x+int((1600./3000)*(rail->width-3))]!=screen.ink(3));
+    screen.bar=true;
+    assert(screen.render(s,false,1023));
+}
+
 int main() {
     check_metric_pressure();
     check_stale_pressure();
@@ -668,6 +695,7 @@ int main() {
     check_bars();
     check_bar_colors();
     check_value_display();
+    check_intake_fuel();
     check_peaks_and_markers();
     check_peak_markers();
     check_peaks_clear_of_stale();

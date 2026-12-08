@@ -108,6 +108,15 @@ The signal reference is `kchan438/supra-can` at `351aeee`. The HSFZ tester addre
 | Tire pressure and temperature | 29 | 22 DC98 through 22 DC9B | 24 bytes per record. Assign by reported wheel position. An unavailable or duplicate assignment clears the affected corner. The reception counter and status control freshness independently of pressure and temperature |
 | AFR | 12 | 22 5889 | Original BoostDeck measured lambda = big-endian word × 16 / 65535, accepted from 0.5 through 2.0. Multiply by 14.7 for gasoline-equivalent AFR |
 
+| Pre-throttle air | 12 | 22 59D4 | Unsigned big-endian word × 0.0234375 − 273.15 °C |
+| Actual rail pressure | 12 | 22 5658 | Unsigned big-endian word × 0.002 MPa |
+| Requested rail pressure | 12 | 22 56C1 | Unsigned big-endian word × 0.002 MPa |
+| Low-side pressure | 12 | 22 5463 | Signed big-endian word in hPa. Reject negative or implausible readings |
+| Fuel temperature | 12 | 22 4AD5 | Byte × 0.75 − 48 °C |
+
+Intake & Fuel reuses the Overview lambda sample. The additional DME definitions come from the [Supra CAN configuration](https://github.com/kchan438/supra-can/blob/main/config/pids.json) and [candidate probe list](https://github.com/kchan438/supra-can/blob/main/tools/pid_candidates.json). The host replay uses synthetic samples. All five channels still need confirmation on the installed Supra over ENET and MOST. New fuel fields do not participate in warning thresholds. Rail error requires fresh actual and requested samples received within 750 ms of each other. Low-side minimum only records valid readings while RPM indicates a running engine, and resets with Reset peaks.
+
+
 The collector checks the response ECU, tester address, service, identifier and payload length. It sends read requests only. The emulator fixture supplies synthetic values. Figures from a replay do not establish compatibility with a particular car.
 
 ## T24081I parked display check

@@ -1,7 +1,10 @@
 """Render dashboard navigation glyphs into every footer state."""
+import argparse
 from pathlib import Path
+from tempfile import NamedTemporaryFile
+from zipfile import ZipFile
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 from footer_layout import BUTTON_WIDTH, ICON_SIZE, TAB_ACTIONS, button_left
 
@@ -41,7 +44,13 @@ def _oil_cooling_mask():
         return icon.copy()
 
 
-ICONS = {1: _oil_cooling_mask, IGNITION_TAB: lambda: _mask(_cylinder, 8)}
+def _intake_fuel_mask():
+    with Image.open(ART / "intake-fuel" / "intake-fuel-mask.png") as icon:
+        return icon.copy()
+
+
+INTAKE_TAB = 2
+ICONS = {1: _oil_cooling_mask, INTAKE_TAB: _intake_fuel_mask, IGNITION_TAB: lambda: _mask(_cylinder, 8)}
 
 
 def icon_left(tab):
@@ -58,10 +67,39 @@ def draw_icons(footer, page):
         glyph = Image.new("RGBA", (ICON_SIZE, ICON_SIZE), SELECTED if tab == page else IDLE)
         glyph.putalpha(get_mask())
         footer.alpha_composite(glyph, (left, ICON_TOP))
+    if page == INTAKE_TAB:
+        draw = ImageDraw.Draw(footer)
+        draw.rectangle((0, 5, 190, 40), fill=footer.getpixel((195, 20)))
+        draw.text((6, 24), "Intake & Fuel", font=ImageFont.truetype("DejaVuSans-Bold.ttf", 17),
+                  fill=(205, 226, 238, 255), anchor="lm")
     return footer
 
 
+def update_image_database(path):
+    """Stage the current footer sprites into the fresh native payload."""
+    footers = {f"{52000 + page}.png": (ART / f"footer-{page}.png").read_bytes()
+               for page in range(len(TAB_ACTIONS))}
+    with NamedTemporaryFile(dir=path.parent, delete=False) as temporary:
+        staged = Path(temporary.name)
+    try:
+        with ZipFile(path) as source, ZipFile(staged, "w") as result:
+            if not footers.keys() <= set(source.namelist()):
+                raise ValueError("Dashboard image database is missing footer sprites")
+            for entry in source.infolist():
+                data = footers.get(entry.filename)
+                result.writestr(entry, source.read(entry) if data is None else data)
+        staged.replace(path)
+    finally:
+        staged.unlink(missing_ok=True)
+
+
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--image-database", type=Path)
+    args = parser.parse_args()
+    if args.image_database:
+        update_image_database(args.image_database)
+        return
     for page in range(len(TAB_ACTIONS)):
         path = ART / f"footer-{page}.png"
         draw_icons(Image.open(path).convert("RGBA"), page).save(path)

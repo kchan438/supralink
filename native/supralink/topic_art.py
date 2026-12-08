@@ -12,12 +12,15 @@ KEYS=("OIL_PRESSURE OIL_PRESSURE_MIN OIL_PRESSURE_MARGIN OIL_TEMP RPM COOLANT_TE
       "TURBO_PUMP_SPEED_RPM TURBO_PUMP_CURRENT_AMPS INTAKE_TEMP AMBIENT_TEMP HEAT_SOAK_DELTA "
       "INTAKE_MANIFOLD_PRESSURE IGN_FIRE_ANGLE_CYL_1 IGN_FIRE_ANGLE_CYL_2 IGN_FIRE_ANGLE_CYL_3 "
       "IGN_FIRE_ANGLE_CYL_4 IGN_FIRE_ANGLE_CYL_5 IGN_FIRE_ANGLE_CYL_6 IGN_OUTPUT_ANGLE "
-      "IGN_ACTUAL_ANGLE IGN_TORQUE_TARGET_ANGLE").split()
+      "IGN_ACTUAL_ANGLE IGN_TORQUE_TARGET_ANGLE "
+      "PRE_THROTTLE_TEMP RAIL_PRESSURE RAIL_REQUEST LOW_SIDE_PRESSURE LAMBDA FUEL_TEMPERATURE RAIL_ERROR LOW_SIDE_MIN PEAK_BOOST").split()
+
+def array(name, data):
+    return "static const unsigned char "+name+"[]={\n"+",\n".join(
+        ",".join(map(str,data[i:i+64])) for i in range(0,len(data),64))+"\n};\n"
+
 
 def export(out, font):
-    def array(name,data):
-        return "static const unsigned char "+name+"[]={\n"+",\n".join(
-            ",".join(map(str,data[i:i+64])) for i in range(0,len(data),64))+"\n};\n"
     imgs=[Image.open(ART/f"page-{i}.png").convert("RGB") for i in range(1,4)]
     colors=Image.new("RGB",(WIDTH,HEIGHT*len(imgs)))
     for i,im in enumerate(imgs): colors.paste(im,(0,i*HEIGHT))
@@ -62,10 +65,14 @@ def export(out, font):
     code+=array("fontMask",mask)
     code+='static const char chars[]='+json.dumps(SYMBOLS)+';\n'
     code+='static const Glyph font[]={'+','.join('{%d,%d}'%v for v in widths)+'};\n'
-    code+='enum Key {'+','.join(KEYS)+', KEY_COUNT};\n'
+    out.write_text(code+layout_code())
+
+
+def layout_code():
+    code='enum Key {'+','.join(KEYS)+', KEY_COUNT};\n'
     slots=[]
     for page,items in enumerate(json.loads((ART/"layout.json").read_text()),1):
         for kind,key,x,y,w,h,lo,hi in items:
             slots.append(f'{{{page},{kind.upper()},{key},{x},{y},{w},{h},{lo},{hi}}}')
     code+='static const Slot slots[]={\n'+',\n'.join(slots)+'};\n'
-    out.write_text(code)
+    return code

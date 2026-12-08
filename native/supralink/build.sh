@@ -24,6 +24,7 @@ done > "$tmp/libc.c"
 "$cc" "${flags[@]}" -c "$tmp/libc.c" -o "$tmp/import.o"
 "$ld" -m armelf -shared -soname libc.so.3 "$tmp/import.o" -o "$tmp/libc.so.3"
 mkdir -p "$out/BoostDeck"
+python3 "$here/footer_icons.py" --image-database "$out/BoostDeck/BoostDeck_ALL_Images.zip"
 python3 "$here/fullscreen_art.py" "$out/BoostDeck" "$out/fullscreen_atlas.inc"
 # The transport uses QNX pthreads, signals and the dynamically loaded DSI library.
 # Use the same hosted QNX runtime and compiler configuration as the stock worker.

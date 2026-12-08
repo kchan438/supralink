@@ -224,7 +224,29 @@ static void requestedPace() {
     assert(staleAt(hold,packet(1040),1291)==BIT(BOOST));
 }
 
+static void checkRailPair() {
+    ReadingHold hold;
+    snapshot s=packet(1000,INTAKE_PAGE);
+    reply(hold,s,RAIL_ACTUAL,1450);
+    s=packet(1200,INTAKE_PAGE);
+    reply(hold,s,RAIL_TARGET,1600);
+    uint64_t stale=hold.display(s,1200);
+    assert(hold.railPair(stale,s));
+    s=packet(2000,INTAKE_PAGE);
+    reply(hold,s,RAIL_ACTUAL,1450);
+    stale=hold.display(s,2000);
+    assert(!hold.railPair(stale,s)); // same values, but completion times separated by 800 ms
+    s=packet(2100,INTAKE_PAGE);
+    reply(hold,s,RAIL_TARGET,1600);
+    stale=hold.display(s,2100);
+    assert(hold.railPair(stale,s));
+    s=packet(2200,INTAKE_PAGE,1);
+    stale=hold.display(s,2200);
+    assert(!hold.railPair(stale,s));
+}
+
 int main() {
+    checkRailPair();
     checkOil(0); checkOil(1);
     lifecycle();
     slowAndPartialTires();

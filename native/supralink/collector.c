@@ -121,6 +121,7 @@ static int channel_index(unsigned ch) {
 static uint64_t fast_group(unsigned page) {
     if(page==0) return BIT(BOOST)|BIT(RPM)|BIT(PRESSURE);
     if(page==OIL_PAGE || page==G_METER_PAGE) return BIT(RPM)|BIT(PRESSURE);
+    if(page==INTAKE_PAGE) return BIT(RAIL_ACTUAL)|BIT(RAIL_TARGET);
     if(page==IGNITION_PAGE) return (BIT(CYL6)<<1)-BIT(CYL1);
     return 0;
 }
@@ -313,7 +314,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
             if(sample.page==IGNITION_PAGE && !grouped && r->channel!=next_cylinder &&
                (next_cylinder!=CYL1 || r->channel<=CYL6)) continue;
             unsigned interval=page_interval(sample.page,r,grouped)*
-                              cooling_interval_scale(sample.page,r->channel,on_most);
+                              transport_interval_scale(sample.page,r->channel,on_most);
             if(interval<fastest) fastest=interval;
             uint64_t due=last[i]?last[i]+interval:started;
             if(due<earliest) earliest=due;
@@ -527,7 +528,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                     sample.valid &= ~BIT(TURBO_PUMP_CURRENT);
                     if(scalar_value(channels+current,data,n,&v)) put(&sample,TURBO_PUMP_CURRENT,v);
                 }
-                if(!on_most && (read_channels & (fast_group(0)|fast_group(IGNITION_PAGE)))) {
+                if(!on_most && (read_channels & (fast_group(0)|fast_group(INTAKE_PAGE)|fast_group(IGNITION_PAGE)))) {
                     /* A negative reply still took a slot. Keep value coverage
                      * separate so timing never removes a grouped-only gauge. */
                     uint64_t elapsed=bd_mono_ms()-now;

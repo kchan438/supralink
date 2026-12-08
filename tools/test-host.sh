@@ -55,7 +55,10 @@ c++ -std=gnu++98 -O2 -Wall -Wextra -Werror supralink/test_worker_process.cpp -o 
 "$out/test-worker-process"
 c++ -std=gnu++98 -O2 -Wall -Wextra -Werror -I"$base/assets/generated" supralink/test_topics.cpp -lz -o "$out/test-topics"
 (cd "$out" && ./test-topics)
-python3 -B supralink/fullscreen_art.py "$base/installer/payload/BoostDeck" "$out/fullscreen_atlas.inc"
+mkdir -p "$out/BoostDeck"
+cp "$base/installer/payload/BoostDeck"/{BoostDeck.xml,BoostDeck_ALL_Images.zip} "$out/BoostDeck/"
+python3 -B supralink/footer_icons.py --image-database "$out/BoostDeck/BoostDeck_ALL_Images.zip"
+python3 -B supralink/fullscreen_art.py "$out/BoostDeck" "$out/fullscreen_atlas.inc"
 c++ -std=c++17 -O2 -Wall -Wextra -Werror -I"$out" -I"$base/assets/generated" supralink/test_fullscreen.cpp -lz -o "$out/test-fullscreen"
 "$out/test-fullscreen"
 c++ -std=c++17 -O2 -Wall -Wextra -Werror -I"$out" -I"$base/assets/generated" supralink/test_peak_markers.cpp -lz -o "$out/test-peak-markers"

@@ -160,7 +160,30 @@ static void checkBarPeaks() {
     assert(!watch.has(drive::RPM_MAX) && !watch.has(drive::FAN_REQUEST_MAX) && !watch.has(drive::PUMP_MAX));
 }
 
+static void checkLowSideMinimum() {
+    drive::Watch watch;
+    snapshot s=read(1000,LOW_FUEL,0,INTAKE_PAGE);
+    watch.observe(s);
+    assert(!watch.has(drive::LOW_FUEL_MIN));
+    s=read(1050,RPM,800,INTAKE_PAGE);
+    watch.observe(s);
+    s=read(1100,LOW_FUEL,64,INTAKE_PAGE);
+    put(&s,RPM,800);
+    watch.observe(s);
+    s.time=1150;
+    put(&s,LOW_FUEL,72);
+    watch.observe(s);
+    assert(watch.peak(drive::LOW_FUEL_MIN)==64);
+    s.time=1200;
+    put(&s,LOW_FUEL,0);
+    watch.observe(s);
+    assert(watch.peak(drive::LOW_FUEL_MIN)==0);
+    watch.reset();
+    assert(!watch.has(drive::LOW_FUEL_MIN));
+}
+
 int main() {
+    checkLowSideMinimum();
     checkTemperaturePeaks();
     checkMargin();
     checkMarkers();
