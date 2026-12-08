@@ -6,7 +6,7 @@ from playwright.sync_api import expect, sync_playwright
 
 
 def test_release_ui():
-    html = (Path(__file__).resolve().parents[2] / "installer/index.html").read_text()
+    html = (Path(__file__).resolve().parents[2] / "installer/index.html").read_text(encoding="utf-8")
     url = "http://127.0.0.1:63147/app/"
     library = {"Chart": "Bundled chart", "ChartDigest": "chart-a", "Saved": [], "Releases": []}
     with sync_playwright() as playwright:
