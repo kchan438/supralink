@@ -3,10 +3,14 @@
 #include "g_meter.h"
 extern "C" int uncompress(unsigned char*,unsigned long*,const unsigned char*,unsigned long);
 extern "C" int snprintf(char*,__SIZE_TYPE__,const char*,...);
+#include "value_limits.h"
+#include "drive_watch.h"
+#include "pump_test_view.h"
 namespace topics {
 enum { WIDTH=1172, HEIGHT=400, PIXELS=WIDTH*HEIGHT };
 enum PageMotion { Slide, Immediate };
-enum Operation { VALUE, BAR, THERMAL, STATUS, SCALE, SIGNEDBAR, DELTA };
+enum Operation { VALUE, BAR, THERMAL, STATUS, SCALE, SIGNEDBAR, DELTA,
+                 ZONEBAR, RIGHTVALUE, MEDIAN, SPREAD, WORST, DRIVEMIN };
 struct Slot { int page,kind,key,x,y,width,size; double low,high; };
 struct Glyph { unsigned offset,width; };
 struct Backplate { const unsigned char* data; unsigned size; };
@@ -32,9 +36,18 @@ struct Screen {
     bool bar;            // pressure in bar instead of PSI (set by the plugin before draw())
     int paintedUnits;    // units of the last painted frame; a change forces a repaint
     uint64_t staleChannels, paintedStale;
+    // Drive peaks (set by the plugin) and the footer warning markers: the
+    // band to draw above each footer tab now, 0 for none.
+    const drive::Watch* watch;
+    unsigned paintedRevision;
+    PumpTransport pumpTransport, paintedPumpTransport;
+    enum { FOOTER_TABS=G_METER_PAGE+1 };
+    unsigned char markers[FOOTER_TABS], paintedMarkers[FOOTER_TABS];
     Screen():page(0),direction(0),backgroundPage(0),began(0),painted(),lastHash(0),meterHash(0),hasFrame(false),force(true),
-             bar(false),paintedUnits(-1),staleChannels(0),paintedStale(0) {
+             bar(false),paintedUnits(-1),staleChannels(0),paintedStale(0),watch(0),paintedRevision(0),
+             pumpTransport(PumpOffline),paintedPumpTransport(PumpOffline) {
         memset(next,0,PIXELS); memset(back,0,PIXELS);
+        memset(markers,0,sizeof markers); memset(paintedMarkers,0,sizeof paintedMarkers);
     }
     void select(int target,uint64_t now,PageMotion motion=Slide) {
         if(target<0 || target>=int(sizeof art/sizeof art[0]) || target==page) return;
@@ -54,11 +67,56 @@ struct Screen {
         if(w<=0 || h<=0 || x<0 || y<0 || x+w>WIDTH || y+h>HEIGHT) return;
         for(int i=0;i<h;++i) memset(next+(y+i)*WIDTH+x,color,w);
     }
+    // Bars share one shape: the corners are cut by two pixels and one pixel,
+    // which rounds the ends of the 11 and 15 px tracks without antialiasing.
+    void pill(int x,int y,int w,int h,int color,bool left=true,bool right=true) {
+        for(int j=0;j<h;++j) {
+            const int inset=(j==0 || j==h-1)?2:(j==1 || j==h-2)?1:0;
+            const int a=x+(left?inset:0), b=x+w-(right?inset:0);
+            rect(a,y+j,b-a,1,color);
+        }
+    }
+    // A 3 px marker that stands 2 px above and below the bar; f is 0..1.
+    void tick(const Slot& s,double f,int color) {
+        rect(s.x+int(f*(s.width-3)),s.y-2,3,s.size+4,color);
+    }
+    // Thermal bars keep the cold, normal and hot zones as dim tracks. The fill
+    // takes the colour of the current zone, which is also the colour of the
+    // number, and a white tick marks the value.
+    enum { ZONE_SHADE=4 };
+    static double thermalHot(int k) {
+        return k==OIL_TEMP?limits::current().oilHotC:limits::current().coolantHotC;
+    }
+    // Position on a thermal bar: cold zone 0-22 %, normal to 78 %, then hot.
+    static double thermalFraction(double n,int k) {
+        const double cold=limits::COLD_C, hot=thermalHot(k);
+        return n<cold?.22*scale(n,limits::COLD_SCALE_C,cold):n<=hot?.22+.56*scale(n,cold,hot):
+               .78+.22*scale(n,hot,hot+limits::HOT_SPAN_C);
+    }
+    void thermal(const Slot& s,const Reading& a,int k) {
+        static const int bands[3]={1,2,4};
+        const int cut[4]={0,int(.22*s.width),int(.78*s.width),s.width};
+        int zone=-1,end=0;
+        if(a.ok) {
+            const double n=a.value;
+            zone=n<limits::COLD_C?0:n<=thermalHot(k)?1:2;
+            end=int(thermalFraction(n,k)*(s.width-3))+1;   // centre column of the value tick
+        }
+        for(int z=0;z<3;++z) {
+            const int x=cut[z]+(z?1:0), stop=cut[z+1];   // one panel column between zones
+            pill(s.x+x,s.y,stop-x,s.size,ink(bands[z],ZONE_SHADE),z==0,z==2);
+            if(zone>=0 && x<end) {
+                const int fill=end<stop?end:stop;
+                pill(s.x+x,s.y,fill-x,s.size,ink(bands[zone]),z==0,z==2 && fill==stop);
+            }
+        }
+        if(zone>=0) rect(s.x+end-1,s.y-3,3,s.size+6,ink(5));
+    }
     static int glyph(char c) {
         for(int i=0;chars[i];++i) if(chars[i]==c) return i;
         return 0;
     }
-    int label(int x,int y,int size,int band,const char* s,int available) {
+    int label(int x,int y,int size,int band,const char* s,int available,int shade=16) {
         int advance=0;
         for(const char* p=s;*p;++p) advance+=font[glyph(*p)].width;
         if(advance*size>available*64) size=available*64/advance;
@@ -72,7 +130,9 @@ struct Screen {
                 unsigned sx=i*64/size;
                 if(sx>=g.width) continue;
                 unsigned alpha=fontMask[g.offset+(j*64/size)*g.width+sx];
-                if(alpha>=12) next[(y+j)*WIDTH+x+i]=ink(band,(alpha+15)/16);
+                if(alpha<12) continue;
+                const int level=int((alpha+15)/16)*shade/16;
+                next[(y+j)*WIDTH+x+i]=ink(band,level<1?1:level);
             }
             x+=w;
         }
@@ -84,13 +144,20 @@ struct Screen {
         if(k>=IGN_FIRE_ANGLE_CYL_1 && k<=IGN_FIRE_ANGLE_CYL_6) {
             Reading delta=v.deviation[k-IGN_FIRE_ANGLE_CYL_1];
             if(!delta.ok) return 1;
-            double d=delta.value; if(d<0) d=-d;
-            return d>=6?4:d>=3?3:1;
+            return limits::ignition(delta.value);
         }
-        if(k==OIL_PRESSURE_MARGIN) return n<0?4:2;
-        if((k==OIL_PRESSURE && n<21.8) || (k==OIL_TEMP && n>125) || (k==COOLANT_TEMP_F && n>115) ||
-           (k==INTAKE_TEMP && toF(n)>150) || (k==RADIATOR_OUTLET_TEMP && toF(n)>220)) return 4;
-        if(temperature(k) && k!=AMBIENT_TEMP) return 2;
+        if(k==OIL_PRESSURE_MARGIN) return limits::oilMargin(n);
+        if(k==OIL_PRESSURE) {
+            const Reading margin=v.r[OIL_PRESSURE_MARGIN];
+            return limits::oilPressure(n,margin.ok,margin.value,5);
+        }
+        if(k==INTAKE_TEMP) return limits::intake(n,2);
+        if(k==AMBIENT_TEMP) return limits::outside(n,5);
+        // Blue while cold, as on Home and in the bar beside the number.
+        if(k==OIL_TEMP) return limits::fluid(n,limits::current().oilHotC);
+        if(k==COOLANT_TEMP_F) return limits::fluid(n,limits::current().coolantHotC);
+        if(k==RADIATOR_OUTLET_TEMP) return limits::radiator(n);
+        if(temperature(k)) return 2;
         return 5;
     }
     void paint(const Slot& s,const Values& v,bool fahrenheit) {
@@ -98,25 +165,58 @@ struct Screen {
         const Reading a=v.r[k];
         double n=a.value;
         char text[40];
-        if(s.kind==BAR || s.kind==SIGNEDBAR || s.kind==THERMAL) {
-            if(!a.ok) return;
+        if(s.kind==THERMAL) { thermal(s,a,k); return; }
+        if(s.kind==ZONEBAR) { zoneBar(s,v,k); return; }
+        if(s.kind==WORST || s.kind==DRIVEMIN) return;   // drive peaks: paintPeaks()
+        if(s.kind==MEDIAN) {
+            if(v.median.ok) number(text,sizeof text,v.median.value,1);
+            rightValue(s,v.median.ok?text:"--",v.median.ok?5:0,"^KW");
+            return;
+        }
+        if(s.kind==SPREAD) {
+            // Largest minus smallest angle of one sweep, once all six compare.
+            double low=0,high=0;
+            bool all=true;
+            for(int i=0;all && i<6;++i) {
+                const Reading d=v.deviation[i];
+                all=d.ok;
+                if(!i || d.value<low) low=d.value;
+                if(!i || d.value>high) high=d.value;
+            }
+            char degrees[24];
+            if(all) { number(degrees,sizeof degrees,high-low,1); snprintf(text,sizeof text,"%s^",degrees); }
+            rightValue(s,all?text:"--",all?5:0,"");
+            return;
+        }
+        if(s.kind==RIGHTVALUE) {
+            if(a.ok) number(text,sizeof text,n,1);
+            // No room for a separate tag: a held value names itself in place of the unit.
+            rightValue(s,a.ok?text:"--",c,a.stale?"STALE":"^KW",a.stale?3:0);
+            return;
+        }
+        if(s.kind==BAR || s.kind==SIGNEDBAR) {
             double low=s.low,high=s.high;
             if(bar && k==OIL_PRESSURE) high=BAR_SCALE_TOP_PSI;
-            if(temperature(k)) n=toF(n);
-            if(s.kind==THERMAL) {
-                double f=n<low?.22*scale(n,86,low):n<=high?.22+.56*scale(n,low,high):.78+.22*scale(n,high,k==OIL_TEMP?302:280);
-                rect(s.x+int(f*(s.width-2)),s.y-5,2,s.size+10,ink(5)); return;
+            pill(s.x,s.y,s.width,s.size,TRACK_INDEX);
+            if(a.ok) {
+                if(temperature(k)) n=toF(n);
+                double origin=s.kind==SIGNEDBAR?scale(0,low,high):0;
+                int x1=int(origin*s.width),x2=int(scale(n,low,high)*s.width);
+                int band=k==INTAKE_TEMP?2:1;
+                if(c==3 || c==4) band=c;   // a warning colours the bar like its number
+                // A signed bar keeps a square end at zero and rounds the value end.
+                const bool below=x2<x1, signedBar=s.kind==SIGNEDBAR;
+                pill(s.x+(below?x2:x1),s.y,below?x1-x2:x2-x1,s.size,ink(band),
+                     !signedBar || below,!signedBar || !below);
+                Reading marker;
+                if(k==OIL_PRESSURE) marker=v.r[OIL_PRESSURE_MIN];
+                if(k==WATER_PUMP_ACTUAL) marker=v.r[WATER_PUMP_TARGET];
+                if(marker.ok) tick(s,scale(marker.value,low,high),ink(3));
             }
-            double origin=s.kind==SIGNEDBAR?scale(0,low,high):0;
-            int x1=int(origin*s.width),x2=int(scale(n,low,high)*s.width);
-            int band=k==INTAKE_TEMP?2:(k>=IGN_FIRE_ANGLE_CYL_1 && k<=IGN_FIRE_ANGLE_CYL_6?c:1);
-            rect(s.x+(x1<x2?x1:x2),s.y,x2>x1?x2-x1:x1-x2,s.size,ink(band));
-            Reading marker;
-            if(k==OIL_PRESSURE) marker=v.r[OIL_PRESSURE_MIN];
-            if(k==WATER_PUMP_ACTUAL) marker=v.r[WATER_PUMP_TARGET];
-            if(k>=IGN_FIRE_ANGLE_CYL_1 && k<=IGN_FIRE_ANGLE_CYL_6 &&
-               v.deviation[k-IGN_FIRE_ANGLE_CYL_1].ok) marker=v.median;
-            if(marker.ok) rect(s.x+int(scale(marker.value,low,high)*(s.width-2)),s.y-4,2,s.size+8,ink(3));
+            // Fixed references from the approved artwork: the 6,500 RPM shift
+            // point and high cooling workload.
+            if(k==RPM) tick(s,scale(6500,low,high),ink(3));
+            if(k==COOLING_WORKLOAD_INDEX) tick(s,scale(85,low,high),ink(3));
             return;
         }
         if(s.kind==STATUS) {
@@ -128,6 +228,7 @@ struct Screen {
         }
         if(s.kind==DELTA) {
             Reading delta=v.deviation[k-IGN_FIRE_ANGLE_CYL_1];
+            if(!delta.ok && a.stale) { label(s.x,s.y+(s.size-19)/2,19,3,"STALE",s.width); return; }
             if(delta.ok) {
                 char degrees[24];
                 number(degrees,sizeof degrees,delta.value,1,true);
@@ -152,16 +253,186 @@ struct Screen {
         if(!a.ok) snprintf(text,sizeof text,"--");
         else number(text,sizeof text,n,decimals,sign);
         int available=s.width;
-        if(a.stale) available-=staleTag(s.x+s.width,s.y+s.size*43/100);
+        if(a.stale && !(k>=IGN_FIRE_ANGLE_CYL_1 && k<=IGN_FIRE_ANGLE_CYL_6))
+            available-=staleTag(s.x+s.width,s.y+s.size*43/100);
         int used=label(s.x,s.y,s.size,c,text,available*76/100);
         int small=s.size/3; if(small<18) small=18;
         label(s.x+used+8,s.y+s.size*43/100,small,0,unit,available-used-8);
+    }
+    // A held drive peak: grey name, the value in its warning colour, grey
+    // unit. Right-aligned tags end at x.
+    void peakTag(int x,int y,int size,const char* name,const char* value,int band,const char* unit,bool right) {
+        const int width=measure(name,size)+8+measure(value,size)+(unit[0]?4+measure(unit,size):0);
+        if(right) x-=width;
+        x+=label(x,y,size,0,name,WIDTH)+8;
+        x+=label(x,y,size,band,value,WIDTH);
+        if(unit[0]) label(x+4,y,size,0,unit,WIDTH);
+    }
+    // Drive peak on a thermal bar: a small pointer above the track.
+    void pointerAt(int cx,int top) {
+        for(int j=0;j<5;++j) rect(cx-4+j,top-11+j,9-2*j,1,ink(0));
+    }
+    void pointer(const Slot& s,double f) { pointerAt(s.x+int(f*(s.width-3))+1,s.y); }
+    // A value and its unit, ending at the right edge of the slot.
+    void rightValue(const Slot& s,const char* text,int band,const char* unit,int unitBand=0) {
+        const int small=s.size/3<18?18:s.size/3;
+        const int tail=unit[0]?8+measure(unit,small):0;
+        int x=s.x+s.width-tail-measure(text,s.size);
+        if(x<s.x) x=s.x;
+        x+=label(x,s.y,s.size,band,text,s.width-tail);
+        if(unit[0]) label(x+8,s.y+s.size*43/100,small,unitBand,unit,WIDTH);
+    }
+    // Ignition deviation bars: the median is the centre line, at least
+    // s.high degrees each side and wider when the critical limit needs it.
+    static double zoneSpan(const Slot& s) {
+        const double need=limits::current().knockCriticalDeg+2;
+        return need>s.high?need:s.high;
+    }
+    static int zoneX(const Slot& s,double d) {
+        const double span=zoneSpan(s);
+        return int(scale(d,-span,span)*(s.width-1)+.5);
+    }
+    // Dim caution and critical zones from the warning limits, the deviation
+    // filled from the centre in its warning colour; the first row carries the
+    // scale. The drive minimum adds a pointer (paintPeaks).
+    void zoneBar(const Slot& s,const Values& v,int k) {
+        const limits::Settings& lim=limits::current();
+        const double caution=lim.knockCautionDeg, critical=lim.knockCriticalDeg;
+        const double edges[4]={-critical,-caution,caution,critical};
+        static const int bands[5]={4,3,-1,3,4};
+        int cut[6]; cut[0]=0; cut[5]=s.width;
+        for(int z=0;z<4;++z) cut[z+1]=zoneX(s,edges[z]);
+        for(int z=0;z<5;++z) {
+            const int x=cut[z]+(z?1:0);   // one panel column between zones
+            pill(s.x+x,s.y,cut[z+1]-x,s.size,bands[z]<0?int(TRACK_INDEX):int(ink(bands[z],ZONE_SHADE)),z==0,z==4);
+        }
+        const int centre=zoneX(s,0);
+        const Reading d=v.deviation[k-IGN_FIRE_ANGLE_CYL_1];
+        if(d.ok) {
+            const int end=zoneX(s,d.value);
+            const bool below=end<centre;
+            pill(s.x+(below?end:centre),s.y,(below?centre-end:end-centre)+1,s.size,
+                 ink(limits::ignition(d.value)),below,!below);
+        }
+        rect(s.x+centre-1,s.y-3,2,s.size+6,ink(0,12));
+        if(k!=IGN_FIRE_ANGLE_CYL_1) return;
+        const double marks[5]={0,-critical,critical,-caution,caution};
+        static const int markBands[5]={0,4,4,3,3};
+        int left[5],right[5],drawn=0;
+        for(int m=0;m<5;++m) {
+            char text[16];
+            if(!marks[m]) snprintf(text,sizeof text,"0");
+            else number(text,sizeof text,marks[m],marks[m]==double(int(marks[m]))?0:1,true);
+            const int w=measure(text,13), x=s.x+zoneX(s,marks[m])-w/2;
+            bool clear=x>=s.x-8 && x+w<=s.x+s.width+8;
+            for(int j=0;clear && j<drawn;++j) if(x<right[j]+6 && x+w+6>left[j]) clear=false;
+            if(!clear) continue;   // close limits: keep the outer mark
+            label(x,s.y-30,13,markBands[m],text,WIDTH,12);
+            left[drawn]=x; right[drawn]=x+w; ++drawn;
+        }
+    }
+    const Slot* slot(int kind,int key) const {
+        for(unsigned i=0;i<sizeof slots/sizeof slots[0];++i)
+            if(slots[i].page==page && slots[i].kind==kind && slots[i].key==key) return slots+i;
+        return 0;
+    }
+    void temperaturePeak(drive::Peak p,int key,int x,int y,bool right,bool fahrenheit) {
+        if(!watch->has(p)) return;
+        const double c=watch->peak(p);
+        char value[16];
+        snprintf(value,sizeof value,"%.0f",fahrenheit?toF(c):c);
+        int band=p==drive::INTAKE_MAX?limits::intake(c,2):p==drive::RADIATOR_MAX?limits::radiator(c):
+                 limits::fluid(c,thermalHot(key));
+        peakTag(x,y,22,"Max",value,band,fahrenheit?"^F":"^C",right);
+        const Slot* s=slot(THERMAL,key);
+        if(s) pointer(*s,thermalFraction(c,key));
+    }
+    void paintPeaks(bool fahrenheit) {
+        char value[24];
+        switch(page) {
+        case 1:
+            temperaturePeak(drive::OIL_MAX,OIL_TEMP,1134,40,true,fahrenheit);
+            if(watch->has(drive::MARGIN_MIN)) {
+                const double margin=watch->peak(drive::MARGIN_MIN);
+                number(value,sizeof value,bar?barFromPsi(margin):margin,bar?2:1,true);
+                peakTag(640,72,22,"Lowest margin",value,limits::oilMargin(margin),bar?"bar":"PSI",true);
+            }
+            break;
+        case 2:
+            temperaturePeak(drive::COOLANT_MAX,COOLANT_TEMP_F,597,96,true,fahrenheit);
+            temperaturePeak(drive::RADIATOR_MAX,RADIATOR_OUTLET_TEMP,41,352,false,fahrenheit);
+            break;
+        case 3:
+            temperaturePeak(drive::INTAKE_MAX,INTAKE_TEMP,560,96,true,fahrenheit);
+            break;
+        case 4: {
+            int worst=-1;
+            for(int i=0;i<6;++i) {
+                const Slot* s=slot(DRIVEMIN,IGN_FIRE_ANGLE_CYL_1+i);
+                if(!s) continue;
+                if(!watch->hasRetard(i)) { label(s->x,s->y,s->size,0,"--",s->width); continue; }
+                const double d=watch->retard(i);
+                char degrees[16];
+                number(degrees,sizeof degrees,d,1,true);
+                snprintf(value,sizeof value,"%s^",degrees);
+                label(s->x,s->y,s->size,limits::ignition(d),value,s->width);
+                const Slot* b=slot(ZONEBAR,IGN_FIRE_ANGLE_CYL_1+i);
+                if(b) pointerAt(b->x+zoneX(*b,d),b->y);
+                if(worst<0 || d<watch->retard(worst)) worst=i;
+            }
+            const Slot* s=slot(WORST,IGN_FIRE_ANGLE_CYL_1);
+            if(!s) break;
+            if(worst<0) { rightValue(*s,"--",0,""); break; }
+            const double d=watch->retard(worst);
+            char degrees[16], name[]="Cylinder 1";
+            number(degrees,sizeof degrees,d,1,true);
+            snprintf(value,sizeof value,"%s^",degrees);
+            rightValue(*s,value,limits::ignition(d),"");
+            name[sizeof name-2]=char('1'+worst);   // worst is 0..5
+            label(s->x,s->y+34,16,0,name,s->width);
+            break;
+        }
+        }
+    }
+    // Footer warning markers: a short bar above each footer tab.
+    void paintMarkers() {
+        for(int i=0;i<FOOTER_TABS;++i)
+            if(markers[i]) pill(314+96*i+8,HEIGHT-5,48,4,ink(markers[i]));
     }
     int staleTag(int right,int y) {
         label(right-60,y,19,3,"STALE",60);
         return 66;
     }
     void paintMeter(const gm::View&);
+    void paintCoolingActivity(const snapshot& data,const Reading& workload) {
+        label(41,231,20,0,"Calculated workload",255);
+        char percent[24]="--";
+        if(workload.ok) snprintf(percent,sizeof percent,"%.0f %%",workload.value);
+        label(366,230,23,workload.stale?3:5,percent,115);
+        if(workload.stale) staleTag(597,233);
+        const int x=642, width=519, left=x+18, right=x+width-18;
+        rect(x,7,width,385,back[60*WIDTH+60]);
+        rect(x,8,width,1,ink(1,5));
+        label(left,13,26,5,"Cooling activity",340);
+        const char* source=pumpTransport==PumpMost?"MOST":pumpTransport==PumpHsfz?"ENET":"WAITING";
+        label(right-measure(source,21),17,21,0,source,150);
+        static const char* names[]={"Turbo coolant pump","Turbo pump target","Radiator fan request"};
+        static const unsigned probes[]={PROBE_TURBO_FEEDBACK,PROBE_TURBO_TARGET,PROBE_FAN_REQUEST};
+        for(int i=0;i<3;++i) {
+            const int y=56+110*i;
+            rect(left,y,right-left,1,ink(0,3));
+            label(left,y+7,21,0,names[i],right-left);
+            char value[40]="--", detail[80]="";
+            if(pumpTransport!=PumpOffline) pumpReply(probes[i],data.pump_test[probes[i]],value,detail);
+            label(left,y+32,29,5,value,right-left);
+            if(detail[0]) label(left,y+72,16,0,detail,right-left);
+        }
+    }
+    int measure(const char* s,int size) const {
+        int width=0;
+        for(;*s;++s) width+=(font[glyph(*s)].width*size+32)/64;
+        return width;
+    }
     // Metric: replace the current page's baked-in "0 30 60 90 PSI" scale with "0 2 4 6 bar".
     void pressureScale() {
         for(unsigned n=0;n<sizeof scaleStrips/sizeof scaleStrips[0];++n) {
@@ -177,6 +448,9 @@ struct Screen {
     bool render(const snapshot& data,bool fahrenheit,uint64_t now,const gm::View* meter=0) {
         uint64_t relevant=data.valid & page_channels(page);
         bool changed=page && relevant!=(painted.valid & page_channels(page));
+        if(page==2 && (pumpTransport!=paintedPumpTransport ||
+           (pumpTransport!=PumpOffline && pumpRepliesChanged(painted,data))))
+            changed=true;
         for(unsigned ch=0;page && !changed && ch<CHANNELS;++ch)
             if((relevant & BIT(ch)) && data.value[ch]!=painted.value[ch]) changed=true;
         uint64_t comparable=page==4 && !(staleChannels&(uint64_t(63)<<CYL1)) ? comparable_cylinders(&data,now) : 0;
@@ -195,6 +469,9 @@ struct Screen {
         const int units=(fahrenheit?1:0)|(bar?2:0);
         const uint64_t stale=staleChannels & page_channels(page);
         if(page && (units!=paintedUnits || stale!=paintedStale)) changed=true;
+        const unsigned revision=watch?watch->revision():0;
+        if(page>=1 && page<=4 && revision!=paintedRevision) changed=true;
+        for(int i=0;i<FOOTER_TABS;++i) if(markers[i]!=paintedMarkers[i]) changed=true;
         if(!force && !direction && !changed) return false;
         if(backgroundPage!=page) {
             // Read the latest selected page once even if several detents arrived
@@ -215,8 +492,14 @@ struct Screen {
             } else if(page) {
                 Values values(data,comparable,stale);
                 for(unsigned i=0;i<sizeof slots/sizeof slots[0];++i)
-                    if(slots[i].page==page) paint(slots[i],values,fahrenheit);
+                    if(slots[i].page==page && (page!=2 || slots[i].x<642)) paint(slots[i],values,fahrenheit);
+                if(watch) paintPeaks(fahrenheit);
+                if(page==2) paintCoolingActivity(data,values.r[COOLING_WORKLOAD_INDEX]);
             }
+            paintMarkers();
+            memcpy(paintedMarkers,markers,sizeof markers);
+            paintedRevision=revision;
+            paintedPumpTransport=pumpTransport;
             painted=data;
             painted.ignition.comparable=comparable;
         }

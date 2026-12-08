@@ -43,7 +43,7 @@ def required_dashboard_images(layout):
     # offset at runtime, while the RHMI XML names only the initial image.
     ranges = (
         (51800, 92),               # retained peak marker
-        (51400, 42), (51600, 16),  # temperature gauges and shift lights
+        (51400, 44), (51600, 16),  # temperature bars and shift lights
         (51900, 5), (52000, 6),    # tire colors and selected footer tab
         (53000, 299), (53300, 299),  # pedal bars
     )

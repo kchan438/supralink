@@ -1,6 +1,7 @@
 #ifndef SUPRALINK_TOPIC_VALUES_H
 #define SUPRALINK_TOPIC_VALUES_H
 #include "ignition_sweep.h"
+#include "value_limits.h"
 namespace topics {
 struct Reading {
     double value;
@@ -34,9 +35,8 @@ struct Values {
             if(ch>=0 && (s.valid&BIT(ch))) r[i]=Reading(s.value[ch],true,(stale&BIT(ch))!=0);
         }
         if(r[RPM].ok && r[OIL_TEMP].ok && r[OIL_PRESSURE].ok) {
-            double c=r[OIL_TEMP].value;
-            double floor=18+limit(r[RPM].value,0,6500)*.007+(c>=120?-5:c>=110?-2:c<70?4:0);
-            r[OIL_PRESSURE_MIN]=Reading(limit(floor,18,62),true,r[RPM].stale || r[OIL_TEMP].stale);
+            r[OIL_PRESSURE_MIN]=Reading(limits::oilPressureFloor(r[RPM].value,r[OIL_TEMP].value),true,
+                                        r[RPM].stale || r[OIL_TEMP].stale);
             r[OIL_PRESSURE_MARGIN]=Reading(r[OIL_PRESSURE].value-r[OIL_PRESSURE_MIN].value,true,
                                            r[OIL_PRESSURE].stale || r[OIL_PRESSURE_MIN].stale);
         }

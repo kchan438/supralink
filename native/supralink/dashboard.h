@@ -3,11 +3,11 @@
 #include <stdint.h>
 
 /* Bump whenever the collector/plugin pipe record layout changes. */
-#define SUPRALINK_SNAPSHOT_ABI "SupraLink snapshot ABI: 2"
+#define SUPRALINK_SNAPSHOT_ABI "SupraLink snapshot ABI: 4"
 
 enum channel { BOOST, RPM, PEDAL, BRAKE, AFR, INTAKE, OUTSIDE, OIL, COOLANT, TRANS,
                FL_P, FL_T, FR_P, FR_T, RL_P, RL_T, RR_P, RR_T,
-               PRESSURE, RADIATOR, PUMP_TARGET, PUMP_ACTUAL, PUMP_AMPS, SPEED, MANIFOLD, CYL1, CYL2, CYL3, CYL4, CYL5, CYL6, IGN_OUTPUT, IGN_ACTUAL, IGN_TARGET, CHANNELS };
+               PRESSURE, RADIATOR, PUMP_TARGET, PUMP_ACTUAL, PUMP_AMPS, SPEED, MANIFOLD, CYL1, CYL2, CYL3, CYL4, CYL5, CYL6, IGN_OUTPUT, IGN_ACTUAL, IGN_TARGET, TURBO_PUMP_FEEDBACK, TURBO_PUMP_TARGET, RADIATOR_FAN_REQUEST, CHANNELS };
 #define BIT(ch) ((uint64_t)1 << (ch))
 #define WHEEL_BITS ((uint64_t)255 << FL_P)
 enum { G_METER_PAGE = 5 };
@@ -16,18 +16,53 @@ static inline uint64_t page_channels(unsigned page) {
     case 0: return BIT(BOOST)|BIT(RPM)|BIT(AFR)|BIT(PRESSURE)|BIT(INTAKE)|
                    BIT(OUTSIDE)|BIT(OIL)|BIT(COOLANT)|BIT(TRANS)|WHEEL_BITS;
     case 1: return BIT(PRESSURE)|BIT(RPM)|BIT(OIL);
-    case 2: return BIT(COOLANT)|BIT(RADIATOR)|BIT(PUMP_TARGET)|BIT(PUMP_ACTUAL)|BIT(PUMP_AMPS)|BIT(SPEED);
+    case 2: return BIT(COOLANT)|BIT(RADIATOR)|BIT(PUMP_TARGET)|BIT(PUMP_ACTUAL)|BIT(PUMP_AMPS)|BIT(SPEED)|
+                   BIT(TURBO_PUMP_FEEDBACK)|BIT(TURBO_PUMP_TARGET)|BIT(RADIATOR_FAN_REQUEST);
     case 3: return BIT(INTAKE)|BIT(OUTSIDE)|BIT(MANIFOLD);
     case 4: return ((BIT(IGN_TARGET)<<1)-BIT(CYL1));
     case G_METER_PAGE: return BIT(RPM)|BIT(PRESSURE);
     default: return 0;
     }
 }
+/* Drive watch: the values behind the drive peaks and the warning markers of
+ * pages that are not on screen. The collector reads the ones the visible page
+ * does not poll in spare turns. A MOST read takes about 300 ms, too slow for
+ * boost peaks or comparable cylinder sweeps. RPM is read right after oil
+ * pressure so the two give one pressure margin. */
+static inline uint64_t watch_channels(int on_most) {
+    uint64_t watch=BIT(OIL)|BIT(COOLANT)|BIT(TRANS)|BIT(INTAKE)|BIT(RADIATOR)|BIT(PRESSURE)|BIT(RPM);
+    if(!on_most) watch|=BIT(BOOST)|((BIT(CYL6)<<1)-BIT(CYL1));
+    return watch;
+}
+static inline unsigned watch_interval(unsigned ch) {
+    if(ch==BOOST) return 250;
+    if(ch==PRESSURE) return 500;
+    if(ch>=CYL1 && ch<=CYL6) return 1000;
+    return 2000;
+}
+/* Besides a page number, the plugin sends these bytes on the control pipe
+ * when the accelerator crosses the full-load thresholds (full_load.h). */
+enum { CONTROL_FULL_LOAD = 0x80, CONTROL_PART_LOAD = 0x81, FULL_LOAD_SWEEP_MS = 250 };
+/* Knock control pulls timing under load, so a background cylinder sweep at
+ * full load runs every 250 ms instead of every second. A slow link keeps the
+ * sweep below a fifth of its time and never slower than at part load. */
+static inline unsigned watch_sweep_interval(int full_load,unsigned sweep_ms) {
+    const unsigned normal=watch_interval(CYL1), fastest=FULL_LOAD_SWEEP_MS, spaced=5*sweep_ms;
+    if(!full_load) return normal;
+    return spaced<fastest ? fastest : spaced>normal ? normal : spaced;
+}
 /* Comparisons are derived from one complete cylinder sweep. Raw angles in
  * value[] continue to update on each individual reply. */
 struct ignition_comparison {
     uint64_t time, comparable;
     double median, deviation[6];
+};
+/* The Cooling probe keeps the bytes following the echoed DID. Length is the
+ * received payload size even when only a prefix fits on the dashboard. */
+enum pump_test_status { PUMP_WAITING, PUMP_OK, PUMP_NRC, PUMP_NO_REPLY, PUMP_LINK_LOST, PUMP_TIMEOUT };
+enum cooling_probe { PROBE_PUMP_TARGET, PROBE_PUMP_ACTUAL, PROBE_PUMP_AMPS, PROBE_TURBO_FEEDBACK, PROBE_TURBO_TARGET, PROBE_FAN_REQUEST, COOLING_PROBES };
+struct pump_test_result {
+    unsigned char status, nrc, length, data[16];
 };
 struct snapshot {
     uint64_t time, valid;
@@ -39,6 +74,7 @@ struct snapshot {
      * A multi-bit update comes from one validated grouped response. */
     uint64_t updated;
     unsigned link_generation, page_generation;
+    struct pump_test_result pump_test[COOLING_PROBES];
 };
 static inline void put(struct snapshot *s, unsigned ch, double value) {
     s->valid |= BIT(ch);
@@ -78,10 +114,14 @@ static const struct scalar channels[] = {
     {CYL6,0x12,0x22,0x4a4f,2,500},
     {IGN_OUTPUT,0x12,0x22,0x5624,1,500},
     {IGN_ACTUAL,0x12,0x22,0x59fa,1,500},
-    {IGN_TARGET,0x12,0x22,0x59fd,1,500}
+    {IGN_TARGET,0x12,0x22,0x59fd,1,500},
+    /* Test-only reads. Keep the raw reply without creating a scalar gauge. */
+    {TURBO_PUMP_FEEDBACK,0x12,0x22,0x40e6,0,4000},
+    {TURBO_PUMP_TARGET,0x12,0x22,0x5910,0,4000},
+    {RADIATOR_FAN_REQUEST,0x12,0x22,0x5593,0,4000}
 };
 static inline int scalar_value(const struct scalar *r,const unsigned char *d,unsigned n,double *v) {
-    if(n!=r->bytes) return 0;
+    if(!n || n!=r->bytes) return 0;
     unsigned raw=n==1?d[0]:256u*d[0]+d[1];
     switch(r->channel) {
     case PRESSURE: *v=raw*.0145038; return raw!=65535;

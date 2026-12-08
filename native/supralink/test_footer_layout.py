@@ -23,7 +23,21 @@ class FooterLayoutTest(unittest.TestCase):
         self.assertEqual(len(options), 1)
         self.assertIsNotNone(self.app.find(f"actions/raAction[@id='{options[0].get('action')}']"))
         self.assertEqual({item.get("text") for item in root.findall("optionComponents/*")},
-                         {"Tire temperature", "Tire pressure", "Toggle shift lights", "SupraLink on full screen", "Units"})
+                         {"Tire temperature", "Tire pressure", "Toggle shift lights", "SupraLink on full screen", "Units",
+                          "Warning limits", "Reset peak values", "Diagnostic connection"})
+
+    def test_diagnostic_connection_choices(self):
+        button = self.app.find(".//optionComponents/button[@text='Diagnostic connection']")
+        action = self.app.find(f"actions/hmiAction[@id='{button.get('action')}']")
+        menu = self.app.find(f"hmiStates/hmiState[@id='{action.get('target')}']")
+        self.assertEqual(menu.get("parentId"), "100")
+        radios = menu.findall("components/radiobutton")
+        self.assertEqual([r.get("text") for r in radios], ["Auto", "MOST only", "ENET only"])
+        for i, radio in enumerate(radios):
+            self.assertEqual(radio.get("action"), str(4160+i))
+            self.assertEqual(radio.get("model"), str(4153+i))
+            self.assertIsNotNone(self.app.find(f"actions/raAction[@id='{radio.get('action')}']"))
+            self.assertIsNotNone(self.app.find(f"models/raBoolModel[@id='{radio.get('model')}']"))
 
     def test_units_menu_returns_to_the_shared_dashboard(self):
         home = self.app.find("hmiStates/hmiState[@id='100']")
@@ -38,6 +52,11 @@ class FooterLayoutTest(unittest.TestCase):
         for radio in radios:
             self.assertIsNotNone(self.app.find(f"actions/raAction[@id='{radio.get('action')}']"))
             self.assertIsNotNone(self.app.find(f"models/raBoolModel[@id='{radio.get('model')}']"))
+
+    def test_dashboard_fits_the_id6_component_limit(self):
+        # ID6 ignores every component after the 60th in a state: touches there do nothing.
+        home = self.app.find("hmiStates/hmiState[@id='100']")
+        self.assertLessEqual(len(home.find("components")), 60)
 
     def test_only_dashboard_states_disable_the_cursor_link(self):
         states = self.app.findall("hmiStates/hmiState")

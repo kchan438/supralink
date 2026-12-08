@@ -40,7 +40,7 @@ Under **Options → Tire pressure**, select **Cold** or **Warmed up**, then set 
 
 Rotate the controller to select a field and press to edit. Turn it to adjust by 1°F or 0.1 PSI per step, then press to save that field. Back discards the current adjustment.
 
-The dashboard prefers HSFZ. Repeated connection or read failures switch engine gauges to MOST. The collector periodically retries HSFZ and returns when it recovers. A separate factory Vehicle reader supplies available tire pressures and temperatures while HSFZ readings are stale. The pedal bars use local CDS.
+**Options → Diagnostic connection** controls dashboard telemetry. Auto checks MOST first, uses ENET (HSFZ) when the tunnel is unavailable, and periodically checks for MOST recovery. MOST only and ENET only keep dashboard reads on the selected route. A separate factory Vehicle reader supplies available tire pressures and temperatures while HSFZ readings are stale. The pedal bars use local CDS.
 
 The simulated transport tests exercised fallback and recovery. Vehicle behavior on T24081I still needs a parked check.
 

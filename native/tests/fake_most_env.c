@@ -47,6 +47,9 @@ int most_fake_bind(void)
     ++fake_most_binds;
     fprintf(stderr, "FAKE-MOST bind %s\n", mode ? mode : "unset");
     if (!mode) return -1;
+    int silent_after_probe = !strcmp(mode,"silent-after-probe");
+    int refuse_route_after_probe = !strcmp(mode,"no-route-after-probe");
+    if(silent_after_probe || refuse_route_after_probe) mode="up";
     fake_dsi_reset();
     atexit(report);
     if (!strcmp(mode,"vehicle")) {
@@ -59,6 +62,8 @@ int most_fake_bind(void)
         strcmp(mode, "codes-512") && strcmp(mode, "codes-513")) return -1;
     fake_dme_start(FAKE_UP);
     if (delay && atoi(delay) > 0 && atoi(delay) <= 2000) fake_dme_hold_ms(atoi(delay));
+    if (silent_after_probe) fake_dme_silent_window(2, -1);
+    if (refuse_route_after_probe) fake_dme_tunnel_refused(2);
     if (!strcmp(mode, "drop")) fake_dme_drop_link_after(5);
     if (!strcmp(mode, "mhd-refuse")) fake_dme_refuse("2F", 0x31, 0);
     if (!strcmp(mode, "codes-512")) long_codes(512);

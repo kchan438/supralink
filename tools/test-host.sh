@@ -8,6 +8,9 @@ cd "$src"
 python3 -B supralink/test_footer_layout.py
 python3 -B supralink/test_rhmi_art.py
 python3 -B supralink/test_tire_menu.py
+python3 -B supralink/test_limit_menu.py
+python3 -B supralink/test_ignition_art.py
+python3 -B supralink/test_footer_icons.py
 flags=(-O2 -std=c99 -Wall -Wextra -Werror)
 cc "${flags[@]}" -pthread -DMOST_HOST -Isrc -Itests supralink/collector.c supralink/factory_tire_worker.c src/gauge_core.c src/diag_link.c src/most/*.c tests/fake_most_env.c tests/fake_dsi.c tests/fake_dme.c -lm -o "$out/host-worker"
 cc "${flags[@]}" supralink/test_factory_tires.c -o "$out/test-factory-tires"
@@ -17,12 +20,19 @@ python3 -Bu supralink/test_replay.py "$out/host-worker"
 python3 -Bu supralink/test_latency.py "$out/host-worker"
 python3 -Bu supralink/test_latency.py "$out/host-worker" --single-only --reply-ms 20
 python3 -Bu supralink/test_latency.py "$out/host-worker" --check-group-costs
+python3 -Bu supralink/test_drive_watch.py "$out/host-worker"
 cc "${flags[@]}" -I"$base/assets/generated" supralink/test_dashboard.c -o "$out/test-dashboard"
 "$out/test-dashboard"
 c++ -std=gnu++98 -O2 -Wall -Wextra -Werror -I"$base/assets/generated" supralink/test_tire_settings.cpp -o "$out/test-tire-settings"
 "$out/test-tire-settings"
 c++ -std=gnu++98 -O2 -Wall -Wextra -Werror -I"$base/assets/generated" supralink/test_tire_editor.cpp -o "$out/test-tire-editor"
 "$out/test-tire-editor"
+c++ -std=gnu++98 -O2 -Wall -Wextra -Werror -I"$base/assets/generated" supralink/test_limit_settings.cpp -o "$out/test-limit-settings"
+"$out/test-limit-settings"
+c++ -std=gnu++98 -O2 -Wall -Wextra -Werror supralink/test_drive_watch.cpp -o "$out/test-drive-watch"
+"$out/test-drive-watch"
+c++ -std=gnu++98 -O2 -Wall -Wextra -Werror supralink/test_full_load.cpp -o "$out/test-full-load"
+"$out/test-full-load"
 c++ -std=gnu++98 -O2 -Wall -Wextra -Werror -I"$base/assets/generated" supralink/test_readout.cpp -lz -o "$out/test-readout"
 "$out/test-readout"
 c++ -std=gnu++98 -O2 -Wall -Wextra -Werror -I"$base/assets/generated" supralink/test_boost_arc.cpp -lz -o "$out/test-boost-arc"

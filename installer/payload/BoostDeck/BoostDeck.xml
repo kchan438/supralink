@@ -59,6 +59,31 @@
       <hmiAction id="3213" target="3203" />
       <hmiAction id="3214" target="3204" />
       <hmiAction id="3710" target="3700" />
+      <raAction id="4120" />
+      <raAction id="4140" />
+      <raAction id="4121" />
+      <raAction id="4141" />
+      <raAction id="4122" />
+      <raAction id="4142" />
+      <raAction id="4123" />
+      <raAction id="4143" />
+      <raAction id="4124" />
+      <raAction id="4144" />
+      <raAction id="4125" />
+      <raAction id="4145" />
+      <raAction id="4126" />
+      <raAction id="4146" />
+      <raAction id="4127" />
+      <raAction id="4147" />
+      <raAction id="3961" />
+      <raAction id="3913" />
+      <hmiAction id="3910" target="3900" />
+      <hmiAction id="3915" target="3901" />
+      <hmiAction id="3917" target="3902" />
+      <hmiAction id="4151" target="4150" />
+      <raAction id="4160" />
+      <raAction id="4161" />
+      <raAction id="4162" />
     </actions>
     <models>
       <raImageModel id="77" />
@@ -115,6 +140,20 @@
       <raDataModel id="3153" modelType="Richtext" />
       <raBoolModel id="3600" />
       <raBoolModel id="3601" />
+      <raGaugeModel id="4100" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4101" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4102" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4103" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4104" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4105" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4106" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4107" increment="1" min="0" max="65534" value="32767" />
+      <raDataModel id="3950" modelType="Richtext" />
+      <raDataModel id="3951" modelType="Richtext" />
+      <raDataModel id="3952" modelType="Richtext" />
+      <raBoolModel id="4153" />
+      <raBoolModel id="4154" />
+      <raBoolModel id="4155" />
     </models>
     <events>
       <focusEvent id="2500" target="350" />
@@ -132,6 +171,9 @@
           <button id="300" action="40" text="Toggle shift lights" />
           <checkbox id="302" action="63" model="153" text="SupraLink on full screen" />
           <button id="3711" action="3710" text="Units" />
+          <button id="3911" action="3910" text="Warning limits" />
+          <button id="3912" action="3913" text="Reset peak values" />
+          <button id="4152" action="4151" text="Diagnostic connection" />
         </optionComponents>
         <components>
           <image id="217" model="77">
@@ -206,9 +248,9 @@
           </image>
           <image id="211" model="71">
             <properties>
-              <property id="20" value="473" />
+              <property id="20" value="471" />
               <property id="21" value="69" />
-              <property id="9" value="12" />
+              <property id="9" value="16" />
               <property id="10" value="298" />
               <property id="2" value="false" />
               <property id="3" value="true" />
@@ -216,9 +258,9 @@
           </image>
           <image id="212" model="72">
             <properties>
-              <property id="20" value="450" />
+              <property id="20" value="448" />
               <property id="21" value="69" />
-              <property id="9" value="12" />
+              <property id="9" value="16" />
               <property id="10" value="298" />
               <property id="2" value="false" />
               <property id="3" value="true" />
@@ -688,6 +730,39 @@
         <components>
           <radiobutton id="3720" model="3600" action="56" text="Imperial" />
           <radiobutton id="3721" model="3601" action="55" text="Metric" />
+        </components>
+      </hmiState>
+      <hmiState id="3900" parentId="100" text="Warning limits">
+        <components>
+          <label id="3930" model="3951" />
+          <button id="3914" action="3915" text="Temperatures" />
+          <button id="3916" action="3917" text="Oil pressure and ignition" />
+          <button id="3960" action="3961" text="Restore defaults" />
+        </components>
+      </hmiState>
+      <hmiState id="3901" parentId="3900" text="Temperatures">
+        <components>
+          <label id="3931" model="3950" />
+          <gauge id="3940" text="Oil hot" model="4100" changeAction="4120" action="4140" />
+          <gauge id="3941" text="Coolant hot" model="4101" changeAction="4121" action="4141" />
+          <gauge id="3942" text="Gearbox hot" model="4102" changeAction="4122" action="4142" />
+          <gauge id="3943" text="Intake caution" model="4103" changeAction="4123" action="4143" />
+          <gauge id="3944" text="Intake critical" model="4104" changeAction="4124" action="4144" />
+        </components>
+      </hmiState>
+      <hmiState id="3902" parentId="3900" text="Oil pressure and ignition">
+        <components>
+          <label id="3932" model="3952" />
+          <gauge id="3945" text="Pressure margin" model="4105" changeAction="4125" action="4145" />
+          <gauge id="3946" text="Ignition caution" model="4106" changeAction="4126" action="4146" />
+          <gauge id="3947" text="Ignition critical" model="4107" changeAction="4127" action="4147" />
+        </components>
+      </hmiState>
+      <hmiState id="4150" parentId="100" text="Diagnostic connection">
+        <components>
+          <radiobutton id="4170" model="4153" action="4160" text="Auto" />
+          <radiobutton id="4171" model="4154" action="4161" text="MOST only" />
+          <radiobutton id="4172" model="4155" action="4162" text="ENET only" />
         </components>
       </hmiState>
     </hmiStates>

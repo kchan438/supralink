@@ -246,9 +246,218 @@ static void check_stale_pressure() {
     assert(display.next[144*topics::WIDTH+855]==display.ink(3));
     assert(display.next[151*topics::WIDTH+860]!=display.ink(1));
 }
+// Bars show their track and the dim thermal zones without a reading. A reading
+// fills the thermal bar in the colour of its zone, and a warning colours the bar
+// like its number, with the limits the Home readouts use.
+static void check_bars() {
+    static topics::Screen display;
+    const int w=topics::WIDTH, thermal=107*w, pressure=172*w;   // middle rows of both bars
+    snapshot s={};
+    display.select(1,1000,topics::Immediate);
+    assert(display.render(s,true,1000));
+    assert(display.next[thermal+720]==display.ink(1,4) && display.next[thermal+900]==display.ink(2,4));
+    assert(display.next[thermal+1120]==display.ink(4,4));
+    assert(display.next[pressure+300]==topics::TRACK_INDEX);
+    put(&s,OIL,105); put(&s,::RPM,3000); put(&s,PRESSURE,43);   // 4 psi above the minimum
+    assert(display.render(s,true,1100));
+    assert(display.next[thermal+720]==display.ink(2) && display.next[thermal+1120]==display.ink(4,4));
+    assert(display.next[pressure+60]==display.ink(3));
+    put(&s,OIL,130);
+    assert(display.render(s,true,1200));
+    assert(display.next[thermal+720]==display.ink(4));
+    put(&s,PRESSURE,70);
+    assert(display.render(s,true,1300));
+    assert(display.next[pressure+60]==display.ink(1));
+    assert(limits::oilPressure(21,false,0,5)==4 && limits::oilPressure(40,true,-.1,5)==4);
+    assert(limits::oilPressure(40,true,4.9,5)==3 && limits::oilPressure(40,true,5,5)==5);
+    assert(limits::intake(49.9,2)==2 && limits::intake(50,2)==3 && limits::intake(65.6,2)==4);
+    assert(limits::outside(3,5)==1 && limits::outside(3.5,5)==5 && limits::outside(35,5)==3);
+}
+// Held drive peaks repaint their page when they change, in the colour of their
+// limit; footer markers show on every page, Home included, until cleared.
+static snapshot reading(uint64_t t,unsigned ch,double value) {
+    snapshot s={};
+    s.time=t; s.updated=BIT(ch);
+    put(&s,ch,value);
+    return s;
+}
+static void check_peaks_and_markers() {
+    static topics::Screen display;
+    drive::Watch watch;
+    display.watch=&watch;
+    const snapshot empty={};
+    const int w=topics::WIDTH;
+    display.select(1,1000,topics::Immediate);
+    assert(display.render(empty,false,1000));
+    assert(!count_band(display,900,36,240,30,4));
+    assert(!display.render(empty,false,1001));
+    watch.observe(reading(1100,OIL,131));
+    assert(display.render(empty,false,1100));          // a new peak repaints
+    assert(count_band(display,900,36,240,30,4)>40);    // red: above the oil limit
+    assert(count_band(display,900,36,240,30,0)>40);    // grey name and unit
+    assert(!display.render(empty,false,1101));
+    watch.observe(reading(1200,OIL,120));               // lower value: same peak
+    assert(!display.render(empty,false,1200));
+    capture("host-peak-oil.png",display.encode(),display);
+
+    const unsigned marker=(w*(topics::HEIGHT-3))+314+96*2+8+24;
+    display.markers[2]=4;
+    assert(display.render(empty,false,1300) && display.next[marker]==display.ink(4));
+    assert(!display.render(empty,false,1301));
+    display.select(0,1400,topics::Immediate);           // Home shows the markers too
+    assert(display.render(empty,false,1400) && display.next[marker]==display.ink(4));
+    display.markers[2]=0;
+    assert(display.render(empty,false,1500) && display.next[marker]!=display.ink(4));
+
+    // The most negative confirmed deviation per cylinder, on the Cylinders page.
+    snapshot sweep={};
+    sweep.time=2000; sweep.updated=63ull<<CYL1;
+    const double deviation[6]={.2,-6.4,.1,0,.3,-.2};
+    for(unsigned i=0;i<6;++i) put(&sweep,CYL1+i,10+deviation[i]);
+    sweep.ignition.time=2000; sweep.ignition.median=10; sweep.ignition.comparable=63;
+    for(unsigned i=0;i<6;++i) sweep.ignition.deviation[i]=deviation[i];
+    display.select(4,2100,topics::Immediate);
+    assert(display.render(empty,false,2100));
+    const unsigned before=count_band(display,0,0,w,topics::HEIGHT-10,4);
+    watch.observe(sweep);
+    assert(display.render(empty,false,2200));
+    assert(count_band(display,0,0,w,topics::HEIGHT-10,4)>before+20);
+    // The worst cylinder of the drive in the timing card: red value, grey name.
+    const topics::Slot* worst=display.slot(topics::WORST,topics::IGN_FIRE_ANGLE_CYL_1);
+    assert(worst && count_band(display,worst->x+150,worst->y,worst->width-150,36,4)>40);
+    assert(count_band(display,worst->x,worst->y+34,120,22,0)>40);
+    capture("host-peak-ignition.png",display.encode(),display);
+    watch.reset();
+    assert(display.render(empty,false,2300));
+    assert(count_band(display,0,0,w,topics::HEIGHT-10,4)==before);
+    assert(!count_band(display,worst->x,worst->y+34,120,22,0));
+}
+// Cylinder table: the spread once all six compare, zones from the warning
+// limits, held readings named in the Now column and in the timing card.
+static void check_ignition_table() {
+    static topics::Screen display;
+    using topics::Slot;
+    snapshot s={};
+    s.time=3000;
+    const double deviation[6]={.2,-6.4,.1,0,.3,-.2};
+    for(unsigned i=0;i<6;++i) put(&s,CYL1+i,10+deviation[i]);
+    put(&s,IGN_OUTPUT,10); put(&s,IGN_ACTUAL,10.5); put(&s,IGN_TARGET,12);
+    s.ignition.time=3000; s.ignition.median=10; s.ignition.comparable=63;
+    for(unsigned i=0;i<6;++i) s.ignition.deviation[i]=deviation[i];
+    display.select(4,3000,topics::Immediate);
+    assert(display.render(s,false,3000));
+    const Slot* spread=display.slot(topics::SPREAD,topics::IGN_FIRE_ANGLE_CYL_1);
+    const Slot* median=display.slot(topics::MEDIAN,topics::IGN_FIRE_ANGLE_CYL_1);
+    assert(spread && median);
+    assert(count_band(display,spread->x,spread->y,spread->width,36,5)>40);   // 6.7 degrees
+    assert(count_band(display,median->x,median->y,median->width,36,5)>40);
+    // Cylinder 2 retards past the critical limit: its bar fills red to the left.
+    const Slot* bar1=display.slot(topics::ZONEBAR,topics::IGN_FIRE_ANGLE_CYL_1);
+    const Slot* bar2=display.slot(topics::ZONEBAR,topics::IGN_FIRE_ANGLE_CYL_2);
+    assert(bar1 && bar2);
+    const int w=topics::WIDTH;
+    assert(display.next[(bar2->y+7)*w+bar2->x+display.zoneX(*bar2,-5)]==display.ink(4));
+    assert(display.next[(bar1->y+7)*w+bar1->x+display.zoneX(*bar1,-5)]==display.ink(3,4));
+    // A wider critical limit moves the zones and widens the scale.
+    assert(display.next[(bar1->y+7)*w+bar1->x+display.zoneX(*bar1,-7)]==display.ink(4,4));
+    limits::current().knockCriticalDeg=8;
+    display.force=true;
+    assert(display.render(s,false,3010));
+    assert(display.next[(bar1->y+7)*w+bar1->x+display.zoneX(*bar1,-7)]==display.ink(3,4));
+    assert(display.next[(bar2->y+7)*w+bar2->x+display.zoneX(*bar2,-5)]==display.ink(3));
+    limits::current()=limits::defaults();
+    display.force=true;
+    assert(display.render(s,false,3020));
+    capture("host-ignition-table.png",display.encode(),display);
+
+    // Without a confirmed cylinder 2 there is no spread.
+    s.ignition.comparable=63&~2u;
+    assert(display.render(s,false,3030));
+    assert(!count_band(display,spread->x,spread->y,spread->width,36,5));
+    assert(count_band(display,spread->x,spread->y,spread->width,36,0)>10);   // "--"
+    assert(count_band(display,median->x,median->y,median->width,36,5)>40);
+
+    // A held cylinder: STALE in its Now column, none beside its angle.
+    const Slot* now2=display.slot(topics::DELTA,topics::IGN_FIRE_ANGLE_CYL_2);
+    const Slot* angle2=display.slot(topics::VALUE,topics::IGN_FIRE_ANGLE_CYL_2);
+    assert(now2 && angle2);
+    display.staleChannels=BIT(CYL2);
+    assert(display.render(s,false,3040));
+    assert(count_band(display,now2->x,now2->y,now2->width,now2->size+6,3)>30);
+    assert(!count_band(display,angle2->x,angle2->y,angle2->width,angle2->size+8,3));
+    // A held DME angle names itself in place of the unit.
+    const Slot* target=display.slot(topics::RIGHTVALUE,topics::IGN_TORQUE_TARGET_ANGLE);
+    assert(target && !count_band(display,target->x,target->y,target->width,36,3));
+    display.staleChannels=BIT(IGN_TARGET);
+    assert(display.render(s,false,3050));
+    assert(count_band(display,target->x,target->y,target->width,36,3)>30);
+    assert(count_band(display,target->x,target->y,target->width,36,5)>40);
+    display.staleChannels=0;
+}
+static void check_pump_diagnostics() {
+    static topics::DashboardScreen display;
+    snapshot s={};
+    display.select(2,100);
+    s.time=100; s.page=2; s.link_generation=1; s.page_generation=1;
+    s.recent_tires=SNAPSHOT_DME_MOST;
+    put(&s,COOLANT,60); put(&s,RADIATOR,(63.-32)/1.8);
+    display.pumpTransport=topics::pumpTransport(s,1,100);
+    assert(display.render(s,true,100));
+    assert(!display.render(s,true,101));
+    char value[40], raw[80];
+    drive::Watch watch;
+    display.watch=&watch;
+    watch.observe(reading(100,COOLANT,60));
+    watch.observe(reading(100,RADIATOR,(63.-32)/1.8));
+    const unsigned char feedback[]={0x00,0x7c,0xff,0x00,0x59,0x00,0x01,0x00,0x03,0,0,0,0};
+    pump_test_result& pump=s.pump_test[PROBE_TURBO_FEEDBACK];
+    pump.status=PUMP_OK; pump.length=sizeof feedback;
+    memcpy(pump.data,feedback,sizeof feedback);
+    topics::pumpReply(PROBE_TURBO_FEEDBACK,pump,value,raw);
+    assert(!strcmp(value,"0 RPM   -- A"));
+    assert(!strcmp(raw,"Raw 00 7C FF 00 59 00 01 00 03 00 00 00 00"));
+    pump_test_result& target=s.pump_test[PROBE_TURBO_TARGET];
+    target.status=PUMP_OK; target.length=1;
+    topics::pumpReply(PROBE_TURBO_TARGET,target,value,raw);
+    assert(!strcmp(value,"0 RPM") && !strcmp(raw,"Raw 00"));
+    pump_test_result& fan=s.pump_test[PROBE_FAN_REQUEST];
+    topics::pumpReply(PROBE_FAN_REQUEST,fan,value,raw);
+    assert(!strcmp(value,"--") && !*raw);
+    assert(display.render(s,true,101));
+    capture("host-cooling-activity.png",display.encode(),display);
+    pump.data[2]=12; pump.data[5]=100;
+    topics::pumpReply(PROBE_TURBO_FEEDBACK,pump,value,raw);
+    assert(!strcmp(value,"100 RPM   2.4 A"));
+    pump.length=12;
+    topics::pumpReply(PROBE_TURBO_FEEDBACK,pump,value,raw);
+    assert(strstr(value,"Unexpected length") && *raw);
+    fan.status=PUMP_OK; fan.length=2;
+    fan.data[0]=0x09; fan.data[1]=0xc4;
+    topics::pumpReply(PROBE_FAN_REQUEST,fan,value,raw);
+    assert(!strcmp(value,"25.0 %") && !strcmp(raw,"Raw 09 C4"));
+    fan.data[0]=0xff;
+    topics::pumpReply(PROBE_FAN_REQUEST,fan,value,raw);
+    assert(!strcmp(value,"--") && *raw);
+    fan.status=PUMP_NRC; fan.nrc=0x31;
+    topics::pumpReply(PROBE_FAN_REQUEST,fan,value,raw);
+    assert(!strcmp(value,"--") && !strcmp(raw,"NRC 31"));
+    assert(display.render(s,true,102));
+    assert(!display.render(s,true,103));
+    assert(!topics::pumpTransport(s,2,103));
+    assert(!topics::pumpTransport(s,1,3000));
+    s.recent_tires=0;
+    display.pumpTransport=topics::pumpTransport(s,1,103);
+    assert(display.render(s,true,103)); // transport only
+    display.pumpTransport=topics::PumpOffline;
+    assert(display.render(s,true,104)); // expired replies clear even if last packet is unchanged
+}
 int main() {
+    check_pump_diagnostics();
     check_metric_pressure();
     check_stale_pressure();
+    check_bars();
+    check_peaks_and_markers();
+    check_ignition_table();
     check_common_timing_ramp();
     snapshot s={};
     put(&s,PRESSURE,70); put(&s,::RPM,5977); put(&s,OIL,105);

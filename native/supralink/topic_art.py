@@ -31,7 +31,11 @@ def export(out, font):
     # remaining palette slots for the distance rings and their darker bands.
     for rgb in ("07151b","0a1c23","0c242c","709ba9","98c3d0","739fac","537782","c3dce4"):
         palette.extend(bytes.fromhex(rgb))
+    # Bar tracks are drawn at runtime in the Home track colour.
+    track=len(palette)//3
+    palette.extend(bytes.fromhex("0d252d"))
     code=array("palette",bytes(palette))
+    code+=f"enum {{ TRACK_INDEX={track} }};\n"
     for i,im in enumerate(imgs):
         indices=im.quantize(palette=reference,dither=Image.Dither.NONE).tobytes()
         # Unused entries in the PIL palette are black and can be returned for black.
