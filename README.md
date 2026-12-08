@@ -26,3 +26,15 @@ For a dashboard-only release, run `python tools/package-dashboard.py --payload b
 ## Credits and licenses
 
 SupraLink builds on ID6 Apps and iDriveDeck. Some native components in this repository came from the [iDriveDeck v0.7.18 Windows release](https://github.com/inotbarnacle/iDriveDeck/releases/tag/installer-v0.7.18). See the [project license](LICENSE), [upstream licenses](licenses/), and [Windows third-party notices](windows/Licenses/).
+
+
+### Packaging a numbered release
+
+Use the same release tag for both packaging commands. The tag appears in the setup EXE, both ZIP names, each extracted folder, and the Windows installer EXEs inside the portable ZIP. The launcher selects the correct architecture. A local development build can omit the tag.
+
+```powershell
+python tools/package-dashboard.py --release v0.1.0-beta.6 --payload installer/payload/BoostDeck
+python tools/package-windows.py --release v0.1.0-beta.6 --payload installer/payload/BoostDeck --setup
+```
+
+Replace the example tag with the version being published. Publish the setup EXE, portable installer ZIP, and dashboard update ZIP from `build/` together.

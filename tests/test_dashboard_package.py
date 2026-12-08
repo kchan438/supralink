@@ -38,6 +38,16 @@ class DashboardPackageTest(unittest.TestCase):
                 self.assertIn(message, result.stderr)
         self.assertFalse(list(self.output.glob("*.zip")))
 
+    def test_versioned_dashboard_archive_and_root(self):
+        tag = "v0.1.0-beta.6"
+        cmd = [sys.executable, str(self.tools / "package-dashboard.py"),
+               "--payload", str(self.payload), "--release", tag]
+        subprocess.run(cmd, check=True)
+        stem = f"SupraLink-{tag}-T24081I-Dashboard"
+        with ZipFile(self.output / (stem + ".zip")) as archive:
+            self.assertEqual(set(archive.namelist()),
+                             {f"{stem}/payload/BoostDeck/{p.name}" for p in self.payload.iterdir()})
+
     def test_wrong_target_library_is_rejected(self):
         # Change e_machine from ARM to x86-64 while keeping all feature markers.
         with (self.payload / "libBoostDeck.so").open("r+b") as binary:

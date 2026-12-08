@@ -19,10 +19,17 @@ import (
 )
 
 func TestOfflineReleaseAndChart(t *testing.T) {
+	t.Run("legacy", func(t *testing.T) { exerciseOfflineRelease(t, dashboardArchive, "SupraLink") })
+	t.Run("versioned", func(t *testing.T) {
+		exerciseOfflineRelease(t, "SupraLink-v1-T24081I-Dashboard.zip", "SupraLink-v1-T24081I-Dashboard")
+	})
+}
+
+func exerciseOfflineRelease(t *testing.T, assetName, archiveRoot string) {
 	var buf bytes.Buffer
 	z := zip.NewWriter(&buf)
 	for _, name := range dashboardFiles {
-		w, err := z.Create("SupraLink/payload/BoostDeck/" + name)
+		w, err := z.Create(archiveRoot + "/payload/BoostDeck/" + name)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -42,7 +49,7 @@ func TestOfflineReleaseAndChart(t *testing.T) {
 		}
 		switch r.URL.Path {
 		case "/releases":
-			fmt.Fprintf(w, `[{"tag_name":"v2-beta","prerelease":true,"assets":[{"id":2,"name":%q,"digest":"sha256:%s"}]},{"tag_name":"v1","assets":[{"id":7,"name":%q,"digest":"sha256:%s"},{"id":1,"name":%q,"digest":"sha256:%s"}]}]`, releaseArchive, goodDigest, releaseArchive, goodDigest, dashboardArchive, goodDigest)
+			fmt.Fprintf(w, `[{"tag_name":"v2-beta","prerelease":true,"assets":[{"id":2,"name":%q,"digest":"sha256:%s"}]},{"tag_name":"v1","assets":[{"id":7,"name":%q,"digest":"sha256:%s"},{"id":1,"name":%q,"digest":"sha256:%s"}]}]`, releaseArchive, goodDigest, releaseArchive, goodDigest, assetName, goodDigest)
 		case "/contents/installer/compatibility-registry.json":
 			w.Write(chart)
 		case "/releases/assets/1", "/releases/assets/2":
@@ -87,7 +94,7 @@ func TestOfflineReleaseAndChart(t *testing.T) {
 		t.Fatal(err)
 	}
 	view := offline.view("")
-	if view.ChartDigest != chartDigest || len(view.Saved) != 1 || filepath.Base(view.Saved[0].ArchivePath) != dashboardArchive || view.PreferredID != "1" || !strings.HasPrefix(view.Chart, "Saved ") {
+	if view.ChartDigest != chartDigest || len(view.Saved) != 1 || filepath.Base(view.Saved[0].ArchivePath) != assetName || view.PreferredID != "1" || !strings.HasPrefix(view.Chart, "Saved ") {
 		t.Fatal(view)
 	}
 	b, err := offline.build("1")
@@ -145,7 +152,7 @@ func TestOfflineReleaseAndChart(t *testing.T) {
 		}
 	}
 	dir := filepath.Join(store.root, "releases", "1")
-	if err := os.WriteFile(filepath.Join(dir, dashboardArchive), []byte("damaged ZIP"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, assetName), []byte("damaged ZIP"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Remove(filepath.Join(dir, "payload", "BoostDeck", dashboardFiles[0])); err != nil {

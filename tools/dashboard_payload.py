@@ -7,6 +7,17 @@ from xml.etree import ElementTree
 from zipfile import ZipFile
 
 
+def release_tag(value):
+    """A release number suitable for a Windows filename and a Git tag."""
+    if not re.fullmatch(r"v?[0-9][A-Za-z0-9.+-]{0,94}[A-Za-z0-9]|v?[0-9]", value):
+        raise ValueError("expected a release number such as v0.1.0-beta.6")
+    return value
+
+
+def release_archive_stem(tag, component):
+    return f"SupraLink-{tag}-T24081I-{component}"
+
+
 DASHBOARD_FILES = (
     "BoostDeck.manifest", "BoostDeck.xml", "BoostDeck_ALL_Images.zip",
     "boostdeck-collector-qnx", "libBoostDeck.so",

@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -29,6 +30,15 @@ const githubRepoAPI = "https://api.github.com/repos/kchan438/supralink"
 const backupPrefix = ".previous-"
 
 var dashboardFiles = []string{"BoostDeck.manifest", "BoostDeck.xml", "BoostDeck_ALL_Images.zip", "boostdeck-collector-qnx", "libBoostDeck.so"}
+
+var releaseNumber = regexp.MustCompile(`^(v?[0-9][A-Za-z0-9.+-]{0,94}[A-Za-z0-9]|v?[0-9])$`)
+
+func versionedArchive(tag, component string) string {
+	if !releaseNumber.MatchString(tag) {
+		return ""
+	}
+	return "SupraLink-" + tag + "-T24081I-" + component + ".zip"
+}
 
 type releaseOption struct {
 	ID, Tag, Digest string
@@ -109,14 +119,15 @@ func (s *offlineStore) refreshReleases(ctx context.Context) error {
 			if r.Draft || r.Tag == "" {
 				continue
 			}
+			dashboard := versionedArchive(r.Tag, "Dashboard")
+			portable := versionedArchive(r.Tag, "Installer-Windows")
 			var selected releaseOption
 			for _, a := range r.Assets {
-				if (a.Name != releaseArchive && a.Name != dashboardArchive) || a.ID <= 0 || !strings.HasPrefix(a.Digest, "sha256:") || !sha256Text.MatchString(a.Digest[7:]) {
+				if (a.Name == "" || (a.Name != releaseArchive && a.Name != dashboardArchive && a.Name != dashboard && a.Name != portable)) || a.ID <= 0 || !strings.HasPrefix(a.Digest, "sha256:") || !sha256Text.MatchString(a.Digest[7:]) {
 					continue
 				}
-				selected = releaseOption{ID: strconv.FormatInt(a.ID, 10), Tag: r.Tag, Digest: a.Digest[7:], Beta: r.Prerelease}
-				if a.Name == dashboardArchive {
-					selected.Archive = dashboardArchive
+				selected = releaseOption{ID: strconv.FormatInt(a.ID, 10), Tag: r.Tag, Digest: a.Digest[7:], Beta: r.Prerelease, Archive: a.Name}
+				if a.Name == dashboardArchive || a.Name == dashboard {
 					break
 				}
 			}
@@ -137,8 +148,8 @@ func (s *offlineStore) refreshReleases(ctx context.Context) error {
 }
 
 func (o releaseOption) archiveName() string {
-	if o.Archive == dashboardArchive {
-		return dashboardArchive
+	if o.Archive != "" && (o.Archive == dashboardArchive || o.Archive == versionedArchive(o.Tag, "Dashboard") || o.Archive == versionedArchive(o.Tag, "Installer-Windows")) {
+		return o.Archive
 	}
 	return releaseArchive
 }
@@ -293,7 +304,7 @@ func readyPayload(dir string, meta preparedRelease) (fstest.MapFS, error) {
 	if digest(archive) != meta.Release.Digest {
 		return nil, errors.New("archive checksum mismatch")
 	}
-	recovered, err := readDashboardArchive(archive, missing)
+	recovered, err := readDashboardArchive(archive, missing, meta.Release.archiveName())
 	if err != nil {
 		return nil, err
 	}
@@ -436,7 +447,7 @@ func (s *offlineStore) download(ctx context.Context, id string) error {
 	if digest(archive) != release.Digest {
 		return errors.New("release archive SHA-256 differs from GitHub; retry the download")
 	}
-	payload, err := readDashboardArchive(archive, dashboardFiles)
+	payload, err := readDashboardArchive(archive, dashboardFiles, release.archiveName())
 	if err != nil {
 		return err
 	}
@@ -496,13 +507,17 @@ func (s *offlineStore) download(ctx context.Context, id string) error {
 	return nil
 }
 
-func readDashboardArchive(archive []byte, names []string) (fstest.MapFS, error) {
+func readDashboardArchive(archive []byte, names []string, archiveName string) (fstest.MapFS, error) {
 	z, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
 	if err != nil {
 		return nil, err
 	}
+	root := "SupraLink"
+	if archiveName != dashboardArchive && archiveName != releaseArchive {
+		root = strings.TrimSuffix(archiveName, ".zip")
+	}
 	var legacy []byte
-	if _, err := fs.Stat(z, "SupraLink/payload"); errors.Is(err, fs.ErrNotExist) {
+	if _, err := fs.Stat(z, root+"/payload"); errors.Is(err, fs.ErrNotExist) {
 		// Early vehicle-specific releases used a different top-level folder.
 		legacy, err = readZipFile(z, "SupraLink/x64/SupraLinkInstaller.exe", 64<<20)
 		if errors.Is(err, fs.ErrNotExist) {
@@ -517,7 +532,7 @@ func readDashboardArchive(archive []byte, names []string) (fstest.MapFS, error) 
 		path := "payload/BoostDeck/" + name
 		var data []byte
 		if legacy == nil {
-			data, err = readZipFile(z, "SupraLink/"+path, 32<<20)
+			data, err = readZipFile(z, root+"/"+path, 32<<20)
 		} else {
 			data, err = legacyEmbeddedFile(legacy, path)
 		}

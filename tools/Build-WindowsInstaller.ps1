@@ -1,4 +1,5 @@
 # Build the native head-unit payload in WSL, then package it on Windows.
+param([string]$Release)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $runtimePython = Join-Path $env:USERPROFILE '.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe'
@@ -15,9 +16,15 @@ try {
     if (Test-Path -LiteralPath $localGo) { $env:GO = $localGo }
     $env:GOCACHE = Join-Path $repo 'build\gocache'
     $env:GOMODCACHE = Join-Path $repo 'build\modcache'
-    & $python tools/package-windows.py --payload build/native/BoostDeck
+    $releaseArgs = @()
+    $zipName = 'SupraLink-Installer-T24081I-Fullscreen-Windows.zip'
+    if ($Release) {
+        $releaseArgs = @('--release', $Release)
+        $zipName = "SupraLink-$Release-T24081I-Installer-Windows.zip"
+    }
+    & $python tools/package-windows.py --payload build/native/BoostDeck @releaseArgs
     if ($LASTEXITCODE -ne 0) { throw "Installer packaging failed (exit $LASTEXITCODE)." }
-    $archive = Get-Item -LiteralPath 'build\SupraLink-Installer-T24081I-Fullscreen-Windows.zip'
+    $archive = Get-Item -LiteralPath (Join-Path build $zipName)
     Write-Output $archive.FullName
     (Get-FileHash -Algorithm SHA256 -LiteralPath $archive.FullName).Hash
 } finally {
