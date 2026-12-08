@@ -6,7 +6,7 @@ Installs the five-page SupraLink dashboard for NBTevo_T24081I and the 1280 × 48
 
 Run the **SupraLink setup EXE for your release** (for example, `SupraLink-v0.1.0-beta.6-Setup-Windows.exe`) once on Windows x64 or ARM64. Setup adds **SupraLink Installer** to your Start menu. If the app asks for WebView2, install the [Microsoft Edge WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), then reopen the app.
 
-For the portable installer, extract the entire ZIP and double-click **Open SupraLink Installer.cmd** in its release-numbered folder. If you are upgrading from beta.5 or earlier, run the new setup once so the app recognizes release-numbered ZIPs.
+For the portable installer, extract the entire ZIP and double-click **Open SupraLink Installer.cmd** in its release-numbered folder. If you are upgrading from beta.5 or earlier, either run the new setup once or switch to the new portable launcher. Both recognize release-numbered ZIPs.
 
 While the laptop has internet access, choose **Refresh releases**, select a version, then **Download for offline use**. Public releases download without a GitHub account or token. This saves the selected dashboard ZIP (or the original Windows installer ZIP for an older release), verifies its GitHub SHA-256 digest, and prepares its dashboard files. Expand **Saved release file** for the path.
 

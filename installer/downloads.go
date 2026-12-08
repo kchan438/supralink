@@ -33,11 +33,13 @@ var dashboardFiles = []string{"BoostDeck.manifest", "BoostDeck.xml", "BoostDeck_
 
 var releaseNumber = regexp.MustCompile(`^(v?[0-9][A-Za-z0-9.+-]{0,94}[A-Za-z0-9]|v?[0-9])$`)
 
-func versionedArchive(tag, component string) string {
-	if !releaseNumber.MatchString(tag) {
-		return ""
+// Earlier entries are preferred when a release publishes several formats.
+func releaseArchives(tag string) []string {
+	if !releaseNumber.MatchString(tag) || strings.Contains(tag, "..") || strings.HasSuffix(tag, ".lock") {
+		return []string{dashboardArchive, releaseArchive}
 	}
-	return "SupraLink-" + tag + "-T24081I-" + component + ".zip"
+	prefix := "SupraLink-" + tag + "-T24081I-"
+	return []string{prefix + "Dashboard.zip", dashboardArchive, prefix + "Installer-Windows.zip", releaseArchive}
 }
 
 type releaseOption struct {
@@ -119,15 +121,18 @@ func (s *offlineStore) refreshReleases(ctx context.Context) error {
 			if r.Draft || r.Tag == "" {
 				continue
 			}
-			dashboard := versionedArchive(r.Tag, "Dashboard")
-			portable := versionedArchive(r.Tag, "Installer-Windows")
+			archives := releaseArchives(r.Tag)
+			best := len(archives)
 			var selected releaseOption
 			for _, a := range r.Assets {
-				if (a.Name == "" || (a.Name != releaseArchive && a.Name != dashboardArchive && a.Name != dashboard && a.Name != portable)) || a.ID <= 0 || !strings.HasPrefix(a.Digest, "sha256:") || !sha256Text.MatchString(a.Digest[7:]) {
+				rank := slices.Index(archives, a.Name)
+				checksum, ok := strings.CutPrefix(a.Digest, "sha256:")
+				if rank < 0 || rank >= best || a.ID <= 0 || !ok || !sha256Text.MatchString(checksum) {
 					continue
 				}
-				selected = releaseOption{ID: strconv.FormatInt(a.ID, 10), Tag: r.Tag, Digest: a.Digest[7:], Beta: r.Prerelease, Archive: a.Name}
-				if a.Name == dashboardArchive || a.Name == dashboard {
+				best = rank
+				selected = releaseOption{ID: strconv.FormatInt(a.ID, 10), Tag: r.Tag, Digest: checksum, Beta: r.Prerelease, Archive: a.Name}
+				if best == 0 {
 					break
 				}
 			}
@@ -148,7 +153,7 @@ func (s *offlineStore) refreshReleases(ctx context.Context) error {
 }
 
 func (o releaseOption) archiveName() string {
-	if o.Archive != "" && (o.Archive == dashboardArchive || o.Archive == versionedArchive(o.Tag, "Dashboard") || o.Archive == versionedArchive(o.Tag, "Installer-Windows")) {
+	if slices.Contains(releaseArchives(o.Tag), o.Archive) {
 		return o.Archive
 	}
 	return releaseArchive
@@ -414,6 +419,10 @@ func (s *offlineStore) reuseDownload(release releaseOption) bool {
 	s.cache.Lock()
 	defer s.cache.Unlock()
 	meta, dir, err := s.saved(release.ID)
+	// Older caches omitted the filename for the fixed-name portable installer.
+	if meta.Release.Archive == "" && release.Archive == releaseArchive {
+		meta.Release.Archive = releaseArchive
+	}
 	if err != nil || meta.Release != release {
 		return false
 	}

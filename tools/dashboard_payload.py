@@ -9,7 +9,8 @@ from zipfile import ZipFile
 
 def release_tag(value):
     """A release number suitable for a Windows filename and a Git tag."""
-    if not re.fullmatch(r"v?[0-9][A-Za-z0-9.+-]{0,94}[A-Za-z0-9]|v?[0-9]", value):
+    if (".." in value or value.endswith(".lock") or
+            not re.fullmatch(r"v?[0-9][A-Za-z0-9.+-]{0,94}[A-Za-z0-9]|v?[0-9]", value)):
         raise ValueError("expected a release number such as v0.1.0-beta.6")
     return value
 

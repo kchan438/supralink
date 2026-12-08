@@ -23,6 +23,9 @@ func TestOfflineReleaseAndChart(t *testing.T) {
 	t.Run("versioned", func(t *testing.T) {
 		exerciseOfflineRelease(t, "SupraLink-v1-T24081I-Dashboard.zip", "SupraLink-v1-T24081I-Dashboard")
 	})
+	t.Run("versioned portable", func(t *testing.T) {
+		exerciseOfflineRelease(t, "SupraLink-v1-T24081I-Installer-Windows.zip", "SupraLink-v1-T24081I-Installer-Windows")
+	})
 }
 
 func exerciseOfflineRelease(t *testing.T, assetName, archiveRoot string) {
@@ -49,7 +52,7 @@ func exerciseOfflineRelease(t *testing.T, assetName, archiveRoot string) {
 		}
 		switch r.URL.Path {
 		case "/releases":
-			fmt.Fprintf(w, `[{"tag_name":"v2-beta","prerelease":true,"assets":[{"id":2,"name":%q,"digest":"sha256:%s"}]},{"tag_name":"v1","assets":[{"id":7,"name":%q,"digest":"sha256:%s"},{"id":1,"name":%q,"digest":"sha256:%s"}]}]`, releaseArchive, goodDigest, releaseArchive, goodDigest, assetName, goodDigest)
+			fmt.Fprintf(w, `[{"tag_name":"v2-beta","prerelease":true,"assets":[{"id":2,"name":%q,"digest":"sha256:%s"}]},{"tag_name":"v1","assets":[{"id":1,"name":%q,"digest":"sha256:%s"},{"id":7,"name":%q,"digest":"sha256:%s"}]}]`, releaseArchive, goodDigest, assetName, goodDigest, releaseArchive, goodDigest)
 		case "/contents/installer/compatibility-registry.json":
 			w.Write(chart)
 		case "/releases/assets/1", "/releases/assets/2":
@@ -186,6 +189,10 @@ func TestLegacyDownloadExtractsVerifiedDashboard(t *testing.T) {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/releases" {
+			fmt.Fprintf(w, `[{"tag_name":"v3","assets":[{"id":3,"name":%q,"digest":"sha256:%s"}]}]`, releaseArchive, digest(buf.Bytes()))
+			return
+		}
 		if r.URL.Path == "/releases/assets/3" {
 			w.Write(buf.Bytes())
 			return
@@ -202,7 +209,14 @@ func TestLegacyDownloadExtractsVerifiedDashboard(t *testing.T) {
 	if err != nil || !bytes.Equal(data, buf.Bytes()) {
 		t.Fatal("installer ZIP not preserved", err)
 	}
+	// The original installer omitted Archive when it saved a portable release.
+	if err := store.refreshReleases(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	srv.Close()
+	if err := store.download(context.Background(), "3"); err != nil {
+		t.Fatal("existing portable download could not be reused offline after refresh", err)
+	}
 	dir := filepath.Join(store.root, "releases", "3", "payload", "BoostDeck")
 	if err := os.RemoveAll(dir); err != nil {
 		t.Fatal(err)

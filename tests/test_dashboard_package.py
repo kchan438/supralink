@@ -48,6 +48,17 @@ class DashboardPackageTest(unittest.TestCase):
             self.assertEqual(set(archive.namelist()),
                              {f"{stem}/payload/BoostDeck/{p.name}" for p in self.payload.iterdir()})
 
+    def test_unpublishable_git_tags_are_rejected(self):
+        for tag in ("v1..2", "v1.2.lock"):
+            with self.subTest(tag=tag):
+                result = subprocess.run(
+                    [sys.executable, str(self.tools / "package-dashboard.py"),
+                     "--payload", str(self.payload), "--release", tag],
+                    capture_output=True, text=True,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("--release", result.stderr)
+
     def test_wrong_target_library_is_rejected(self):
         # Change e_machine from ARM to x86-64 while keeping all feature markers.
         with (self.payload / "libBoostDeck.so").open("r+b") as binary:
