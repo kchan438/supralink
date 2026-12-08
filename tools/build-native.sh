@@ -35,7 +35,7 @@ if [[ ! -r "$root/opt/hmi/ID5/lib/libAppFramework.A.so" ]]; then
 fi
 mkdir -p "$out"/{BoostDeck,obj}
 cp "$base/assets/generated"/*.inc "$out/"
-cp "$base/installer/payload/BoostDeck"/{BoostDeck.xml,BoostDeck_ALL_Images.zip} "$out/BoostDeck/"
+cp "$base/installer/payload/BoostDeck"/{BoostDeck.xml,BoostDeck_ALL_Images.zip,BoostDeck_ALL_Widgets.zip} "$out/BoostDeck/"
 python3 - "$src/supralink" "$out" <<'PY'
 from pathlib import Path
 from shlex import quote

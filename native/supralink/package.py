@@ -4,7 +4,7 @@ from pathlib import Path
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 FILES={"BoostDeck.xml":0o644,"BoostDeck.manifest":0o644,"BoostDeck_ALL_Images.zip":0o644,
-       "libBoostDeck.so":0o755,"boostdeck-collector-qnx":0o755}
+       "BoostDeck_ALL_Widgets.zip":0o644,"libBoostDeck.so":0o755,"boostdeck-collector-qnx":0o755}
 
 def package(folder,dest):
     with ZipFile(dest,"w") as z:

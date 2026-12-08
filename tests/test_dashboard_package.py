@@ -38,6 +38,22 @@ class DashboardPackageTest(unittest.TestCase):
                 self.assertIn(message, result.stderr)
         self.assertFalse(list(self.output.glob("*.zip")))
 
+    def test_missing_swipe_widget_is_rejected(self):
+        with ZipFile(self.payload / "BoostDeck_ALL_Widgets.zip", "w") as widgets:
+            widgets.writestr("Unrelated.pbw", b"unused")
+        self.assertBothReject("Dashboard widget database is missing SupraLinkBodySwipe.pbw")
+
+    def test_layout_and_widget_database_must_agree(self):
+        layout = self.payload / "BoostDeck.xml"
+        layout.write_bytes(layout.read_bytes().replace(b'SupraLinkBodySwipe', b'UnusedWidget'))
+        self.assertBothReject("Dashboard layout is missing the swipe widget")
+
+    def test_old_native_plugin_cannot_ship_with_swipe_widget(self):
+        dashboard = self.payload / "libBoostDeck.so"
+        dashboard.write_bytes(dashboard.read_bytes().replace(
+            b"SupraLink native CID gestures v1", b"SupraLink prior CID input method"))
+        self.assertBothReject("Rebuild the SupraLink native dashboard with CID swipe support")
+
     def test_wrong_target_library_is_rejected(self):
         # Change e_machine from ARM to x86-64 while keeping all feature markers.
         with (self.payload / "libBoostDeck.so").open("r+b") as binary:

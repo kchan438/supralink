@@ -4,7 +4,7 @@
 #include "guest_io.h"
 
 // Optional Screen surface owned by the focused dashboard in fullscreen mode.
-// The native HMI keeps controller focus and owns Back navigation.
+// The native HMI handles CID gestures, controller focus and Back navigation.
 extern "C" {
 void *dlopen(const char*,int), *dlsym(void*,const char*);
 int dlclose(void*);
@@ -84,7 +84,7 @@ public:
 
 struct Sprite { unsigned id,w,h,offset,length; };
 struct Placement { unsigned model,x,y; };
-struct ButtonBounds { unsigned id,standard[4],fullscreen[4]; };
+struct ButtonBounds { unsigned id; int standard[4],fullscreen[4]; };
 static const unsigned boundsProperties[]={20,21,9,10};
 #include "fullscreen_atlas.inc"
 
@@ -109,12 +109,9 @@ struct Layer {
 
 class View {
     enum { W=1172,H=446 };
-    enum { Pointer=6, Buttons=6, Position=35, Type=47, TouchId=73, InputControl=17,
-           TouchDown=100, TouchMove=101, TouchUp=102 };
-    void *lib,*context,*window,*event;
+    void *lib,*context,*window;
     DisplayLayer display;
-    int contacts,finger,startX,startY,startPage;
-    bool dirty,pointerHeld,seenTouch;
+    bool dirty;
     int panel[2];
     unsigned short sourceX[1920];
     uint32_t row[W];
@@ -125,8 +122,6 @@ class View {
         (*getBuffers)(void*,int,void**),(*pointer)(void*,int,void**),
         (*integer)(void*,int,int*),(*post)(void*,void*,int,const int*,int),
         (*dropWindow)(void*),(*dropContext)(void*);
-    int (*makeEvent)(void**),(*dropEvent)(void*),
-        (*getEvent)(void*,void*,unsigned long long),(*eventProperty)(void*,int,int*);
     template<class F> bool bind(F &f,const char *name) {
         f=reinterpret_cast<F>(dlsym(lib,name)); return f!=0;
     }
@@ -157,65 +152,12 @@ class View {
             row[x]=0xff000000u | ((rgba&255u)<<16) | (rgba&0xff00u) | ((rgba>>16)&255u);
         }
     }
-    bool configureTouch() {
-        // NO_FOCUS keeps the knob with RHMI. CONTINUE passes taps through.
-        const int passThrough=1|8|32, insensitive=2;
-        if(bind(makeEvent,"screen_create_event") && bind(dropEvent,"screen_destroy_event")
-           && bind(getEvent,"screen_get_event") && bind(eventProperty,"screen_get_event_property_iv")
-           && !makeEvent(&event) && !set(window,57,&passThrough)) return true;
-        if(event) { dropEvent(event); event=0; }
-        return set(window,57,&insensitive)==0;
-    }
 public:
-    View():lib(0),context(0),window(0),event(0),contacts(0),finger(-1),startX(0),startY(0),startPage(0),dirty(false),pointerHeld(false),seenTouch(false) {}
+    View():lib(0),context(0),window(0),dirty(false) {}
     bool active() const { return window!=0; }
     bool visible() const { return display.shown(); }
-    int swipePage(int page) {
-        // Only our visible window's queue. Leave time for telemetry on busy frames.
-        for(int i=0;event && i<32;++i) {
-            int type,id,point[2];
-            if(getEvent(context,event,0) || eventProperty(event,Type,&type)) { contacts=0; finger=-1; pointerHeld=false; break; }
-            if(!type) break;
-            if(type==InputControl) { contacts=0; finger=-1; pointerHeld=false; continue; }
-            if(type==Pointer) {
-                int buttons;
-                if(seenTouch || eventProperty(event,Buttons,&buttons)) continue;
-                const bool pressed=(buttons&1)!=0;
-                if(!pressed && !pointerHeld) continue;
-                type=pressed?(pointerHeld?TouchMove:TouchDown):TouchUp;
-                pointerHeld=pressed;
-                id=0;
-            } else {
-                if(type!=TouchDown && type!=TouchMove && type!=TouchUp) continue;
-                // Some drivers synthesize pointer events from the same contact.
-                if(!seenTouch) { contacts=0; finger=-1; pointerHeld=false; seenTouch=true; }
-                if(eventProperty(event,TouchId,&id)) { contacts=0; finger=-1; continue; }
-            }
-            if(eventProperty(event,Position,point)) { contacts=0; finger=-1; continue; }
-            if(type==TouchDown) {
-                if(++contacts>1) { finger=-1; continue; }
-                finger=id; startX=point[0]; startY=point[1]; startPage=page;
-            } else if(type==TouchUp && contacts>0) {
-                if(--contacts || finger!=id) continue;
-                finger=-1;
-                // Only a gesture in the dashboard body can slide it. Footer
-                // taps and their slight drags remain native button actions.
-                const int footerY=(400*panel[1]+H-1)/H;
-                if(page!=startPage || startY>=footerY || point[1]>=footerY) continue;
-                int dx=point[0]-startX, dy=point[1]-startY;
-                int distance=dx<0?-dx:dx, vertical=dy<0?-dy:dy;
-                if(distance>=40 && distance>vertical*2) {
-                    if(dx<0 && page<G_METER_PAGE) ++page;
-                    if(dx>0 && page>0) --page;
-                }
-            }
-        }
-        return page;
-    }
     void close() {
         display.close();
-        if(event) dropEvent(event);
-        event=0; contacts=0; finger=-1; pointerHeld=seenTouch=false;
         if(window) dropWindow(window);
         if(context) dropContext(context);
         if(lib) dlclose(lib);
@@ -226,7 +168,7 @@ public:
         if(active()) return true;
         lib=dlopen("libscreen.so.1",2);
         const int usage=6,format=8;
-        const int visible=1,origin[]={0,0};
+        const int visible=1,origin[]={0,0},insensitive=2;
         if(!lib || !display.open() || !display.panelSize(panel) || !bind(makeContext,"screen_create_context") || !bind(makeWindow,"screen_create_window")
            || !bind(makeGroup,"screen_create_window_group") || !bind(setName,"screen_set_window_property_cv")
            || !bind(set,"screen_set_window_property_iv") || !bind(buffers,"screen_create_window_buffers")
@@ -238,7 +180,7 @@ public:
         const int length=snprintf(name,sizeof name,"%u",display.id());
         if(makeGroup(window,name) || setName(window,20,length,name) || set(window,48,&usage)
            || set(window,14,&format) || set(window,5,panel) || set(window,40,panel)
-           || !configureTouch() || set(window,35,origin) || buffers(window,2)
+           || set(window,57,&insensitive) || set(window,35,origin) || buffers(window,2)
            || set(window,51,&visible)) { close(); return false; }
         for(int x=0;x<panel[0];++x) sourceX[x]=static_cast<unsigned short>(x*W/panel[0]);
         dirty=true;
