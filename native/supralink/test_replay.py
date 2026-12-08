@@ -27,6 +27,7 @@ FRAME = struct.Struct(SCALARS.format + f"{PUMP_OFFSET - SCALARS.size + 6 * PUMP_
 
 OVERVIEW_GROUP = "22420548074436"
 OIL_GROUP = "2248074436"
+RAIL_GROUP = "22565856c1"
 CYLINDER_GROUP = "224a494a4a4a4c4a4d4a4e4a4f"
 FAST = (1 << 0) | (1 << 1) | (1 << 18)
 
@@ -437,7 +438,7 @@ def main(executable, reference=None):
             actual={(addr,req) for _,addr,req,_ in map(json.loads,server.trace.read_text().splitlines())}
             # A short visit can end just after the first single readings,
             # before the optional grouped request.
-            optional={("0x12",req) for req in (OVERVIEW_GROUP,OIL_GROUP,CYLINDER_GROUP,"22565856c1","2240e6","225910","225593")}
+            optional={("0x12",req) for req in (OVERVIEW_GROUP,OIL_GROUP,CYLINDER_GROUP,RAIL_GROUP,"2240e6","225910","225593")}
             assert actual-optional==allowed,(actual,allowed)
             print("PASS: page-specific requests, AFR, wheel assignments, parked readings and signal loss")
         finally:

@@ -10,7 +10,7 @@ import threading
 import time
 
 from fixture import payload
-from test_replay import EXCHANGE_OFFSET, IGNITION_OFFSET, CYLINDER_GROUP, EXCHANGE, FRAME, OIL_GROUP, OVERVIEW_GROUP, packets
+from test_replay import EXCHANGE_OFFSET, IGNITION_OFFSET, CYLINDER_GROUP, EXCHANGE, FRAME, OIL_GROUP, OVERVIEW_GROUP, RAIL_GROUP, packets
 
 
 # Change these signals on every read so repeated snapshots cannot hide old data.
@@ -55,7 +55,7 @@ class PacedECU(socketserver.StreamRequestHandler):
                 return
             did_count = 1
             received = time.monotonic()
-            if addr == 0x12 and pid in (OVERVIEW_GROUP, OIL_GROUP, CYLINDER_GROUP):
+            if addr == 0x12 and pid in (OVERVIEW_GROUP, OIL_GROUP, CYLINDER_GROUP, RAIL_GROUP):
                 did_count = (len(pid) - 2) // 4
                 if self.server.single_only:
                     reply = bytes.fromhex("7f2231")

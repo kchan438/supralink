@@ -11,7 +11,7 @@ import time
 from test_latency import IGNITION, PacedECU
 from test_replay import EXCHANGE_OFFSET, IGNITION_OFFSET, EXCHANGE, FRAME
 
-PAGES = {1: (1, 7, 18, 8, 19, 34, 35, 36, 37), 2: (5, 6, 24)}
+PAGES = {1: (1, 7, 18, 8, 19, 34, 35, 36, 37), 2: (0, 1, 4, 5, 6, 24, *range(38, 43))}
 WATCH = {"boost": 0, "rpm": 1, "intake": 5, "oil": 7, "coolant": 8, "transmission": 9,
          "oil pressure": 18, "radiator": 19}
 CYLINDERS = 63 << 25
@@ -87,12 +87,12 @@ def main(collector):
         daemon_threads = True
     with Server(("127.0.0.1", 46801), PacedECU) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
-        # Grouped: no cylinder group is tried before another group has worked
-        # on the link; Oil & Cooling confirms one, then every page sweeps. A
-        # busy page lends one turn every two seconds to the other values.
+        # The rail pair confirms grouped support on Intake & Fuel. Oil &
+        # Cooling also has its own group. Both pages lend spare turns to the
+        # watched values of other pages, including cylinder comparisons.
         # Separate: six cylinder reads would hold the link between the fast
         # gauges of both detail pages, so neither sweeps in the background.
-        for single_only, delay, plan in ((False, .010, ((2, 4, False), (1, 14, True), (2, 14, True))),
+        for single_only, delay, plan in ((False, .010, ((2, 14, True), (1, 14, True), (2, 14, True))),
                                          (True, .020, ((1, 14, False), (2, 16, False)))):
             server.single_only, server.per_did, server.delay = single_only, False, delay
             with subprocess.Popen([collector], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as child:
