@@ -137,7 +137,7 @@ func TestSupraLinkPackage(t *testing.T) {
 	check(filepath.Join(dir, filepath.Base(tx), "old-BoostDeck", "BoostDeck.manifest"), original)
 	check(filepath.Join(slot, "gateway-ip.txt"), []byte("169.254.76.53\n"))
 	files, err := bundled.ReadDir("payload/BoostDeck")
-	if err != nil || len(files) != 5 {
+	if err != nil || len(files) != 6 {
 		t.Fatalf("invalid embedded payload: %v", err)
 	}
 	for _, f := range files {

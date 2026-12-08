@@ -28,6 +28,7 @@ const dashboardArchive = "SupraLink-Dashboard.zip"
 const githubRepoAPI = "https://api.github.com/repos/kchan438/supralink"
 const backupPrefix = ".previous-"
 
+// Releases before dashboard swipes contain these five files.
 var dashboardFiles = []string{"BoostDeck.manifest", "BoostDeck.xml", "BoostDeck_ALL_Images.zip", "boostdeck-collector-qnx", "libBoostDeck.so"}
 
 type releaseOption struct {
@@ -273,7 +274,11 @@ func (s *offlineStore) build(id string) (dashboardBuild, error) {
 func readyPayload(dir string, meta preparedRelease) (fstest.MapFS, error) {
 	files := fstest.MapFS{}
 	var missing []string
-	for _, name := range dashboardFiles {
+	required := dashboardFiles
+	if _, ok := meta.Files[widgetDB]; ok {
+		required = append(slices.Clone(required), widgetDB)
+	}
+	for _, name := range required {
 		path := "payload/BoostDeck/" + name
 		data, err := readLocalFile(filepath.Join(dir, path), 32<<20)
 		if err != nil || len(data) == 0 || digest(data) != meta.Files[name] {
@@ -282,7 +287,7 @@ func readyPayload(dir string, meta preparedRelease) (fstest.MapFS, error) {
 		}
 		files[path] = &fstest.MapFile{Data: data}
 	}
-	if len(missing) == 0 {
+	if len(missing) == 0 && checkCachedWidgetDB(files) == nil {
 		return files, nil
 	}
 
@@ -293,17 +298,32 @@ func readyPayload(dir string, meta preparedRelease) (fstest.MapFS, error) {
 	if digest(archive) != meta.Release.Digest {
 		return nil, errors.New("archive checksum mismatch")
 	}
-	recovered, err := readDashboardArchive(archive, missing)
+	recovered, err := readDashboardArchive(archive)
 	if err != nil {
 		return nil, err
 	}
+	// Older installers extracted only the five base files even when the
+	// published manifest and retained ZIP included a widget database.
+	_, indexedWidget := meta.Files[widgetDB]
+	widget := recovered["payload/BoostDeck/"+widgetDB]
+	upgrade := !indexedWidget && widget != nil
+	if upgrade {
+		if meta.Files == nil {
+			return nil, errors.New("missing cached release hashes")
+		}
+		meta.Files[widgetDB] = digest(widget.Data)
+		missing = append(missing, widgetDB)
+	}
 	for _, name := range missing {
 		path := "payload/BoostDeck/" + name
-		data := recovered[path].Data
-		if digest(data) != meta.Files[name] {
+		entry := recovered[path]
+		if entry == nil || digest(entry.Data) != meta.Files[name] {
 			return nil, fmt.Errorf("checksum mismatch for %s", name)
 		}
-		files[path] = recovered[path]
+		files[path] = entry
+	}
+	if err := checkCachedWidgetDB(files); err != nil {
+		return nil, err
 	}
 	// Every replacement has passed its digest before we change any files. A
 	// partial repair leaves verified entries intact and can resume on next use.
@@ -313,6 +333,24 @@ func readyPayload(dir string, meta preparedRelease) (fstest.MapFS, error) {
 	}
 	for _, name := range missing {
 		if err = writeCacheFile(filepath.Join(dest, name), files["payload/BoostDeck/"+name].Data); err != nil {
+			return nil, err
+		}
+	}
+	if upgrade {
+		encoded, err := json.Marshal(meta)
+		if err != nil {
+			return nil, err
+		}
+		metaPath := filepath.Join(dir, "release.json")
+		info, err := os.Stat(metaPath)
+		if err != nil {
+			return nil, err
+		}
+		if err := writeCacheFile(metaPath, encoded); err != nil {
+			return nil, err
+		}
+		// The library uses this date to select the most recently saved release.
+		if err := os.Chtimes(metaPath, info.ModTime(), info.ModTime()); err != nil {
 			return nil, err
 		}
 	}
@@ -436,7 +474,7 @@ func (s *offlineStore) download(ctx context.Context, id string) error {
 	if digest(archive) != release.Digest {
 		return errors.New("release archive SHA-256 differs from GitHub; retry the download")
 	}
-	payload, err := readDashboardArchive(archive, dashboardFiles)
+	payload, err := readDashboardArchive(archive)
 	if err != nil {
 		return err
 	}
@@ -454,8 +492,9 @@ func (s *offlineStore) download(ctx context.Context, id string) error {
 		return err
 	}
 	meta := preparedRelease{Release: release, Files: map[string]string{}}
-	for _, name := range dashboardFiles {
-		data := payload["payload/BoostDeck/"+name].Data
+	for path, file := range payload {
+		name := filepath.Base(path)
+		data := file.Data
 		if err = os.WriteFile(filepath.Join(dest, name), data, 0600); err != nil {
 			return err
 		}
@@ -496,7 +535,18 @@ func (s *offlineStore) download(ctx context.Context, id string) error {
 	return nil
 }
 
-func readDashboardArchive(archive []byte, names []string) (fstest.MapFS, error) {
+func checkCachedWidgetDB(files fstest.MapFS) error {
+	declared, err := manifestUsesWidgetDB(files["payload/BoostDeck/BoostDeck.manifest"].Data)
+	if err != nil {
+		return err
+	}
+	if _, included := files["payload/BoostDeck/"+widgetDB]; declared != included {
+		return fmt.Errorf("dashboard manifest and cached %s disagree", widgetDB)
+	}
+	return nil
+}
+
+func readDashboardArchive(archive []byte) (fstest.MapFS, error) {
 	z, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
 	if err != nil {
 		return nil, err
@@ -512,8 +562,10 @@ func readDashboardArchive(archive []byte, names []string) (fstest.MapFS, error) 
 			return nil, err
 		}
 	}
+	names := dashboardFiles
 	files := make(fstest.MapFS, len(names))
-	for _, name := range names {
+	for index := 0; index < len(names); index++ {
+		name := names[index]
 		path := "payload/BoostDeck/" + name
 		var data []byte
 		if legacy == nil {
@@ -528,6 +580,15 @@ func readDashboardArchive(archive []byte, names []string) (fstest.MapFS, error) 
 			return nil, fmt.Errorf("empty dashboard file %s", name)
 		}
 		files[path] = &fstest.MapFile{Data: data}
+		if name == "BoostDeck.manifest" {
+			usesWidgetDB, err := manifestUsesWidgetDB(data)
+			if err != nil {
+				return nil, err
+			}
+			if usesWidgetDB {
+				names = append(slices.Clone(names), widgetDB)
+			}
+		}
 	}
 	return files, nil
 }

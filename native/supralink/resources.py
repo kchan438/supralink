@@ -15,6 +15,7 @@ from limit_menu import add_limit_menus
 from color_menu import add_display_options
 from menu_help import add_help
 from value_menu import add_value_checkbox
+from swipe_widget import WIDGET_NAME, write_widget_db
 W, H = 1172, 400
 BG, PANEL, EDGE, TRACK = "#000000", "#010303", "#175363", "#0D252D"
 
@@ -218,6 +219,19 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
             z.write(ART/f"footer-{i}.png",f"{52000+i}.png")
     ET.SubElement(models,"raImageModel",id="151")
     component("image",281,0,400,W,46,model="151")
+    # The native CID routes drags through the RHMI scene in both display modes.
+    ET.SubElement(models, "raGaugeModel", id="4420", modelType="Balance",
+                  min="0", max="3", value="1", increment="1")
+    ET.SubElement(actions, "raAction", id="4422")
+
+    def body_target(cid, box, action):
+        props = component("gauge", cid, *box, widgetName=WIDGET_NAME,
+                          model="4420", action=str(action))
+        ET.SubElement(props, "property", id="2", value="false")
+        return props
+
+    body_target(4421, (0, 0, W, H), 4422)
+    write_widget_db(out / "BoostDeck_ALL_Widgets.zip")
     for i, action in enumerate(TAB_ACTIONS):
         # Give each icon the full space halfway to its neighbors, including the
         # top and bottom of the selected tab's visible background.
@@ -225,16 +239,14 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
         props=component("button",350+i,left,400,BUTTON_WIDTH+BUTTON_GAP,46,
                         action=str(action),selectAction=str(action),text=" ")
         ET.SubElement(props,"property",id="25",value="1")
-    # Buttons provide native controller/touch actions above the display layers.
+    # A drag can begin on any tile. Each target also retains its own tap action.
     for j,(act,box) in enumerate([(47,(0,20,407,370)),(41,(480,208,214,90)),(42,(480,302,214,90)),
                                   (43,(701,20,471,52)),(44,(701,76,471,52)),(45,(701,132,471,52)),(46,(701,190,471,202))]):
-        props=component("button",320+j,*box,action=str(act),text=" ")
-        ET.SubElement(props,"property",id="2",value="false")
+        body_target(320+j, box, act)
     # Temperature hit regions follow the visible readings: the oil temperature
     # row and the coolant and radiator rows of Oil & Cooling, then the Intake cards.
     for j,box in enumerate(((12,188,568,52),(592,80,568,106),(12,7,1148,225),(12,241,567,151))):
-        props=component("button",360+j,*box,action="53",text=" ")
-        ET.SubElement(props,"property",id="2",value="false")
+        props = body_target(360+j, box, 53)
         ET.SubElement(props,"property",id="3",value="false")
     from fullscreen_art import add_view
     add_view(app)

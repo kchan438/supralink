@@ -8,6 +8,10 @@
     <dependencies><pluginAppConnector>
       <type>Etch</type><id>100</id><asyncCallbacks>yes</asyncCallbacks>
     </pluginAppConnector></dependencies>
-    <parameters><DescFile>{pluginDir}/BoostDeck.xml</DescFile><ImageDBFile>{pluginDir}/BoostDeck_ALL_Images.zip</ImageDBFile></parameters>
+    <parameters>
+      <DescFile>{pluginDir}/BoostDeck.xml</DescFile>
+      <ImageDBFile>{pluginDir}/BoostDeck_ALL_Images.zip</ImageDBFile>
+      <WidgetDBFile>{pluginDir}/BoostDeck_ALL_Widgets.zip</WidgetDBFile>
+    </parameters>
   </config>
 </plugin>

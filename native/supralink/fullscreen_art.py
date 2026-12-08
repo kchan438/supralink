@@ -9,6 +9,7 @@ import zlib
 
 from PIL import Image
 from footer_layout import TAB_ACTIONS
+from swipe_widget import WIDGET_NAME
 
 
 def add_view(app):
@@ -71,17 +72,15 @@ def build(payload, dest):
             out.write("{%s,%d,%d},\n" % (img.get("model"),props[20]-24,props[21]-13))
         out.write("};\n")
         out.write("static const ButtonBounds buttonBounds[]={\n")
-        for button in state.findall("components/button"):
+        targets = state.findall("components/button") + state.findall(
+            f"components/gauge[@widgetName='{WIDGET_NAME}']")
+        for button in targets:
             props = {p.get("id"): int(p.get("value")) for p in button.findall("properties/property")
                      if p.get("id") in ("20", "21", "9", "10")}
             x, y, w, h = (props[key] for key in ("20", "21", "9", "10"))
-            if int(button.get("action")) in TAB_ACTIONS:
-                # Footer actions are local to the ID6 dashboard at (180,62)
-                # on its logical 1440 x 540 canvas. Both the canvas and the
-                # fullscreen artwork scale to the physical CID at presentation.
-                width, height, origin_x, origin_y = 1440, 540, 180, 62
-            else:
-                width, height, origin_x, origin_y = 1280, 480, 0, 0
+            # RHMI positions are relative to (180,62) on the logical CID canvas.
+            # Fullscreen artwork occupies that entire canvas, including its margins.
+            width, height, origin_x, origin_y = 1440, 540, 180, 62
             left, right = (round((edge-24)*width/1172)-origin_x for edge in (x, x+w))
             top, bottom = (round((edge-13)*height/446)-origin_y for edge in (y, y+h))
             full = (left, top, right-left, bottom-top)

@@ -18,15 +18,26 @@ import (
 	"time"
 )
 
+func offlineFixtureContent(name, prefix string) string {
+	if name == "BoostDeck.manifest" {
+		if prefix == "downloaded " {
+			return "<plugin><config><parameters><WidgetDBFile>{pluginDir}/BoostDeck_ALL_Widgets.zip</WidgetDBFile></parameters></config></plugin>"
+		}
+		return "<plugin><config><parameters/></config></plugin>"
+	}
+	return prefix + name
+}
+
 func TestOfflineReleaseAndChart(t *testing.T) {
+	names := append(append([]string(nil), dashboardFiles...), "BoostDeck_ALL_Widgets.zip")
 	var buf bytes.Buffer
 	z := zip.NewWriter(&buf)
-	for _, name := range dashboardFiles {
+	for _, name := range names {
 		w, err := z.Create("SupraLink/payload/BoostDeck/" + name)
 		if err != nil {
 			t.Fatal(err)
 		}
-		fmt.Fprint(w, "downloaded "+name)
+		fmt.Fprint(w, offlineFixtureContent(name, "downloaded "))
 	}
 	if err := z.Close(); err != nil {
 		t.Fatal(err)
@@ -100,11 +111,42 @@ func TestOfflineReleaseAndChart(t *testing.T) {
 	if _, ok := profiles["NBTevo_Z24000I"]; ok {
 		t.Fatal("download changed install approvals")
 	}
-	for _, name := range dashboardFiles {
+	for _, name := range names {
 		data, err := fs.ReadFile(b.source, "payload/BoostDeck/"+name)
-		if err != nil || string(data) != "downloaded "+name {
+		if err != nil || string(data) != offlineFixtureContent(name, "downloaded ") {
 			t.Fatal(name, err)
 		}
+	}
+	// Previous installers retained the verified release ZIP but only cached
+	// the five files they knew. Upgrade that cache without a network request.
+	oldMeta, cacheDir, err := offline.saved("1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	delete(oldMeta.Files, "BoostDeck_ALL_Widgets.zip")
+	legacyMeta, err := json.Marshal(oldMeta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cacheDir, "release.json"), legacyMeta, 0600); err != nil {
+		t.Fatal(err)
+	}
+	savedAt := time.Unix(1700000000, 0)
+	if err := os.Chtimes(filepath.Join(cacheDir, "release.json"), savedAt, savedAt); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(cacheDir, "payload", "BoostDeck", "BoostDeck_ALL_Widgets.zip")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := offline.build("1"); err != nil {
+		t.Fatalf("could not upgrade five-file cache of a widget release: %v", err)
+	}
+	if info, err := os.Stat(filepath.Join(cacheDir, "release.json")); err != nil || !info.ModTime().Equal(savedAt) {
+		t.Fatal("migration changed the release's original saved date", err)
+	}
+	upgraded, _, err := offline.saved("1")
+	if err != nil || upgraded.Files["BoostDeck_ALL_Widgets.zip"] != digest([]byte(offlineFixtureContent("BoostDeck_ALL_Widgets.zip", "downloaded "))) {
+		t.Fatal("widget digest missing from upgraded offline cache", err)
 	}
 	archivePath := view.Saved[0].ArchivePath
 	if err := os.Remove(archivePath); err != nil {
@@ -128,7 +170,7 @@ func TestOfflineReleaseAndChart(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(store.root, "releases", "1", "payload", "BoostDeck", dashboardFiles[0]), []byte("changed"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(filepath.Join(store.root, "releases", "1", "payload", "BoostDeck", dashboardFiles[1])); err != nil {
+	if err := os.Remove(filepath.Join(store.root, "releases", "1", "payload", "BoostDeck", "BoostDeck_ALL_Widgets.zip")); err != nil {
 		t.Fatal(err)
 	}
 	if view := offline.view(""); len(view.Saved) != 1 || view.PreferredID != "1" {
@@ -138,9 +180,9 @@ func TestOfflineReleaseAndChart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range dashboardFiles {
+	for _, name := range names {
 		got, err := os.ReadFile(filepath.Join(store.root, "releases", "1", "payload", "BoostDeck", name))
-		if err != nil || string(got) != "downloaded "+name {
+		if err != nil || string(got) != offlineFixtureContent(name, "downloaded ") {
 			t.Fatalf("repair %s: %v", name, err)
 		}
 	}
@@ -159,8 +201,34 @@ func TestOfflineReleaseAndChart(t *testing.T) {
 	}
 	// A concurrent cache repair or loss after verification cannot change a running install.
 	data, err := fs.ReadFile(repaired.source, "payload/BoostDeck/"+dashboardFiles[0])
-	if err != nil || string(data) != "downloaded "+dashboardFiles[0] {
+	if err != nil || string(data) != offlineFixtureContent(dashboardFiles[0], "downloaded ") {
 		t.Fatal("verified build changed on disk", err)
+	}
+}
+
+func TestDownloadRequiresDeclaredWidgetDB(t *testing.T) {
+	for _, path := range []string{"{pluginDir}/BoostDeck_ALL_Widgets.zip", "{pluginDir}/unexpected.zip"} {
+		t.Run(filepath.Base(path), func(t *testing.T) {
+			var buf bytes.Buffer
+			z := zip.NewWriter(&buf)
+			for _, name := range dashboardFiles {
+				w, err := z.Create("SupraLink/payload/BoostDeck/" + name)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if name == "BoostDeck.manifest" {
+					fmt.Fprintf(w, "<plugin><config><parameters><WidgetDBFile>%s</WidgetDBFile></parameters></config></plugin>", path)
+				} else {
+					fmt.Fprint(w, name)
+				}
+			}
+			if err := z.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := readDashboardArchive(buf.Bytes()); err == nil {
+				t.Fatalf("accepted incomplete or unsupported widget database %q", path)
+			}
+		})
 	}
 }
 
@@ -206,7 +274,7 @@ func TestLegacyDownloadExtractsVerifiedDashboard(t *testing.T) {
 	}
 	for _, name := range dashboardFiles {
 		got, err := os.ReadFile(filepath.Join(dir, name))
-		if err != nil || string(got) != "released "+name {
+		if err != nil || string(got) != offlineFixtureContent(name, "released ") {
 			t.Fatalf("legacy repair %s: %v", name, err)
 		}
 	}
@@ -273,7 +341,7 @@ func legacyFixture(t *testing.T, names []string) []byte {
 	next := 48 * len(names)
 	for i, name := range names {
 		path := "payload/BoostDeck/" + name
-		data := "released " + name
+		data := offlineFixtureContent(name, "released ")
 		rec := section[i*48:]
 		binary.LittleEndian.PutUint64(rec, uint64(sectionVA+next))
 		binary.LittleEndian.PutUint64(rec[8:], uint64(len(path)))

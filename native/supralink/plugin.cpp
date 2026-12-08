@@ -139,10 +139,10 @@ class SupraLink: public bmw::PluginApp {
             // Screen failure. Keep the input bounds aligned to that surface.
             for(unsigned i=0;i<sizeof expanded::buttonBounds/sizeof *expanded::buttonBounds;++i) {
                 const expanded::ButtonBounds& button=expanded::buttonBounds[i];
-                const unsigned* bounds=active?button.fullscreen:button.standard;
+                const int* bounds=active?button.fullscreen:button.standard;
                 for(unsigned j=0;j<sizeof expanded::boundsProperties/sizeof *expanded::boundsProperties;++j) {
                     bmw::Parcel value;
-                    value.writeUInt32(bounds[j]);
+                    value.writeInt32(bounds[j]);
                     setProperty(button.id,expanded::boundsProperties[j],value);
                 }
             }
@@ -730,6 +730,21 @@ public:
         }
         trace_event("SupraLink page changed\n");
     }
+    template<unsigned TapAction> bool bodyGesture(const bmw::Parcel& p) {
+        int gesture;
+        if(!p.readInt32(gesture)) return false;
+        if(!footerFocus.enabled()) return true;
+        // The native widget commits exactly one value on release.
+        if(gesture==1) return TapAction==0 || action<TapAction>(p);
+        if(gesture!=0 && gesture!=2) return true;
+        const int page=topics.page+(gesture==0?1:-1);
+        if(page>=0 && page<=int(G_METER_PAGE)) {
+            footerFocus.takeFocus();
+            select(page);
+            focusPage();
+        }
+        return true;
+    }
     template<unsigned Page> bool focus(const bmw::Parcel& p) {
         bool gained=false;
         if(p.readBool(gained) && footerFocus.focusChanged(Page,gained)) queuePageFrame();
@@ -1045,6 +1060,8 @@ public:
         addHandlerWithMap(100,1,focusHandler);
         typedef bmw::Delegate<bool,const bmw::Parcel&> Handler;
         Handler h; h.m_obj=this;
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::bodyGesture<0> >;
+        addHandler(4422,h);
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::toggleShiftLights>;
         addHandler(40,h);
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::toggleFullscreen>;
@@ -1052,8 +1069,10 @@ public:
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::visibility>;
         addHandler(100,11,h);
 #define REGISTER(bit) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::action<bit> >; addHandler(40+bit,h)
-        REGISTER(1); REGISTER(2); REGISTER(3); REGISTER(4); REGISTER(5); REGISTER(6); REGISTER(7);
-        REGISTER(8); REGISTER(9); REGISTER(10); REGISTER(11); REGISTER(12); REGISTER(13); REGISTER(14);
+#define BODY(bit) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::bodyGesture<bit> >; addHandler(40+bit,h)
+        BODY(1); BODY(2); BODY(3); BODY(4); BODY(5); BODY(6); BODY(7); BODY(13);
+#undef BODY
+        REGISTER(8); REGISTER(9); REGISTER(10); REGISTER(11); REGISTER(12); REGISTER(14);
         REGISTER(15); REGISTER(16);
 #undef REGISTER
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::connectionMenuShown>;
@@ -1185,13 +1204,6 @@ public:
             }
         }
         if(visible) {
-            if(!ready && fullscreen.active()) {
-                int page=fullscreen.swipePage(topics.page);
-                if(page!=topics.page) {
-                    select(page);
-                    focusPage();
-                }
-            }
             if(!ready) {
                 serviceTires(now);
                 // Sample callbacks only ingest data. Keep paint pacing on the
@@ -1209,5 +1221,6 @@ public:
 extern "C" {
 extern const char supraLinkSnapshotABI[] = SUPRALINK_SNAPSHOT_ABI;
 extern const char supraLinkBoostArcVersion[] = "SupraLink live boost arc v1";
+extern const char supraLinkGestureVersion[] = "SupraLink native CID gestures v1";
 PluginAppInfo pluginAppInfo={1,"BoostDeck","owner-development",1,create_app<SupraLink>,destroy_app};
 }

@@ -61,6 +61,7 @@ public:
     bool readInt32 (int&)          const;    // _ZNK3bmw6Parcel9readInt32ERi
     bool readUInt32(unsigned int&) const;    // _ZNK3bmw6Parcel10readUInt32ERj
     bool readBool  (bool&)         const;    // _ZNK3bmw6Parcel8readBoolERb
+    void writeInt32(int);
     void writeUInt32(unsigned int);         // _ZN3bmw6Parcel11writeUInt32Ej
     void writeWString(const BasicString<unsigned short>&);
     unsigned size() const;

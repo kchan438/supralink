@@ -7,8 +7,8 @@ from io import BytesIO
 import json
 import math
 from pathlib import Path
-import subprocess
-import sys
+import runpy
+import socket
 import time
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
@@ -101,14 +101,18 @@ def option_focus(screen):
 class Guest:
     def __init__(self, args):
         self.port = args.control_port
-        self.cid = [sys.executable, str(args.cid_tool), "--width", "1280", "--height", "480",
-                    "--port", str(args.cid_port)]
+        touch_type = runpy.run_path(str(args.cid_tool))["CidTouch"]
         self.art = PageArt()
         self.timeout = args.timeout
         self.evidence = args.evidence
         self.evidence.mkdir(parents=True, exist_ok=False)
         self.count = 0
         self.last = None
+        self.cid_socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.contact = touch_type(self.cid_socket, args.cid_port)
+
+    def close(self):
+        self.cid_socket.close()
 
     def request(self, path, body=None):
         # Direct loopback HTTP only. Never follow redirects or environment proxies.
@@ -141,8 +145,54 @@ class Guest:
         print(f"Tap {PAGES[page]} at ({x}, {y})", flush=True)
         self.touch(x, y)
 
-    def touch(self, x, y):
-        subprocess.run([*self.cid, "tap", str(x), str(y)], check=True, timeout=8)
+    def touch(self, x, y, end_x=None, step_seconds=0.02):
+        # Use Bimmulator's native CID reports for both taps and drags.
+        self.contact.report((x, y), 1)
+        try:
+            if end_x is None:
+                time.sleep(0.15)
+            else:
+                for step in range(1, 9):
+                    time.sleep(step_seconds)
+                    self.contact.report((x + round((end_x - x) * step / 8), y), 2)
+        finally:
+            self.contact.release()
+
+    def body_swipes(self, layout, start):
+        if start != 0:
+            self.tap(layout, 0)
+        self.page(layout.name + "-swipe-start", layout, 0)
+        left, top, right, bottom = layout.body
+        mid_x, mid_y = (left + right) // 2, (top + bottom) // 2
+        span = (right - left) // 5
+        last = len(PAGES) - 1
+        # Start and finish each drag in the middle of the gauges, above the footer.
+        # Repeat at both boundaries so clamping cannot be confused with wraparound.
+        for direction, delta, targets in (
+            ("right", span, (0,)),
+            ("left", -span, (*range(1, last + 1), last)),
+            ("right", span, range(last - 1, -1, -1)),
+        ):
+            for step, target in enumerate(targets):
+                # On T24081I the factory scene distinguishes a flick from a slow drag.
+                # Exercise both cadences in each direction during the page traversal.
+                pace, step_seconds = ("slow", 0.065) if step % 2 else ("fast", 0.02)
+                if direction == "left" and target == 2:
+                    # Start this slow Oil-to-Intake drag on the oil temperature reading.
+                    y = top + round((bottom - top) * 208 / 400)
+                    self.touch(left + round((right - left) * 350 / 1172), y,
+                               left + round((right - left) * 95 / 1172), step_seconds)
+                else:
+                    self.touch(mid_x - delta, mid_y, mid_x + delta, step_seconds)
+                self.page(f"{layout.name}-swipe-{direction}-{pace}-{step}-to-{target}", layout, target)
+        # Test an interior page so either accidental direction is observable.
+        self.tap(layout, 1)
+        self.page(layout.name + "-short-drag-start", layout, 1)
+        self.touch(mid_x - 6, mid_y, mid_x + 6)
+        self.page(layout.name + "-short-drag", layout, 1)
+        if start != 1:
+            self.tap(layout, start)
+            self.page(layout.name + "-after-swipes", layout, start)
 
     def body_focus(self, layout, start):
         if start:
@@ -218,6 +268,7 @@ class Guest:
         self.page(next_layout.name + "-after-toggle", next_layout, page)
 
     def exercise(self, layout, start):
+        self.body_swipes(layout, start)
         # Every tab must receive its own tap from a different page. Change
         # direction across the strip so a one-page swipe cannot imitate a tap.
         targets = [(start + offset) % len(PAGES) for offset in (2, 4, 1, 3, 0)]
@@ -279,10 +330,12 @@ def main():
     print("Emulator navigation evidence:", guest.evidence, flush=True)
     try:
         guest.run()
-    except (OSError, RuntimeError, subprocess.SubprocessError, ValueError) as exc:
+    except (OSError, RuntimeError, ValueError) as exc:
         if guest.last is not None:
             guest.last.save(guest.evidence / "failed.png")
         parser.exit(1, f"FAIL {exc}\n")
+    finally:
+        guest.close()
     print(f"Passed {guest.count} screen checks; restored initial dashboard mode and page.")
 
 

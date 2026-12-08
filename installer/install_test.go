@@ -54,7 +54,7 @@ func stockMenuFixture() fstest.MapFS {
 	add := func(path string) { files[path] = &fstest.MapFile{Data: []byte(path)} }
 	for _, app := range apps {
 		base := "payload/" + app.name + "/"
-		add(base + app.name + ".manifest")
+		files[base+app.name+".manifest"] = &fstest.MapFile{Data: []byte("<plugin><name>" + app.name + "</name></plugin>")}
 		add(base + "lib" + app.name + ".so")
 		for _, worker := range app.executables() {
 			add(base + worker)

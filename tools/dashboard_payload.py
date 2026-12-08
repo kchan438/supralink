@@ -9,7 +9,7 @@ from zipfile import ZipFile
 
 DASHBOARD_FILES = (
     "BoostDeck.manifest", "BoostDeck.xml", "BoostDeck_ALL_Images.zip",
-    "boostdeck-collector-qnx", "libBoostDeck.so",
+    "BoostDeck_ALL_Widgets.zip", "boostdeck-collector-qnx", "libBoostDeck.so",
 )
 
 
@@ -58,7 +58,7 @@ def required_dashboard_images(layout):
 
 def read_dashboard_payload(directory):
     if not directory.is_dir() or {path.name for path in directory.iterdir()} != set(DASHBOARD_FILES):
-        raise ValueError(f"Expected the five native dashboard files in {directory}. Run tools/build-native.sh first.")
+        raise ValueError(f"Expected the native dashboard files in {directory}. Run tools/build-native.sh first.")
     files = {name: (directory / name).read_bytes() for name in DASHBOARD_FILES}
     collector = files["boostdeck-collector-qnx"]
     check_arm_elf(collector, 2, "boostdeck-collector-qnx")
@@ -82,10 +82,25 @@ def read_dashboard_payload(directory):
     if b"SupraLink live boost arc v1\0" not in dashboard:
         raise ValueError("Rebuild the SupraLink native dashboard with live boost arc before packaging")
 
+    if b"SupraLink native CID gestures v1\0" not in dashboard:
+        raise ValueError("Rebuild the SupraLink native dashboard with CID swipe support")
+
     manifest = ElementTree.fromstring(files["BoostDeck.manifest"])
     if manifest.tag != "plugin" or manifest.findtext("name") != "BoostDeck":
         raise ValueError("Expected the BoostDeck plugin manifest")
+    widget_db = "BoostDeck_ALL_Widgets.zip"
+    if manifest.findtext("config/parameters/WidgetDBFile") != "{pluginDir}/" + widget_db:
+        raise ValueError("Dashboard manifest does not reference its widget database")
+    with ZipFile(BytesIO(files[widget_db])) as widgets:
+        if "SupraLinkBodySwipe.pbw" not in widgets.namelist() or not widgets.read("SupraLinkBodySwipe.pbw"):
+            raise ValueError("Dashboard widget database is missing SupraLinkBodySwipe.pbw")
+        if widgets.testzip() is not None:
+            raise ValueError("Invalid dashboard widget database")
     layout = ElementTree.fromstring(files["BoostDeck.xml"])
+    dashboard_state = layout.find(".//hmiState[@id='100']/components")
+    if dashboard_state is None or not any(
+            widget.get("widgetName") == "SupraLinkBodySwipe" for widget in dashboard_state):
+        raise ValueError("Dashboard layout is missing the swipe widget")
     menu_labels = {widget.get("text") for widget in layout.iter()}
     if not {"SupraLink on full screen", "Tire temperature", "Tire pressure", "Units", "Imperial", "Metric"} <= menu_labels:
         raise ValueError("Rebuild the SupraLink dashboard and its tire and unit settings layout before packaging")
