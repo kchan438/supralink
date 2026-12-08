@@ -7,7 +7,7 @@
 >
 > **Install and use SupraLink at your own risk.** SupraLink is provided “as is,” without warranty. See the [MIT license](LICENSE) for the full warranty disclaimer and limitation of liability.
 
-SupraLink is a native six-page telemetry dashboard for the Toyota GR Supra with the NBTevo_T24081I head unit and 1280 × 480 display. It installs in the BoostDeck slot. Engine gauges default to MOST with Ethernet fallback. Choose Auto, MOST only or ENET only under **Options → Diagnostic connection**. A separate factory Vehicle service supplies wheel pressure and temperature when diagnostic readings go stale. The pedal bars use local CDS signals.
+SupraLink is a native five-page telemetry dashboard for the Toyota GR Supra with the NBTevo_T24081I head unit and 1280 × 480 display. It installs in the BoostDeck slot. Engine gauges default to MOST with Ethernet fallback. Choose Auto, MOST only or ENET only under **Options → Developers options → Diagnostic connection**. A separate factory Vehicle service supplies wheel pressure and temperature when diagnostic readings go stale. The pedal bars use local CDS signals.
 
 ## Windows installer
 

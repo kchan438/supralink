@@ -37,13 +37,20 @@ func TestSupraLinkUpgradeRetainsDashboardAndTireSettings(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(slot, "BoostDeck.manifest"), []byte("<plugin><name>BoostDeck</name></plugin>"), 0644); err != nil {
 				t.Fatal(err)
 			}
-			settings := map[string][]byte{"tire-profile": prefs, "supralink.prefs": {0x06, 1, 0, 0}}
+			settings := map[string][]byte{
+				"tire-profile":    prefs,
+				"supralink.prefs": {0x06, 1, 0, 0},
+				"bar-colors":      {2, 0, 0, 0},
+				"value-display":   {1, 0, 0, 0},
+				"peak-markers":    {0, 0, 0, 0},
+				"warning-limits":  []byte("persisted warning limits"),
+			}
 			for file, contents := range settings {
 				if err := os.WriteFile(filepath.Join(slot, file), contents, 0600); err != nil {
 					t.Fatal(err)
 				}
 			}
-			stale := []string{"supralink.prefs.tmp", "tire-profile.aBc123"}
+			stale := []string{"supralink.prefs.tmp", "tire-profile.aBc123", "warning-limits.aBc123", "bar-colors.tmp", "value-display.tmp", "peak-markers.tmp"}
 			for _, file := range stale {
 				if err := os.WriteFile(filepath.Join(slot, file), []byte("interrupted write"), 0600); err != nil {
 					t.Fatal(err)

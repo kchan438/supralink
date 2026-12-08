@@ -16,6 +16,10 @@
 #include "dashboard_preferences.h"
 #include "tire_editor.h"
 #include "limit_settings.h"
+#include "bar_colors.h"
+#include "value_display.h"
+#include "peak_markers.h"
+#include "home_peaks.h"
 
 namespace bmw {
 // F32 libCoreFramework.A stores the image path followed by its 24-byte buffer.
@@ -43,6 +47,12 @@ int fclose(void*),rename(const char*,const char*);
 namespace {
 const char profilePreference[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/tire-profile";
 const char limitPreference[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/warning-limits";
+const char barPreference[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/bar-colors";
+const char barTemporary[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/bar-colors.tmp";
+const char valuePreference[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/value-display";
+const char valueTemporary[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/value-display.tmp";
+const char peakPreference[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/peak-markers";
+const char peakTemporary[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/peak-markers.tmp";
 const unsigned poll_key=0x53554c4b;
 const unsigned sample_key=0x53554c53;
 const unsigned page_frame_key=0x53554c50;
@@ -103,6 +113,8 @@ class SupraLink: public bmw::PluginApp {
     tires::RotaryInput limitKnob;
     unsigned focusedLimit;
     snapshot data;
+    // A Home bar with its peak pointer (Options > Peak markers).
+    homepeaks::Bar homeBar;
     readout::Renderer renderer;
     boost_arc::Renderer boostArc;
     bool boostArcNeedsPublish;
@@ -112,6 +124,7 @@ class SupraLink: public bmw::PluginApp {
     uint64_t hideAt;
     expanded::FooterFocus footerFocus;
     bool dashboardFocused, dashboardFocusKnown, fullscreenVisible, fullscreenGeometry;
+    bool returnToOptions;
     void invalidateFrame() {
         memset(previous_band,0xff,sizeof previous_band);
         memset(images,0,sizeof images);
@@ -175,6 +188,60 @@ class SupraLink: public bmw::PluginApp {
             if(control[i]>=0) close(control[i]);
             control[i]=-1;
         }
+    }
+    // Options > Color coding > Bar colors: the radio indicators follow the stored mode.
+    void barModels() {
+        for(unsigned m=0;m<barcolors::MODES;++m) updateModel(3630u+m,barcolors::current()==m);
+    }
+    bool barMenuShown(const bmw::Parcel& p) {
+        bool shown;
+        if(p.readBool(shown) && shown) barModels();
+        return true;
+    }
+    template<unsigned M> bool barColor(const bmw::Parcel&) {
+        if(!barcolors::save(barPreference,barTemporary,M)) {
+            trace_event("SupraLink could not save bar colors\n");
+            barModels();
+            return false;
+        }
+        barcolors::current()=M;
+        barModels();
+        topics.force=true;
+        if(dashboardVisible) refresh(milliseconds());
+        return true;
+    }
+    // Show STALE and Color coding > Colored values: checkboxes 3979 and 3980.
+    void valueModels() {
+        updateModel(3633u,valuedisplay::showStale());
+        updateModel(3634u,valuedisplay::colored());
+    }
+    template<unsigned FLAG> bool toggleValueDisplay(const bmw::Parcel&) {
+        const unsigned next=valuedisplay::current()^FLAG;
+        if(!valuedisplay::save(valuePreference,valueTemporary,next)) {
+            trace_event("SupraLink could not save the value display\n");
+            valueModels();
+            return false;
+        }
+        valuedisplay::current()=next;
+        valueModels();
+        topics.force=true;
+        if(dashboardVisible) refresh(milliseconds());
+        return true;
+    }
+    // Options > Peak markers: checkbox 3983.
+    void peakModels() { updateModel(3635u,peakmarkers::shown()); }
+    bool togglePeakMarkers(const bmw::Parcel&) {
+        const unsigned next=peakmarkers::shown()?0:1;
+        if(!peakmarkers::save(peakPreference,peakTemporary,next)) {
+            trace_event("SupraLink could not save peak markers\n");
+            peakModels();
+            return false;
+        }
+        peakmarkers::current()=next;
+        peakModels();
+        topics.force=true;
+        if(dashboardVisible) refresh(milliseconds());
+        return true;
     }
     void sendPage() {
         // One outstanding byte, acknowledged in the next collector snapshot.
@@ -312,6 +379,25 @@ class SupraLink: public bmw::PluginApp {
         }
         images[i]=resource;
     }
+    // A Home bar with the pointer of its drive peak at column cx. The key in
+    // images[] holds frame and column, so a plain image() sends again.
+    void markedImage(unsigned i,unsigned resource,int cx) {
+        if(cx<0 || cx>=homepeaks::WIDTH) { image(i,resource); return; }
+        const unsigned key=0x80000000u|resource<<8|unsigned(cx);
+        if(images[i]==key) return;
+        const expanded::Sprite *s=expanded::findSprite(resource);
+        if(!s || s->w!=homepeaks::WIDTH || s->h!=homepeaks::HEIGHT ||
+           !homeBar.unpack(expanded::packed+s->offset,s->length)) { image(i,resource); return; }
+        homepeaks::mark(homeBar.rows,cx);
+        const unsigned model=70+i;
+        if(fullscreen.active()) fullscreen.rgba(model,homepeaks::WIDTH,homepeaks::HEIGHT,homeBar.rows);
+        if(!fullscreenVisible) {
+            const unsigned size=homeBar.encode();
+            if(!size) return;
+            updateModel(model,bmw::Image(homeBar.png,size));
+        }
+        images[i]=key;
+    }
     void drawBoostArc() {
         const int degree=valid(BOOST)?step(data.value[BOOST],-14.5038,29.0076,270):-1;
         if(!boostArc.render(degree) && !boostArcNeedsPublish) return;
@@ -325,6 +411,14 @@ class SupraLink: public bmw::PluginApp {
         boostArcNeedsPublish=false;
     }
     bool fahrenheit(unsigned bit) const { return !(preferences.bits & (1u<<bit)); }
+    // The Fahrenheit/Celsius bit of a topic page (action 53): Oil & Cooling keeps the bit of
+    // the former Oil page, Intake its own; bit 9 of the former Coolant page is unused.
+    static unsigned unitBit(unsigned page) { return page==OIL_PAGE?8:page==INTAKE_PAGE?10:0; }
+    // Topic pages without their own bit (G meter) follow Units.
+    bool pageFahrenheit() const {
+        const unsigned bit=unitBit(unsigned(topics.page));
+        return bit?fahrenheit(bit):!barUnit();
+    }
     // A marker above a footer tab while one of its values is beyond a limit
     // (blinking) and afterwards until the tab is opened: steady after amber,
     // still blinking after red.
@@ -342,22 +436,20 @@ class SupraLink: public bmw::PluginApp {
     double pressure(double psi) const { return barUnit()?psi/14.5038:psi; }
     const char *psiUnit() const { return barUnit()?"bar":"PSI"; }
     bool stale(unsigned ch) const { return (topics.staleChannels & BIT(ch))!=0; }
+    // The STALE tag of a held reading, unless Options > Developers options > Show STALE is off.
+    bool staleTag(unsigned ch) const { return valuedisplay::showStale() && stale(ch); }
     void temp(unsigned label,unsigned ch,unsigned bit,unsigned band=5) {
         char s[48];
         const bool f=fahrenheit(bit);
         if(valid(ch)) snprintf(s,sizeof s,"%.0f^%s",f?data.value[ch]*1.8+32:data.value[ch],f?"F":"C");
         else snprintf(s,sizeof s,"--^%s",f?"F":"C");
-        text(label,s,band,stale(ch));
+        text(label,s,band,staleTag(ch));
     }
     void drawFrame(uint64_t now) {
         char s[48];
         image(7,barUnit()?5101:5100);
         image(FooterImage,topics.footerImage());
         select_tire_source(&data,&primary,&factory,now);
-        // Tire fallback can clear recent_tires in the display copy. The collector
-        // packet carries the DME transport for this page and subscription.
-        topics.pumpTransport=topics.page==2 && sentPage==2
-            ? topics::pumpTransport(primary,sentGeneration,now) : topics::PumpOffline;
         topics.staleChannels=hold.display(data,now);
         topics.bar=barUnit();
         if(valid(BOOST)) {
@@ -374,7 +466,7 @@ class SupraLink: public bmw::PluginApp {
                 view.pressure.value=view.pressure.valid?data.value[PRESSURE]:0;
                 view.rpm.value=view.rpm.valid?data.value[RPM]:0;
             }
-            if(topics.render(data,fahrenheit(7+topics.page),now,showMeter?&view:0)) {
+            if(topics.render(data,pageFahrenheit(),now,showMeter?&view:0)) {
                 if(fullscreen.active()) {
                     fullscreen.indexed(150,topics::WIDTH,topics::HEIGHT,topics.raw,topics::palette,0);
                 }
@@ -385,22 +477,23 @@ class SupraLink: public bmw::PluginApp {
             }
         }
         if(topics.page) return;
-        text(0,s,5,stale(BOOST));
+        text(0,s,5,staleTag(BOOST));
         if(peak.value) snprintf(s,sizeof s,barUnit()?"%.2f":"%.1f",pressure(peak.value));
         else snprintf(s,sizeof s,"--");
         text(1,s,3);
         if(valid(AFR)) snprintf(s,sizeof s,"%.1f",data.value[AFR]);
         else snprintf(s,sizeof s,"--");
-        text(2,s,5,stale(AFR));
+        text(2,s,5,staleTag(AFR));
         if(valid(PRESSURE)) snprintf(s,sizeof s,barUnit()?"%.2f":"%.1f",pressure(data.value[PRESSURE]));
         else snprintf(s,sizeof s,"--");
-        // Same limits as the topic pages: white while normal, colour when critical.
+        // Same limits as the topic pages: white while normal, colour when critical,
+        // white throughout with Options > Color coding > Colored values off.
         const topics::Values limitsView(data,0);
         const topics::Reading margin=limitsView.r[topics::OIL_PRESSURE_MARGIN];
-        text(17,s,valid(PRESSURE)?limits::oilPressure(data.value[PRESSURE],margin.ok,margin.value,5):5,
-             stale(PRESSURE));
-        temp(3,INTAKE,1,valid(INTAKE)?limits::intake(data.value[INTAKE],5):5);
-        temp(4,OUTSIDE,2,valid(OUTSIDE)?limits::outside(data.value[OUTSIDE],5):5);
+        text(17,s,valuedisplay::band(valid(PRESSURE)?limits::oilPressure(data.value[PRESSURE],margin.ok,margin.value,5):5),
+             staleTag(PRESSURE));
+        temp(3,INTAKE,1,valuedisplay::band(valid(INTAKE)?limits::intake(data.value[INTAKE],5):5));
+        temp(4,OUTSIDE,2,valuedisplay::band(valid(OUTSIDE)?limits::outside(data.value[OUTSIDE],5):5));
         if(tireSettings.mode==tires::Cold) snprintf(s,sizeof s,"COLD %s",psiUnit());
         else if(tireSettings.mode==tires::Warmed) snprintf(s,sizeof s,"WARMED UP %s",psiUnit());
         else s[0]=0;
@@ -426,19 +519,20 @@ class SupraLink: public bmw::PluginApp {
         for(unsigned i=0;i<3;++i) {
             const limits::Settings& lim=limits::current();
             const double hot=i==0?lim.oilHotC:i==1?lim.coolantHotC:lim.transHotC;
-            const double cold=limits::COLD_C;
             double v=data.value[OIL+i];
             unsigned band=valid(OIL+i)?limits::fluid(v,hot):0;
-            temp(5+i,OIL+i,3+i,band);
-            // Each zone has its own frames so the bar fill matches the number's colour.
-            unsigned frame=0;
-            if(valid(OIL+i)) frame=band==1?1+step(v,limits::COLD_SCALE_C,cold,9):
-                                   band==2?11+step(v,cold,hot,22):34+step(v,hot,hot+limits::HOT_SPAN_C,9);
-            image(3+i,51400+frame);
+            temp(5+i,OIL+i,3+i,valuedisplay::band(band));
+            // Each zone has its own frames so the bar matches the number's colour.
+            const unsigned frame=valid(OIL+i)?homepeaks::frame(v,hot):0;
+            const unsigned resource=barcolors::homeFrames(barcolors::current())+frame;
+            const drive::Peak highest=drive::Peak(drive::OIL_MAX+i);
+            if(peakmarkers::shown() && watch.has(highest))
+                markedImage(3+i,resource,homepeaks::tick(homepeaks::frame(watch.peak(highest),hot)));
+            else image(3+i,resource);
         }
         // A red warning on any tab takes over the shift lights until that tab is opened.
         if(watch.redAlert(now)) image(6,51600+(blinkOn(now)?13:15));
-        else image(6,51600+((preferences.bits&1)?(valid(RPM) && !stale(RPM)?lights(data.value[RPM],now):0):15));
+        else image(6,51600+(preferences.shiftLights()?(valid(RPM) && !stale(RPM)?lights(data.value[RPM],now):0):15));
     }
     void refresh(uint64_t now) {
         // Options takes focus without hiding the dashboard. Leave the factory menu
@@ -503,14 +597,16 @@ public:
               const bmw::Bundle& cfg,const bmw::Bundle& res)
        : PluginApp(d,n,a,b,v,cfg,res),child(-1),input(-1),watcher(0),streamGeneration(0),watching(false),sentPage(0),sentGeneration(0),load(),sentFullLoad(false),newGVisit(false),tireSettings(),focusedTireField(tires::NoField),tireState(0),used(0),pending(),primary(),
          tireChild(-1),tireInput(-1),tireUsed(0),tireRetry(0),tireCompleteAt(0),tirePending(),factory(),visible(false),preferences(),
-         generation(0),images(),pedals(),acceleration(accelerationChanged,this),meterSince(0),cdsFault(0),retry(0),peak(),data(),boostArcNeedsPublish(true),dashboardVisible(false),pageFramePending(false),hideAt(0),dashboardFocused(false),dashboardFocusKnown(false),fullscreenVisible(false),fullscreenGeometry(false),previous_text(),previous_band() {
+         generation(0),images(),pedals(),acceleration(accelerationChanged,this),meterSince(0),cdsFault(0),retry(0),peak(),data(),boostArcNeedsPublish(true),dashboardVisible(false),pageFramePending(false),hideAt(0),dashboardFocused(false),dashboardFocusKnown(false),fullscreenVisible(false),fullscreenGeometry(false),returnToOptions(false),previous_text(),previous_band() {
         control[0]=control[1]=-1; topics.watch=&watch;
         focusedLimit=warnings::NoField;
     }
     ~SupraLink() { onFinalize(); }
     bool onFinalize() {
         pedals.disconnect(*this); acceleration.disconnect(*this);
+        // A request already on the wire finishes on its own; only its result is dropped.
         pageFramePending=false; fullscreen.close(); dashboardVisible=false; dashboardFocused=false; dashboardFocusKnown=false; hideAt=0;
+        returnToOptions=false;
         visible=false; ++generation; stopChild(); stopTires(); reap();
 
         return true;
@@ -546,6 +642,12 @@ public:
         if(dashboardFocusKnown && focused==dashboardFocused) return true;
         dashboardFocusKnown=true;
         dashboardFocused=focused;
+        // Back from a direct Options child focuses the dashboard underneath
+        // the factory overlay. Restore it once, so its own Back exits normally.
+        if(focused && returnToOptions) {
+            returnToOptions=false;
+            triggerEvent(4401u);
+        }
         footerFocus.visibility(dashboardVisible && focused);
         if(dashboardVisible) {
             updateFullscreenWindow();
@@ -563,7 +665,7 @@ public:
             invalidateFrame();
             if(footerFocus.needsFocus(topics.page)) focusPage();
         }
-        if(!shown) { dashboardFocusKnown=false; dashboardFocused=false; }
+        if(!shown) { dashboardFocusKnown=false; dashboardFocused=false; returnToOptions=false; }
         updateFullscreenWindow();
         uint64_t now=milliseconds();
         if(dashboardVisible) {
@@ -623,7 +725,7 @@ public:
         if((previous==0)!=(page==0))
             for(unsigned i=0;i<7;++i) setProperty(320+i,3,bmw::Parcel(page==0));
         for(unsigned i=0;i<4;++i) {
-            const int owner=i<2?int(i)+1:3;
+            const int owner=i<2?int(OIL_PAGE):int(INTAKE_PAGE);
             if(previous==owner || page==owner) setProperty(360+i,3,bmw::Parcel(page==owner));
         }
         trace_event("SupraLink page changed\n");
@@ -681,21 +783,23 @@ public:
             refresh(now);
             return true;
         }
-        if(A && !footerFocus.enabled()) return true;
+        if(!footerFocus.enabled()) return true;
         if(A==13) {
-            if(topics.page>0 && topics.page<=3) {
-                preferences.bits^=1u<<(7+topics.page); save(); topics.force=true; refresh(now);
+            if(const unsigned bit=unitBit(unsigned(topics.page))) {
+                preferences.bits^=1u<<bit; save(); topics.force=true; refresh(now);
             }
             return true;
         }
         if(A>=8) {
-            const unsigned page=A==14?G_METER_PAGE:A-8;
+            // The former Coolant action (50) opens the combined Oil & Cooling page.
+            const unsigned page=A==8?OVERVIEW_PAGE:A<=10?OIL_PAGE:A==11?INTAKE_PAGE:
+                                A==12?IGNITION_PAGE:G_METER_PAGE;
             footerFocus.takeFocus();
             select(page);
             focusPage();
             return true;
         }
-        if(A && topics.page) return true;
+        if(topics.page) return true;
         if(A==7) {
             select_tire_source(&data,&primary,&factory,now);
             const uint64_t held=hold.display(data,now);
@@ -705,8 +809,18 @@ public:
         refresh(now);
         return true;
     }
+    bool toggleShiftLights(const bmw::Parcel&) {
+        const bool saved=preferences.toggle(DashboardPreferences::ShiftLights,prefs,prefsTemporary);
+        updateModel(3636u,preferences.shiftLights());
+        if(!saved) {
+            trace_event("SupraLink could not save shift-light preference\n");
+            return false;
+        }
+        if(dashboardVisible) refresh(milliseconds());
+        return true;
+    }
     bool toggleFullscreen(const bmw::Parcel&) {
-        const bool saved=preferences.toggleFullscreen(prefs,prefsTemporary);
+        const bool saved=preferences.toggle(DashboardPreferences::Fullscreen,prefs,prefsTemporary);
         updateModel(153u,preferences.fullscreen());
         if(!saved) {
             trace_event("SupraLink could not save fullscreen preference\n");
@@ -738,10 +852,26 @@ public:
             for(unsigned mode=0;mode<3;++mode)
                 updateModel(3110+mode,mode==(unsigned)tireSettings.mode);
             unsigned base=tireState-Pressure;
-            for(unsigned axle=0;axle<2;++axle)
+            for(unsigned axle=0;axle<2;++axle) {
                 setProperty(base+23+axle,3,bmw::Parcel(tireSettings.mode!=tires::Off));
+                char text[64];
+                tires::pressureSummary(text,sizeof text,tireSettings,axle);
+                updateModel(3152u+axle,bmw::BasicString<char>(text));
+            }
         }
         tireSummary(tireSettings,failed);
+    }
+    // An editor can stay visible in its parent's preview across Back and reentry.
+    // Focus identifies the active menu before the dismissed gauge's final press.
+    template<unsigned State> bool tireStateFocus(const bmw::Parcel& p) {
+        bool gained;
+        if(!p.readBool(gained)) return false;
+        if(gained) {
+            tireState=State;
+            focusedTireField=tires::NoField;
+            resetTireMenu();
+        }
+        return true;
     }
     template<unsigned State> bool tireVisibility(const bmw::Parcel& p) {
         bool shown;
@@ -844,10 +974,13 @@ public:
     // but Warning limits regains its focus before the press that Back then
     // delivers to the gauge it left. Dropping the pending turn here keeps that
     // press from saving it, and both lists open neutral again.
-    bool limitsFocus(const bmw::Parcel& p) {
+    template<bool WarningLimits> bool optionsGroupFocus(const bmw::Parcel& p) {
         bool gained;
         if(!p.readBool(gained)) return false;
-        if(gained) { limitEditor.cancel(); clearList(2); clearList(4); }
+        if(gained) {
+            returnToOptions=true;
+            if(WarningLimits) { limitEditor.cancel(); clearList(2); clearList(4); }
+        }
         return true;
     }
     template<unsigned Field> bool limitFocus(const bmw::Parcel& p) {
@@ -864,7 +997,7 @@ public:
         int value,detents;
         if(!p.readInt32(value) || !limitKnob.observe(Field,value,detents)) return false;
         // A press without a pending turn saves nothing, so the press that Back
-        // delivers after limitsFocus() changes no limit.
+        // delivers after Warning limits regains focus changes no limit.
         focusedLimit=Field;
         if(Confirm) {
             limits::Settings next=limits::current();
@@ -895,10 +1028,14 @@ public:
     bool onInit() {
         tireSettings=tires::load(profilePreference);
         limits::current()=warnings::load(limitPreference);
+        barcolors::current()=barcolors::load(barPreference);
+        valuedisplay::current()=valuedisplay::load(valuePreference);
+        peakmarkers::current()=peakmarkers::load(peakPreference);
         limitText(1,"Choose limits to change");
         limitText(2,"Turn to change, press to save");
         limitText(4,"Turn to change, press to save");
         preferences.load(prefs);
+        updateModel(3636u,preferences.shiftLights());
         peak.setMetric(barUnit());
         updateModel(153u,preferences.fullscreen());
         typedef bmw::Delegate<bool,const EventMap&> MapHandler;
@@ -908,18 +1045,17 @@ public:
         addHandlerWithMap(100,1,focusHandler);
         typedef bmw::Delegate<bool,const bmw::Parcel&> Handler;
         Handler h; h.m_obj=this;
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::toggleShiftLights>;
+        addHandler(40,h);
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::toggleFullscreen>;
         addHandler(63,h);
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::visibility>;
         addHandler(100,11,h);
 #define REGISTER(bit) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::action<bit> >; addHandler(40+bit,h)
-        REGISTER(0); REGISTER(1); REGISTER(2); REGISTER(3); REGISTER(4); REGISTER(5); REGISTER(6); REGISTER(7);
+        REGISTER(1); REGISTER(2); REGISTER(3); REGISTER(4); REGISTER(5); REGISTER(6); REGISTER(7);
         REGISTER(8); REGISTER(9); REGISTER(10); REGISTER(11); REGISTER(12); REGISTER(13); REGISTER(14);
         REGISTER(15); REGISTER(16);
 #undef REGISTER
-        // Units submenu visibility (both dashboards) -> refresh the radio indicator.
-        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::unitsMenuShown>;
-        addHandler(3700,11,h);
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::connectionMenuShown>;
         addHandler(4150,11,h);
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::chooseConnection<DashboardPreferences::Automatic> >;
@@ -929,7 +1065,26 @@ public:
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::chooseConnection<DashboardPreferences::EnetOnly> >;
         addHandler(4162,h);
         connectionModels();
-#define TIRE_STATE(id) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::tireVisibility<id> >; addHandler(id,11,h)
+        // Options > Color coding > Bar colors: radio buttons 3976-3978, submenu 3970.
+#define BAR(m) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::barColor<m> >; addHandler(3976+m,h)
+        BAR(0); BAR(1); BAR(2);
+#undef BAR
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::barMenuShown>;
+        addHandler(3970,11,h);
+        barModels();
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::toggleValueDisplay<valuedisplay::ShowStale> >;
+        addHandler(3981,h);
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::toggleValueDisplay<valuedisplay::ColoredValues> >;
+        addHandler(3982,h);
+        valueModels();
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::togglePeakMarkers>;
+        addHandler(3984,h);
+        peakModels();
+        // Units submenu visibility (both dashboards) -> refresh the radio indicator.
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::unitsMenuShown>;
+        addHandler(3700,11,h);
+#define TIRE_STATE(id) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::tireVisibility<id> >; addHandler(id,11,h); \
+                       h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::tireStateFocus<id> >; addHandler(id,1,h)
         TIRE_STATE(3200); TIRE_STATE(3201); TIRE_STATE(3202); TIRE_STATE(3203); TIRE_STATE(3204);
 #undef TIRE_STATE
 #define TIRE_GAUGE(slot,field) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::tireGauge<slot,field,false> >; addHandler(4020+slot,h); \
@@ -951,7 +1106,12 @@ public:
         addHandler(3901,11,h);
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::limitVisibility<4> >;
         addHandler(3902,11,h);
-        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::limitsFocus>;
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::optionsGroupFocus<false> >;
+        addHandler(4260,1,h);  // Tire profile
+        addHandler(3700,1,h);  // Units
+        addHandler(3985,1,h);  // Color coding
+        addHandler(4270,1,h);  // Developers options
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::optionsGroupFocus<true> >;
         addHandler(3900,1,h);
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::restoreLimits>;
         addHandler(3961,h);
@@ -961,10 +1121,10 @@ public:
         TIRE_CHOICE(0); TIRE_CHOICE(1); TIRE_CHOICE(2); TIRE_CHOICE(3); TIRE_CHOICE(4);
 #undef TIRE_CHOICE
 #define FOCUS(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::focus<i> >; addHandler(350+i,1,h)
-        FOCUS(0); FOCUS(1); FOCUS(2); FOCUS(3); FOCUS(4); FOCUS(5);
+        FOCUS(0); FOCUS(1); FOCUS(2); FOCUS(3); FOCUS(4);
 #undef FOCUS
 #define ROTARY(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::rotarySelect<i> >; addHandler(2480+i,h)
-        ROTARY(0); ROTARY(1); ROTARY(2); ROTARY(3); ROTARY(4); ROTARY(5);
+        ROTARY(0); ROTARY(1); ROTARY(2); ROTARY(3); ROTARY(4);
 #undef ROTARY
         ++generation; schedule(); return true;
     }

@@ -9,7 +9,11 @@ python3 -B supralink/test_footer_layout.py
 python3 -B supralink/test_rhmi_art.py
 python3 -B supralink/test_tire_menu.py
 python3 -B supralink/test_limit_menu.py
+python3 -B supralink/test_bar_menu.py
+python3 -B supralink/test_value_menu.py
+python3 -B supralink/test_peak_menu.py
 python3 -B supralink/test_ignition_art.py
+python3 -B supralink/test_oil_cooling_art.py
 python3 -B supralink/test_footer_icons.py
 flags=(-O2 -std=c99 -Wall -Wextra -Werror)
 cc "${flags[@]}" -pthread -DMOST_HOST -Isrc -Itests supralink/collector.c supralink/factory_tire_worker.c src/gauge_core.c src/diag_link.c src/most/*.c tests/fake_most_env.c tests/fake_dsi.c tests/fake_dme.c -lm -o "$out/host-worker"
@@ -29,6 +33,10 @@ c++ -std=gnu++98 -O2 -Wall -Wextra -Werror -I"$base/assets/generated" supralink/
 "$out/test-tire-editor"
 c++ -std=gnu++98 -O2 -Wall -Wextra -Werror -I"$base/assets/generated" supralink/test_limit_settings.cpp -o "$out/test-limit-settings"
 "$out/test-limit-settings"
+c++ -std=gnu++98 -O2 -Wall -Wextra -Werror supralink/test_bar_colors.cpp -o "$out/test-bar-colors"
+"$out/test-bar-colors"
+c++ -std=gnu++98 -O2 -Wall -Wextra -Werror supralink/test_value_display.cpp -o "$out/test-value-display"
+"$out/test-value-display"
 c++ -std=gnu++98 -O2 -Wall -Wextra -Werror supralink/test_drive_watch.cpp -o "$out/test-drive-watch"
 "$out/test-drive-watch"
 c++ -std=gnu++98 -O2 -Wall -Wextra -Werror supralink/test_full_load.cpp -o "$out/test-full-load"
@@ -50,3 +58,5 @@ c++ -std=gnu++98 -O2 -Wall -Wextra -Werror -I"$base/assets/generated" supralink/
 python3 -B supralink/fullscreen_art.py "$base/installer/payload/BoostDeck" "$out/fullscreen_atlas.inc"
 c++ -std=c++17 -O2 -Wall -Wextra -Werror -I"$out" -I"$base/assets/generated" supralink/test_fullscreen.cpp -lz -o "$out/test-fullscreen"
 "$out/test-fullscreen"
+c++ -std=c++17 -O2 -Wall -Wextra -Werror -I"$out" -I"$base/assets/generated" supralink/test_peak_markers.cpp -lz -o "$out/test-peak-markers"
+"$out/test-peak-markers"

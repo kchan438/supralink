@@ -1,7 +1,4 @@
-"""Draw the Ignition cylinder in the six dashboard footers.
-
-Usage (Python with Pillow):  python3 footer_icons.py
-"""
+"""Render dashboard navigation glyphs into every footer state."""
 from pathlib import Path
 
 from PIL import Image, ImageDraw
@@ -11,7 +8,7 @@ from footer_layout import BUTTON_WIDTH, ICON_SIZE, TAB_ACTIONS, button_left
 ART = Path(__file__).with_name("artwork")
 WIDTH, ICON_TOP = 1172, 9
 IDLE, SELECTED = (128, 149, 158, 255), (120, 223, 255, 255)
-IGNITION_TAB = 4
+IGNITION_TAB = 3
 
 
 def _mask(draw, scale):
@@ -39,7 +36,12 @@ def _cylinder(d, s):
     d.line(at(14, top + 5.5, 14, 27.5), fill=255, width=2 * s)
 
 
-ICONS = {IGNITION_TAB: (_cylinder, 8)}
+def _oil_cooling_mask():
+    with Image.open(ART / "oil-cooling-mask.png") as icon:
+        return icon.copy()
+
+
+ICONS = {1: _oil_cooling_mask, IGNITION_TAB: lambda: _mask(_cylinder, 8)}
 
 
 def icon_left(tab):
@@ -48,13 +50,13 @@ def icon_left(tab):
 
 def draw_icons(footer, page):
     """Replace the generated icons in the footer image of one page."""
-    for tab, (shape, scale) in ICONS.items():
+    for tab, get_mask in ICONS.items():
         left = icon_left(tab)
         # The tab's background: the highlight fill on its own page, else the bar.
         ground = footer.getpixel((left + ICON_SIZE // 2, 7) if tab == page else (left - 30, ICON_TOP + 14))
         ImageDraw.Draw(footer).rectangle((left - 1, ICON_TOP - 1, left + ICON_SIZE, ICON_TOP + ICON_SIZE), fill=ground)
         glyph = Image.new("RGBA", (ICON_SIZE, ICON_SIZE), SELECTED if tab == page else IDLE)
-        glyph.putalpha(_mask(shape, scale))
+        glyph.putalpha(get_mask())
         footer.alpha_composite(glyph, (left, ICON_TOP))
     return footer
 

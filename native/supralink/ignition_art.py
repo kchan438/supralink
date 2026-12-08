@@ -1,4 +1,4 @@
-"""Generate artwork/page-4.png and the page-4 slots in artwork/layout.json.
+"""Generate artwork/page-3.png and the page-3 slots in artwork/layout.json.
 
 Cylinder Ignition shows a table with one row per cylinder: the angle, a bar of
 the deviation from the median, the deviation now and its minimum this drive.
@@ -60,7 +60,7 @@ def slots():
 def write_layout():
     path = ART / "layout.json"
     pages = json.loads(path.read_text(encoding="utf-8"))
-    pages[3] = slots()
+    pages[2] = slots()
     text = "[\n" + ",\n".join(" [\n" + ",\n".join("  " + json.dumps(row) for row in page) + "\n ]"
                               for page in pages) + "\n]\n"
     path.write_bytes(text.encode())
@@ -97,7 +97,7 @@ def draw(fonts):
         assert TIMING_X + caption.getlength(text) < VALUE_X - 8 or row[1] == "worst", text
     for y in RULES:
         d.line((TIMING_X, y, VALUE_RIGHT, y), fill=EDGE)
-    out = ART / "page-4.png"
+    out = ART / "page-3.png"
     im.save(out)
     return out
 
