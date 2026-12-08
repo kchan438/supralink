@@ -11,7 +11,7 @@ HERE = Path(__file__).resolve().parent
 class IgnitionArtTest(unittest.TestCase):
     def test_layout_matches_generator(self):
         pages = json.loads((HERE / "artwork/layout.json").read_text(encoding="utf-8"))
-        self.assertEqual(pages[3], ignition_art.slots())
+        self.assertEqual(pages[2], ignition_art.slots())
 
     def test_slot_kinds_are_drawn_by_the_renderer(self):
         source = (HERE / "topic_screen.h").read_text(encoding="utf-8")

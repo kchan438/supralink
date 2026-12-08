@@ -1,6 +1,6 @@
 # SupraLink installer
 
-Installs the six-page SupraLink dashboard for NBTevo_T24081I and the 1280 × 480 panel. SupraLink uses its historical BoostDeck plugin directory.
+Installs the five-page SupraLink dashboard for NBTevo_T24081I and the 1280 × 480 panel. SupraLink uses its historical BoostDeck plugin directory.
 
 ## Prepare for an offline installation
 

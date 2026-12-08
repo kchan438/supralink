@@ -27,8 +27,8 @@ inline void number(char* text,unsigned capacity,double n,int decimals,bool sign=
 struct Values {
     Reading r[KEY_COUNT],median,deviation[6];
     Values(const snapshot& s,uint64_t comparable,uint64_t stale=0) {
-        static const int channelsForKey[]={PRESSURE,-1,-1,OIL,::RPM,COOLANT,RADIATOR,-1,-1,
-            PUMP_TARGET,PUMP_ACTUAL,PUMP_AMPS,INTAKE,OUTSIDE,-1,MANIFOLD,
+        static const int channelsForKey[]={PRESSURE,-1,-1,OIL,::RPM,COOLANT,RADIATOR,-1,RADIATOR_FAN_REQUEST,
+            TURBO_PUMP_TARGET,TURBO_PUMP_ACTUAL,TURBO_PUMP_CURRENT,INTAKE,OUTSIDE,-1,MANIFOLD,
             CYL1,CYL2,CYL3,CYL4,CYL5,CYL6,IGN_OUTPUT,IGN_ACTUAL,IGN_TARGET};
         for(int i=0;i<KEY_COUNT;++i) {
             int ch=channelsForKey[i];
@@ -44,13 +44,6 @@ struct Values {
             double engine=toF(r[COOLANT_TEMP_F].value),rad=toF(r[RADIATOR_OUTLET_TEMP].value);
             double delta=engine-rad;
             r[COOLANT_RADIATOR_DELTA]=Reading(delta/1.8,true,r[COOLANT_TEMP_F].stale || r[RADIATOR_OUTLET_TEMP].stale);
-            if(r[WATER_PUMP_TARGET].ok && r[WATER_PUMP_ACTUAL].ok && r[WATER_PUMP_CURRENT].ok && (s.valid&BIT(SPEED))) {
-                double target=r[WATER_PUMP_TARGET].value,actual=r[WATER_PUMP_ACTUAL].value;
-                r[COOLING_WORKLOAD_INDEX]=Reading(scale(engine,200,235)*35+scale(rad,180,225)*20+
-                    (1-scale(delta,8,35))*15+scale(target>actual?target:actual,90,220)*15+
-                    scale(r[WATER_PUMP_CURRENT].value,10,35)*10+scale(engine,205,230)*(1-scale(s.value[SPEED],10,55))*5,
-                    true,(stale&page_channels(2))!=0);
-            }
         }
         if(r[INTAKE_TEMP].ok && r[AMBIENT_TEMP].ok)
             r[HEAT_SOAK_DELTA]=Reading(r[INTAKE_TEMP].value-r[AMBIENT_TEMP].value,true,r[INTAKE_TEMP].stale || r[AMBIENT_TEMP].stale);

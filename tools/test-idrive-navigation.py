@@ -17,7 +17,7 @@ from PIL import Image, ImageChops, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[1]
 NATIVE = ROOT / "native/supralink"
-PAGES = ("Overview", "Oil", "Cooling", "Intake", "Ignition", "G Meter")
+PAGES = ("Overview", "Oil & Cooling", "Intake", "Ignition", "G Meter")
 
 
 @dataclass(frozen=True)
@@ -28,9 +28,9 @@ class Layout:
     footer_y: int
 
 
-# Physical positions measured on F32 1280 x 480 screen captures.
-STANDARD = Layout("standard", (181, 67, 1223, 423), (488, 574, 660, 745, 831, 915), 443)
-FULL = Layout("fullscreen", (0, 0, 1280, 430), (377, 483, 587, 693, 797, 902), 455)
+# Five-tab centers projected onto the standard and fullscreen F32 canvases.
+STANDARD = Layout("standard", (181, 67, 1223, 423), (531, 617, 702, 787, 873), 443)
+FULL = Layout("fullscreen", (0, 0, 1280, 430), (430, 535, 640, 745, 850), 455)
 HOME_CAPTION = (558, 23, 615, 48)  # AFR on both Overview backplates
 TOPIC_CAPTION = (28, 20, 385, 50)
 
@@ -220,24 +220,24 @@ class Guest:
     def exercise(self, layout, start):
         # Every tab must receive its own tap from a different page. Change
         # direction across the strip so a one-page swipe cannot imitate a tap.
-        targets = [(start + offset) % len(PAGES) for offset in (2, 5, 1, 4, 3, 0)]
-        offsets = ((-7, 0), (0, -4), (7, 0), (0, 4), (-5, 3), (5, -3))
+        targets = [(start + offset) % len(PAGES) for offset in (2, 4, 1, 3, 0)]
+        offsets = ((-7, 0), (0, -4), (7, 0), (0, 4), (-5, 3))
         for target, offset in zip(targets, offsets):
             self.tap(layout, target, offset)
             self.page(f"{layout.name}-tap-{target}", layout, target)
         self.body_focus(layout, start)
-        direction = 1 if start < 5 else -1
+        direction = 1 if start < len(PAGES) - 1 else -1
         self.key("next" if direction == 1 else "prev")
         self.page(layout.name + "-knob-out", layout, start + direction)
         self.key("prev" if direction == 1 else "next")
         self.page(layout.name + "-knob-return", layout, start)
-        delta, forward, reverse = (1, "next", "prev") if start <= 3 else (-1, "prev", "next")
+        delta, forward, reverse = (1, "next", "prev") if start <= len(PAGES) - 3 else (-1, "prev", "next")
         self.key(forward, forward, reverse, delay=100)
         self.page(layout.name + "-knob-reversal", layout, start + delta)
         self.options(layout)
         self.key("back")
         self.page(layout.name + "-options-back", layout, start + delta)
-        reopen_page = 5 if start < 4 else 1
+        reopen_page = len(PAGES) - 1 if start != len(PAGES) - 1 else 1
         self.tap(layout, reopen_page)
         self.page(layout.name + "-before-exit", layout, reopen_page)
         self.key("back")

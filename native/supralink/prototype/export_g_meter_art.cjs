@@ -19,7 +19,7 @@ async function exportBackplate() {
                 '#pressureFill,#pressureTick,image[y="429"]').forEach(node => node.remove());
             document.getElementById('turnLabel').textContent = 'Last completed turn';
         });
-        await page.locator('#dashboard').screenshot({path: path.resolve(__dirname, '../artwork/page-5.png')});
+        await page.locator('#dashboard').screenshot({path: path.resolve(__dirname, '../artwork/page-4.png')});
     } finally {
         await browser.close();
     }

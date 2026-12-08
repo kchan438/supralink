@@ -411,6 +411,14 @@ class SupraLink: public bmw::PluginApp {
         boostArcNeedsPublish=false;
     }
     bool fahrenheit(unsigned bit) const { return !(preferences.bits & (1u<<bit)); }
+    // The Fahrenheit/Celsius bit of a topic page (action 53): Oil & Cooling keeps the bit of
+    // the former Oil page, Intake its own; bit 9 of the former Coolant page is unused.
+    static unsigned unitBit(unsigned page) { return page==OIL_PAGE?8:page==INTAKE_PAGE?10:0; }
+    // Topic pages without their own bit (G meter) follow Units.
+    bool pageFahrenheit() const {
+        const unsigned bit=unitBit(unsigned(topics.page));
+        return bit?fahrenheit(bit):!barUnit();
+    }
     // A marker above a footer tab while one of its values is beyond a limit
     // (blinking) and afterwards until the tab is opened: steady after amber,
     // still blinking after red.
@@ -442,10 +450,6 @@ class SupraLink: public bmw::PluginApp {
         image(7,barUnit()?5101:5100);
         image(FooterImage,topics.footerImage());
         select_tire_source(&data,&primary,&factory,now);
-        // Tire fallback can clear recent_tires in the display copy. The collector
-        // packet carries the DME transport for this page and subscription.
-        topics.pumpTransport=topics.page==2 && sentPage==2
-            ? topics::pumpTransport(primary,sentGeneration,now) : topics::PumpOffline;
         topics.staleChannels=hold.display(data,now);
         topics.bar=barUnit();
         if(valid(BOOST)) {
@@ -462,7 +466,7 @@ class SupraLink: public bmw::PluginApp {
                 view.pressure.value=view.pressure.valid?data.value[PRESSURE]:0;
                 view.rpm.value=view.rpm.valid?data.value[RPM]:0;
             }
-            if(topics.render(data,fahrenheit(7+topics.page),now,showMeter?&view:0)) {
+            if(topics.render(data,pageFahrenheit(),now,showMeter?&view:0)) {
                 if(fullscreen.active()) {
                     fullscreen.indexed(150,topics::WIDTH,topics::HEIGHT,topics.raw,topics::palette,0);
                 }
@@ -600,6 +604,7 @@ public:
     ~SupraLink() { onFinalize(); }
     bool onFinalize() {
         pedals.disconnect(*this); acceleration.disconnect(*this);
+        // A request already on the wire finishes on its own; only its result is dropped.
         pageFramePending=false; fullscreen.close(); dashboardVisible=false; dashboardFocused=false; dashboardFocusKnown=false; hideAt=0;
         returnToOptions=false;
         visible=false; ++generation; stopChild(); stopTires(); reap();
@@ -720,7 +725,7 @@ public:
         if((previous==0)!=(page==0))
             for(unsigned i=0;i<7;++i) setProperty(320+i,3,bmw::Parcel(page==0));
         for(unsigned i=0;i<4;++i) {
-            const int owner=i<2?int(i)+1:3;
+            const int owner=i<2?int(OIL_PAGE):int(INTAKE_PAGE);
             if(previous==owner || page==owner) setProperty(360+i,3,bmw::Parcel(page==owner));
         }
         trace_event("SupraLink page changed\n");
@@ -780,13 +785,15 @@ public:
         }
         if(!footerFocus.enabled()) return true;
         if(A==13) {
-            if(topics.page>0 && topics.page<=3) {
-                preferences.bits^=1u<<(7+topics.page); save(); topics.force=true; refresh(now);
+            if(const unsigned bit=unitBit(unsigned(topics.page))) {
+                preferences.bits^=1u<<bit; save(); topics.force=true; refresh(now);
             }
             return true;
         }
         if(A>=8) {
-            const unsigned page=A==14?G_METER_PAGE:A-8;
+            // The former Coolant action (50) opens the combined Oil & Cooling page.
+            const unsigned page=A==8?OVERVIEW_PAGE:A<=10?OIL_PAGE:A==11?INTAKE_PAGE:
+                                A==12?IGNITION_PAGE:G_METER_PAGE;
             footerFocus.takeFocus();
             select(page);
             focusPage();
@@ -1049,6 +1056,15 @@ public:
         REGISTER(8); REGISTER(9); REGISTER(10); REGISTER(11); REGISTER(12); REGISTER(13); REGISTER(14);
         REGISTER(15); REGISTER(16);
 #undef REGISTER
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::connectionMenuShown>;
+        addHandler(4150,11,h);
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::chooseConnection<DashboardPreferences::Automatic> >;
+        addHandler(4160,h);
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::chooseConnection<DashboardPreferences::MostOnly> >;
+        addHandler(4161,h);
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::chooseConnection<DashboardPreferences::EnetOnly> >;
+        addHandler(4162,h);
+        connectionModels();
         // Options > Color coding > Bar colors: radio buttons 3976-3978, submenu 3970.
 #define BAR(m) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::barColor<m> >; addHandler(3976+m,h)
         BAR(0); BAR(1); BAR(2);
@@ -1067,15 +1083,6 @@ public:
         // Units submenu visibility (both dashboards) -> refresh the radio indicator.
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::unitsMenuShown>;
         addHandler(3700,11,h);
-        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::connectionMenuShown>;
-        addHandler(4150,11,h);
-        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::chooseConnection<DashboardPreferences::Automatic> >;
-        addHandler(4160,h);
-        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::chooseConnection<DashboardPreferences::MostOnly> >;
-        addHandler(4161,h);
-        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::chooseConnection<DashboardPreferences::EnetOnly> >;
-        addHandler(4162,h);
-        connectionModels();
 #define TIRE_STATE(id) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::tireVisibility<id> >; addHandler(id,11,h); \
                        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::tireStateFocus<id> >; addHandler(id,1,h)
         TIRE_STATE(3200); TIRE_STATE(3201); TIRE_STATE(3202); TIRE_STATE(3203); TIRE_STATE(3204);
@@ -1114,10 +1121,10 @@ public:
         TIRE_CHOICE(0); TIRE_CHOICE(1); TIRE_CHOICE(2); TIRE_CHOICE(3); TIRE_CHOICE(4);
 #undef TIRE_CHOICE
 #define FOCUS(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::focus<i> >; addHandler(350+i,1,h)
-        FOCUS(0); FOCUS(1); FOCUS(2); FOCUS(3); FOCUS(4); FOCUS(5);
+        FOCUS(0); FOCUS(1); FOCUS(2); FOCUS(3); FOCUS(4);
 #undef FOCUS
 #define ROTARY(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::rotarySelect<i> >; addHandler(2480+i,h)
-        ROTARY(0); ROTARY(1); ROTARY(2); ROTARY(3); ROTARY(4); ROTARY(5);
+        ROTARY(0); ROTARY(1); ROTARY(2); ROTARY(3); ROTARY(4);
 #undef ROTARY
         ++generation; schedule(); return true;
     }

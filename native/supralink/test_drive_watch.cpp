@@ -41,54 +41,55 @@ static void checkMargin() {
     watch.observe(read(1100,RPM,0));
     watch.observe(read(1150,PRESSURE,0));
     assert(!watch.has(drive::MARGIN_MIN));
-    assert(watch.band(1,1200)==0);
+    assert(watch.band(OIL_PAGE,1200)==0);
     // A pressure read with engine speed from the same moment gives one margin.
     watch.observe(read(2000,PRESSURE,60));
     watch.observe(read(2100,RPM,3000));
     const double floor=limits::oilPressureFloor(3000,100);
     assert(watch.has(drive::MARGIN_MIN) && watch.peak(drive::MARGIN_MIN)==60-floor);
-    assert(watch.band(1,2100)==0);
+    assert(watch.band(OIL_PAGE,2100)==0);
     watch.observe(read(3000,RPM,3000));
     watch.observe(read(3100,PRESSURE,floor+2));
-    assert(watch.peak(drive::MARGIN_MIN)==2 && watch.band(1,3100)==3);
+    assert(watch.peak(drive::MARGIN_MIN)==2 && watch.band(OIL_PAGE,3100)==3);
     assert(watch.lowestMarginPressure()==floor+2);
     // Pressure and engine speed too far apart are no pair.
     watch.observe(read(5000,PRESSURE,floor-6));
     assert(watch.peak(drive::MARGIN_MIN)==2);
     watch.observe(read(5300,RPM,3000));
     assert(watch.peak(drive::MARGIN_MIN)==-6 && watch.lowestMarginPressure()==floor-6);
-    assert(watch.band(1,5300)==4);
+    assert(watch.band(OIL_PAGE,5300)==4);
 }
 
 static void checkMarkers() {
     drive::Watch watch;
     bool blink=true;
-    assert(watch.marker(2,1000,blink)==0 && !blink);
+    // Hot coolant marks Oil & Cooling.
+    assert(watch.marker(OIL_PAGE,1000,blink)==0 && !blink);
     watch.observe(read(1000,COOLANT,121,1));
-    assert(watch.band(2,1000)==4 && watch.redAlert(1000));
-    assert(watch.marker(2,1000,blink)==4 && blink);
+    assert(watch.band(OIL_PAGE,1000)==4 && watch.redAlert(1000));
+    assert(watch.marker(OIL_PAGE,1000,blink)==4 && blink);
     // Back in range: a red marker keeps blinking, and Overview keeps its red
     // strip, until the tab is opened.
     watch.observe(read(3000,COOLANT,98,1));
-    assert(watch.band(2,3000)==0 && watch.redAlert(3000));
-    assert(watch.marker(2,3000,blink)==4 && blink);
-    assert(watch.marker(2,3000+60000,blink)==4 && blink && watch.redAlert(3000+60000));
-    watch.seen(2);
-    assert(watch.marker(2,3000,blink)==0 && !watch.redAlert(3000));
+    assert(watch.band(OIL_PAGE,3000)==0 && watch.redAlert(3000));
+    assert(watch.marker(OIL_PAGE,3000,blink)==4 && blink);
+    assert(watch.marker(OIL_PAGE,3000+60000,blink)==4 && blink && watch.redAlert(3000+60000));
+    watch.seen(OIL_PAGE);
+    assert(watch.marker(OIL_PAGE,3000,blink)==0 && !watch.redAlert(3000));
     // An old reading is no current warning, but it was latched.
     watch.observe(read(4000,INTAKE,60,1));
-    assert(watch.band(3,4000)==3);
-    assert(watch.band(3,4000+drive::expiry(INTAKE)+1)==0);
+    assert(watch.band(INTAKE_PAGE,4000)==3);
+    assert(watch.band(INTAKE_PAGE,4000+drive::expiry(INTAKE)+1)==0);
     // An amber marker stays steady and does not light the red strip.
-    assert(watch.marker(3,4000+drive::expiry(INTAKE)+1,blink)==3 && !blink);
+    assert(watch.marker(INTAKE_PAGE,4000+drive::expiry(INTAKE)+1,blink)==3 && !blink);
     assert(!watch.redAlert(4000+drive::expiry(INTAKE)+1));
     // Cold fluids are no warning; gearbox heat marks Home.
     watch.observe(read(5000,OIL,30,2));
-    assert(watch.band(1,5000)==0);
+    assert(watch.band(OIL_PAGE,5000)==0);
     watch.observe(read(5000,TRANS,125,2));
-    assert(watch.band(0,5000)==4);
+    assert(watch.band(OVERVIEW_PAGE,5000)==4);
     // Tabs without limits have no marker.
-    assert(watch.marker(5,5000,blink)==0 && watch.marker(6,5000,blink)==0);
+    assert(watch.marker(G_METER_PAGE,5000,blink)==0);
 }
 
 static snapshot sweep(uint64_t t,uint64_t comparable,const double deviation[6],unsigned page=1) {
@@ -104,24 +105,24 @@ static void checkIgnition() {
     drive::Watch watch;
     const double calm[6]={.2,-.4,.1,0,.3,-.2};
     watch.observe(sweep(1000,63,calm));
-    assert(watch.hasRetard(1) && watch.retard(1)==-.4 && watch.band(4,1000)==0);
+    assert(watch.hasRetard(1) && watch.retard(1)==-.4 && watch.band(IGNITION_PAGE,1000)==0);
     // An unconfirmed large deviation (not comparable) is never kept.
     const double knock[6]={.2,-6.4,.1,0,.3,-.2};
     watch.observe(sweep(2000,63&~2u,knock));
     assert(watch.retard(1)==-.4);
     watch.observe(sweep(2100,63,knock));
-    assert(watch.retard(1)==-6.4 && watch.band(4,2100)==4);
+    assert(watch.retard(1)==-6.4 && watch.band(IGNITION_PAGE,2100)==4);
     // Each sweep counts once; later snapshots repeat its comparison.
     snapshot repeat=sweep(2100,63,knock);
     repeat.time=2150;
     watch.observe(repeat);
-    assert(watch.band(4,2150)==4);
-    assert(watch.band(4,2100+drive::ALERT_MS+1)==0);
+    assert(watch.band(IGNITION_PAGE,2150)==4);
+    assert(watch.band(IGNITION_PAGE,2100+drive::ALERT_MS+1)==0);
     // The knock is over, but the warning stays until Ignition is opened.
     bool blink;
-    assert(watch.marker(4,2100+drive::ALERT_MS+1,blink)==4 && blink);
+    assert(watch.marker(IGNITION_PAGE,2100+drive::ALERT_MS+1,blink)==4 && blink);
     assert(watch.redAlert(2100+drive::ALERT_MS+1));
-    watch.seen(4);
+    watch.seen(IGNITION_PAGE);
     assert(!watch.redAlert(2100+drive::ALERT_MS+1));
     // The most negative value stays for the drive.
     watch.observe(sweep(9000,63,calm));
@@ -147,8 +148,16 @@ static void checkBarPeaks() {
     watch.observe(read(1700,MANIFOLD,3,3));
     assert(watch.peak(drive::RPM_MAX)==6400 && watch.peak(drive::OUTSIDE_MAX)==21);
     assert(watch.peak(drive::MANIFOLD_MAX)==17.2);
+    watch.observe(read(2000,TURBO_PUMP_ACTUAL,0,OIL_PAGE));
+    assert(watch.has(drive::PUMP_MAX) && watch.peak(drive::PUMP_MAX)==0);
+    assert(!watch.has(drive::FAN_REQUEST_MAX));
+    watch.observe(read(2100,RADIATOR_FAN_REQUEST,42.5,OIL_PAGE));
+    watch.observe(read(2200,RADIATOR_FAN_REQUEST,24,OIL_PAGE));
+    watch.observe(read(2300,TURBO_PUMP_ACTUAL,120,OIL_PAGE));
+    assert(watch.peak(drive::FAN_REQUEST_MAX)==42.5);
+    assert(watch.peak(drive::PUMP_MAX)==120);
     watch.reset();
-    assert(!watch.has(drive::RPM_MAX) && !watch.has(drive::OUTSIDE_MAX) && !watch.has(drive::MANIFOLD_MAX));
+    assert(!watch.has(drive::RPM_MAX) && !watch.has(drive::FAN_REQUEST_MAX) && !watch.has(drive::PUMP_MAX));
 }
 
 int main() {

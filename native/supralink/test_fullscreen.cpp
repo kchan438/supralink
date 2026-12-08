@@ -248,7 +248,7 @@ static int footerButtonAt(bool fullscreen, int screenX, int screenY) {
     const int y = screenY * 540 / 480 - 62;
     int hit = -1;
     for (const expanded::ButtonBounds& button : expanded::buttonBounds) {
-        if (button.id < 350 || button.id > 355) continue;
+        if (button.id < 350 || button.id > 354) continue;
         const unsigned* r = fullscreen ? button.fullscreen : button.standard;
         if (x >= int(r[0]) && x < int(r[0] + r[2]) &&
             y >= int(r[1]) && y < int(r[1] + r[3])) {
@@ -259,21 +259,23 @@ static int footerButtonAt(bool fullscreen, int screenX, int screenY) {
     return hit;
 }
 
-static const int fullscreenIconX[] = {377,483,587,693,797,902};
+// Five tab centers on the F32 1280 x 480 panel,
+// as in tools/test-idrive-navigation.py.
+static const int fullscreenIconX[] = {430,535,640,745,850};
 
 static void checkFooterTapTargets(bool fullscreen) {
     // Screen coordinates measured on the visible icons, independently of the
     // generated RHMI hitboxes. A fingertip can land off-center on any icon.
-    const int standardX[] = {488,574,660,745,831,915};
+    const int standardX[] = {531,617,702,787,873};
     const int* centers = fullscreen ? fullscreenIconX : standardX;
     const int row = fullscreen ? 455 : 443;
-    for (int page = 0; page < 6; ++page) {
+    for (int page = 0; page < 5; ++page) {
         const int target = 350 + page;
         for (int dx : {-16, 0, 16})
             for (int dy : {-10, 0, 10})
                 assert(footerButtonAt(fullscreen, centers[page] + dx, row + dy) == target);
         assert(footerButtonAt(fullscreen, centers[page], row - 32) == -1);
-        if (page < 5) {
+        if (page < 4) {
             const int boundary = (centers[page] + centers[page + 1]) / 2;
             assert(footerButtonAt(fullscreen, boundary - 3, row) == target);
             assert(footerButtonAt(fullscreen, boundary + 3, row) == target + 1);
@@ -285,13 +287,13 @@ int main() {
     checkFullscreenPreference();
     checkFooterTapTargets(false);
     checkFooterTapTargets(true);
-    // Glyph centers measured on the live 1280 x 480 fullscreen dashboard.
+    // Glyph centers projected onto the 1280 x 480 fullscreen dashboard.
     unsigned checked=0;
     assert(expanded::boundsProperties[0]==20 && expanded::boundsProperties[1]==21);
     for(const expanded::ButtonBounds& button : expanded::buttonBounds) {
-        if(button.id<350 || button.id>355) continue;
+        if(button.id<350 || button.id>354) continue;
         const unsigned page=button.id-350;
-        assert(button.standard[0]==322+96*page && button.standard[1]==413);
+        assert(button.standard[0]==370+96*page && button.standard[1]==413);
         // RHMI first offsets into the ID6 canvas, then scales it to the CID.
         const unsigned *r=button.fullscreen;
         const int centerX=(180+r[0]+r[2]/2)*1280/1440;
@@ -299,7 +301,7 @@ int main() {
         assert(abs(centerX-fullscreenIconX[page])<=2 && abs(centerY-455)<=2);
         checked|=1u<<page;
     }
-    assert(checked==0x3f);
+    assert(checked==0x1f);
     expanded::FooterFocus footer;
     assert(!footer.selects(0)); // initial selection may precede dashboard entry
     footer.visibility(true);
@@ -378,9 +380,9 @@ int main() {
     touch(102,3,510,245); assert(v.swipePage(1)==2);
     touch(100,5,500,240); touch(102,5,630,245); assert(v.swipePage(2)==1);
     touch(100,5,500,240); touch(102,5,630,245); assert(v.swipePage(0)==0);
-    touch(100,5,500,240); touch(102,5,370,245); assert(v.swipePage(4)==5);
-    touch(100,5,500,240); touch(102,5,370,245); assert(v.swipePage(5)==5);
-    touch(100,5,500,240); touch(102,5,630,245); assert(v.swipePage(5)==4);
+    touch(100,5,500,240); touch(102,5,370,245); assert(v.swipePage(3)==4);
+    touch(100,5,500,240); touch(102,5,370,245); assert(v.swipePage(4)==4); // G Meter is last
+    touch(100,5,500,240); touch(102,5,630,245); assert(v.swipePage(4)==3);
     touch(100,5,500,240); touch(102,5,505,242); assert(v.swipePage(2)==2);
     touch(100,5,500,240); touch(102,5,550,330); assert(v.swipePage(2)==2);
     touch(100,5,500,240); touch(100,6,550,240);
@@ -412,11 +414,11 @@ int main() {
     }
     assert(!std::memcmp(artPixel(818,191),"\xfa\xfa\xfa\xff",4));
     v.present(40); assert(posts==1);
-    // The selected G Meter icon is part of the native footer sprite. Check
-    // the actual fullscreen framebuffer so a missing sixth sprite fails here.
-    v.image(151,52005);
+    // The selected G Meter icon (the fifth tab) is part of the native footer
+    // sprite. Check the actual fullscreen framebuffer so a missing sprite fails here.
+    v.image(151,52004);
     v.present(60); assert(posts==2);
-    assert(!std::memcmp(artPixel(825,423),"\xff\xdf\x78\xff",4));
+    assert(!std::memcmp(artPixel(777,423),"\xff\xdf\x78\xff",4));
     // A Home bar with its peak pointer arrives as RGBA rows (markedImage in
     // plugin.cpp); a later image() of the same sprite replaces it again.
     v.image(73,51450); v.present(61);
@@ -450,7 +452,7 @@ int main() {
     boost_arc::Renderer arc;
     arc.render(270);
     v.indexed(70,boost_arc::WIDTH,boost_arc::HEIGHT,arc.raw,boost_arc::palette,0);
-    v.image(151,52005); v.present(70);
+    v.image(151,52004); v.present(70);
     // At maximum boost the top of the dial is blue. An invalid sample
     // clears the overlay and reveals the track again on the same surface.
     assert(!std::memcmp(artPixel(197,47),"\xfa\xa9\x00\xff",4));
@@ -458,17 +460,17 @@ int main() {
     v.indexed(70,boost_arc::WIDTH,boost_arc::HEIGHT,arc.raw,boost_arc::palette,0);
     v.present(72);
     assert(!std::memcmp(artPixel(197,47),"\x2d\x25\x0d\xff",4));
-    assert(!std::memcmp(artPixel(825,423),"\xff\xdf\x78\xff",4));
+    assert(!std::memcmp(artPixel(777,423),"\xff\xdf\x78\xff",4));
     assert(frame[panelHeight-1][panelWidth*4-1]==255);
 
-    const int detents[]={0,1,2,3,4,5,4,3,4,3,2,1,0};
+    const int detents[]={0,1,2,3,4,3,4,3,2,1,0};
     for(unsigned n=0;n<sizeof detents/sizeof *detents;++n) {
         v.image(151,52000+detents[n]);
         v.present(73+n);
-        for(int tab=0;tab<6;++tab) {
+        for(int tab=0;tab<5;++tab) {
             bool blue=false;
             // Read the displayed glyph, excluding the rounded selector.
-            for(int y=409;y<437;++y) for(int x=332+96*tab;x<360+96*tab;++x)
+            for(int y=409;y<437;++y) for(int x=380+96*tab;x<408+96*tab;++x)
                 if(!std::memcmp(artPixel(x,y),"\xff\xdf\x78\xff",4)) blue=true;
             assert(blue==(tab==detents[n]));
         }

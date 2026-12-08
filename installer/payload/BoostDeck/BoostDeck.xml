@@ -31,7 +31,6 @@
       <raAction id="2482" />
       <raAction id="2483" />
       <raAction id="2484" />
-      <raAction id="2485" />
       <raAction id="4020" />
       <raAction id="4040" />
       <raAction id="4021" />
@@ -196,7 +195,6 @@
       <focusEvent id="2502" target="352" />
       <focusEvent id="2503" target="353" />
       <focusEvent id="2504" target="354" />
-      <focusEvent id="2505" target="355" />
     </events>
     <hmiStates>
       <hmiState id="100" text="SupraLink" disableCursorLink="true">
@@ -564,7 +562,7 @@
           </image>
           <button id="350" action="48" selectAction="2480" text=" ">
             <properties>
-              <property id="20" value="322" />
+              <property id="20" value="370" />
               <property id="21" value="413" />
               <property id="9" value="96" />
               <property id="10" value="46" />
@@ -573,43 +571,34 @@
           </button>
           <button id="351" action="49" selectAction="2481" text=" ">
             <properties>
-              <property id="20" value="418" />
+              <property id="20" value="466" />
               <property id="21" value="413" />
               <property id="9" value="96" />
               <property id="10" value="46" />
               <property id="25" value="1" />
             </properties>
           </button>
-          <button id="352" action="50" selectAction="2482" text=" ">
+          <button id="352" action="51" selectAction="2482" text=" ">
             <properties>
-              <property id="20" value="514" />
+              <property id="20" value="562" />
               <property id="21" value="413" />
               <property id="9" value="96" />
               <property id="10" value="46" />
               <property id="25" value="1" />
             </properties>
           </button>
-          <button id="353" action="51" selectAction="2483" text=" ">
+          <button id="353" action="52" selectAction="2483" text=" ">
             <properties>
-              <property id="20" value="610" />
+              <property id="20" value="658" />
               <property id="21" value="413" />
               <property id="9" value="96" />
               <property id="10" value="46" />
               <property id="25" value="1" />
             </properties>
           </button>
-          <button id="354" action="52" selectAction="2484" text=" ">
+          <button id="354" action="54" selectAction="2484" text=" ">
             <properties>
-              <property id="20" value="706" />
-              <property id="21" value="413" />
-              <property id="9" value="96" />
-              <property id="10" value="46" />
-              <property id="25" value="1" />
-            </properties>
-          </button>
-          <button id="355" action="54" selectAction="2485" text=" ">
-            <properties>
-              <property id="20" value="802" />
+              <property id="20" value="754" />
               <property id="21" value="413" />
               <property id="9" value="96" />
               <property id="10" value="46" />
@@ -681,20 +670,20 @@
           </button>
           <button id="360" action="53" text=" ">
             <properties>
-              <property id="20" value="710" />
-              <property id="21" value="20" />
-              <property id="9" value="474" />
-              <property id="10" value="189" />
+              <property id="20" value="36" />
+              <property id="21" value="201" />
+              <property id="9" value="568" />
+              <property id="10" value="52" />
               <property id="2" value="false" />
               <property id="3" value="false" />
             </properties>
           </button>
           <button id="361" action="53" text=" ">
             <properties>
-              <property id="20" value="36" />
-              <property id="21" value="20" />
-              <property id="9" value="615" />
-              <property id="10" value="386" />
+              <property id="20" value="616" />
+              <property id="21" value="93" />
+              <property id="9" value="568" />
+              <property id="10" value="106" />
               <property id="2" value="false" />
               <property id="3" value="false" />
             </properties>
