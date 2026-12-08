@@ -1,11 +1,4 @@
-"""Draw SupraLink's own footer icons into artwork/footer-0..6.png.
-
-The footers come from the approved Qt pages (prototype/export_native.py). Two
-tab icons are drawn here instead, in the stroke weight and colours of the
-others: the cylinder of Cylinder Ignition (a liner with spark plug, spark,
-piston and connecting rod) and the engine control unit chip of MHD+. Every
-footer shows every tab, so each icon goes into all seven footers, highlighted
-in the footer of its own tab.
+"""Draw the Ignition cylinder in the six dashboard footers.
 
 Usage (Python with Pillow):  python3 footer_icons.py
 """
@@ -18,7 +11,7 @@ from footer_layout import BUTTON_WIDTH, ICON_SIZE, TAB_ACTIONS, button_left
 ART = Path(__file__).with_name("artwork")
 WIDTH, ICON_TOP = 1172, 9
 IDLE, SELECTED = (128, 149, 158, 255), (120, 223, 255, 255)
-IGNITION_TAB, MHD_TAB = 4, 6
+IGNITION_TAB = 4
 
 
 def _mask(draw, scale):
@@ -46,17 +39,7 @@ def _cylinder(d, s):
     d.line(at(14, top + 5.5, 14, 27.5), fill=255, width=2 * s)
 
 
-def _chip(d, s):
-    d.rounded_rectangle((7 * s, 7 * s, 21 * s, 21 * s), radius=2 * s, outline=255, width=2 * s)
-    d.rectangle((11 * s, 11 * s, 17 * s, 17 * s), fill=255)
-    for p in (10, 14, 18):
-        d.line((2 * s, p * s, 7 * s, p * s), fill=255, width=2 * s)
-        d.line((21 * s, p * s, 26 * s, p * s), fill=255, width=2 * s)
-        d.line((p * s, 2 * s, p * s, 7 * s), fill=255, width=2 * s)
-        d.line((p * s, 21 * s, p * s, 26 * s), fill=255, width=2 * s)
-
-
-ICONS = {IGNITION_TAB: (_cylinder, 8), MHD_TAB: (_chip, 4)}
+ICONS = {IGNITION_TAB: (_cylinder, 8)}
 
 
 def icon_left(tab):

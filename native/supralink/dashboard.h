@@ -10,14 +10,11 @@ enum channel { BOOST, RPM, PEDAL, BRAKE, AFR, INTAKE, OUTSIDE, OIL, COOLANT, TRA
                PRESSURE, RADIATOR, PUMP_TARGET, PUMP_ACTUAL, PUMP_AMPS, SPEED, MANIFOLD, CYL1, CYL2, CYL3, CYL4, CYL5, CYL6, IGN_OUTPUT, IGN_ACTUAL, IGN_TARGET, TURBO_PUMP_FEEDBACK, TURBO_PUMP_TARGET, CHANNELS };
 #define BIT(ch) ((uint64_t)1 << (ch))
 #define WHEEL_BITS ((uint64_t)255 << FL_P)
-/* MHD_PAGE: the plugin asks the collector for the Overview set there (its
- * engine speed gates Max Cooling), so the collector loop needs no new page. */
-enum { G_METER_PAGE = 5, MHD_PAGE = 6, LAST_PAGE = MHD_PAGE };
+enum { G_METER_PAGE = 5 };
 static inline uint64_t page_channels(unsigned page) {
     switch(page) {
     case 0: return BIT(BOOST)|BIT(RPM)|BIT(AFR)|BIT(PRESSURE)|BIT(INTAKE)|
                    BIT(OUTSIDE)|BIT(OIL)|BIT(COOLANT)|BIT(TRANS)|WHEEL_BITS;
-    case MHD_PAGE: return BIT(RPM);
     case 1: return BIT(PRESSURE)|BIT(RPM)|BIT(OIL);
     case 2: return BIT(COOLANT)|BIT(RADIATOR)|BIT(PUMP_TARGET)|BIT(PUMP_ACTUAL)|BIT(PUMP_AMPS)|BIT(SPEED)|
                    BIT(TURBO_PUMP_FEEDBACK)|BIT(TURBO_PUMP_TARGET);

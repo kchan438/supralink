@@ -16,7 +16,6 @@ static const char *installer_host(char host[16]);
 
 #define COUNT(a) (sizeof(a)/sizeof((a)[0]))
 int run_factory_tires(int parent);
-int run_mhd(const struct diag_link_cfg *base, const char *control);
 
 enum { DME_TIMEOUT_MS=650, CHASSIS_TIMEOUT_MS=150, CHASSIS_RETRY_MS=10000, HSFZ_PROBE_INTERVAL_MS=30000 };
 enum { COLLECT_RETRY=-1, COLLECT_STOP, COLLECT_RESTORED, COLLECT_CHASSIS_FAILED };
@@ -633,13 +632,6 @@ int main(int argc,char **argv) {
     cfg.host="127.0.0.1";
 #endif
 #endif
-    /* One explicit MHD+ request, then exit. The telemetry loop below stays read-only. */
-    if(argc==3 && !strcmp(argv[1],"--mhd")) {
-#ifdef SUPRALINK_INSTALLER_GATEWAY
-        cfg.host=installer_host(host);
-#endif
-        return run_mhd(&cfg,argv[2]);
-    }
     struct page_subscription subscription={0};
     unsigned link_generation=0,disabled_groups=0;
     struct hsfz_probe probe={0};

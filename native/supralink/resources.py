@@ -12,11 +12,6 @@ from footer_layout import BUTTON_GAP, BUTTON_WIDTH, TAB_ACTIONS, button_left
 from readout_art import AMBER, BLUE, CAPTION, GREEN, LAYOUT, RED, WHITE, export_atlas
 from tire_menu import add_tire_menus
 from limit_menu import add_limit_menus
-from mhd_art import TILES as MHD_TILES
-
-# Tile, radiobutton and message names, in mhd_controls order (mhd_view.h).
-MHD_NAMES = ("Map 1", "Map 2", "Map 3", "Map 4", "Max Cooling off", "Max Cooling on",
-             "Exhaust flap auto", "Exhaust flap open", "Exhaust flap closed")
 
 W, H = 1172, 400
 BG, PANEL, EDGE, TRACK = "#000000", "#010303", "#175363", "#0D252D"
@@ -54,14 +49,8 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
     ET.SubElement(ET.SubElement(entry,"properties"),"property",id="23",value="2")
     actions = ET.SubElement(app,"actions")
     ET.SubElement(actions,"hmiAction",id="10",target="100")
-    for i in range(18):
+    for i in range(17):
         ET.SubElement(actions,"raAction",id=str(40+i))
-    # MHD+ requests from the Options radiobuttons (3800-3808) and tile presses
-    # on the page (3810-3816), which the plugin resolves to a request.
-    for i in range(len(MHD_NAMES)):
-        ET.SubElement(actions,"raAction",id=str(3800+i))
-    for i in range(len(MHD_TILES)):
-        ET.SubElement(actions,"raAction",id=str(3810+i))
     models = ET.SubElement(app,"models")
     # The J29 theme draws an extended link from the native cursor. Keep the
     # tab focusable, and let the dashboard artwork indicate the active page.
@@ -233,12 +222,6 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
         props=component("button",360+j,*box,action="53",text=" ")
         ET.SubElement(props,"property",id="2",value="false")
         ET.SubElement(props,"property",id="3",value="false")
-    # MHD+ tiles take touches on their page only; the plugin shows them there.
-    # ID6 ignores components after the 60th of a state, which caps the tiles at seven.
-    for j,box in enumerate(MHD_TILES):
-        props=component("button",370+j,*box,action=str(3810+j),text=" ")
-        ET.SubElement(props,"property",id="2",value="false")
-        ET.SubElement(props,"property",id="3",value="false")
     from fullscreen_art import add_view
     add_view(app)
     add_tire_menus(app)
@@ -251,18 +234,6 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
                                         ("3601", "3721", "55", "Metric")):
         ET.SubElement(models, "raBoolModel", id=model)
         ET.SubElement(choices, "radiobutton", id=widget, model=model, action=action, text=name)
-    # MHD+ controls for the controller: the status line, then one radiobutton
-    # per request. Each indicator shows the last value the DME accepted.
-    ET.SubElement(actions, "hmiAction", id="3760", target="3750")
-    ET.SubElement(opts, "button", id="3761", action="3760", text="MHD+ controls")
-    mhd = ET.SubElement(app.find("hmiStates"), "hmiState", id="3750", parentId="100", text="MHD+ controls")
-    mhd_items = ET.SubElement(mhd, "components")
-    ET.SubElement(models, "raDataModel", id="3620", modelType="Richtext")
-    ET.SubElement(mhd_items, "label", id="3780", model="3620")
-    for i, name in enumerate(MHD_NAMES):
-        ET.SubElement(models, "raBoolModel", id=str(3610+i))
-        ET.SubElement(mhd_items, "radiobutton", id=str(3770+i), model=str(3610+i),
-                      action=str(3800+i), text=name)
     add_limit_menus(app)
     if len(components) > 60:
         raise ValueError(f"ID6 handles only 60 dashboard components, not {len(components)}")

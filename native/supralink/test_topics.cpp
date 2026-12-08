@@ -98,12 +98,12 @@ static void check_rotary_frames() {
     // A native footer press can jump directly between any two pages. Check
     // each pair in both directions, including the first frame after the press.
     uint64_t now=1500;
-    for(int from=0;from<=LAST_PAGE;++from) {
+    for(int from=0;from<=G_METER_PAGE;++from) {
         tabs.select(from,++now);
         check_selected_frame(tabs,s,from,now);
         tabs.select(from,++now);
         assert(!check_selected_frame(tabs,s,from,now)); // same tab, unchanged frame
-        for(int to=from+1;to<=LAST_PAGE;++to) {
+        for(int to=from+1;to<=G_METER_PAGE;++to) {
             tabs.select(to,++now);
             assert(check_selected_frame(tabs,s,to,now));
             tabs.select(from,++now);
@@ -300,7 +300,7 @@ static void check_peaks_and_markers() {
     assert(!display.render(empty,false,1200));
     capture("host-peak-oil.png",display.encode(),display);
 
-    const unsigned marker=(w*(topics::HEIGHT-3))+266+96*2+8+24;
+    const unsigned marker=(w*(topics::HEIGHT-3))+314+96*2+8+24;
     display.markers[2]=4;
     assert(display.render(empty,false,1300) && display.next[marker]==display.ink(4));
     assert(!display.render(empty,false,1301));
@@ -394,37 +394,6 @@ static void check_ignition_table() {
     assert(count_band(display,target->x,target->y,target->width,36,5)>40);
     display.staleChannels=0;
 }
-// The MHD+ page marks the last accepted value per group and a pending request,
-// and repaints when the request state or engine speed changes.
-static void check_mhd() {
-    snapshot s={}; put(&s,::RPM,812);
-    mhdui::View v=mhdui::idle();
-    screen.select(MHD_PAGE,7000);
-    screen.draw(s,true,7000,0,&v);
-    capture("host-mhd-idle.png",screen.draw(s,true,7350,0,&v));
-    assert(!screen.draw(s,true,7360,0,&v));
-    const int w=topics::WIDTH;
-    const topics::mhd::Box map3=topics::mhd::tiles[2], on=topics::mhd::tiles[4], flap=topics::mhd::tiles[5];
-    assert(screen.next[(map3.y+8)*w+map3.x+8]!=screen.ink(2,4));
-
-    mhdui::sending(v,2);
-    assert(screen.draw(s,true,7400,0,&v));
-    assert(screen.next[(map3.y+40)*w+map3.x+3]==screen.ink(3)); // pending: amber ring
-    mhd_result r={{'M','H'},2,MHD_ACCEPTED,0,{0,0,0}};
-    mhdui::apply(v,r);
-    r.control=5; mhdui::apply(v,r);
-    mhdui::sending(v,7);
-    capture("host-mhd-active.png",screen.draw(s,true,7500,0,&v));
-    assert(!screen.draw(s,true,7501,0,&v));
-    assert(screen.next[(map3.y+8)*w+map3.x+8]==screen.ink(2,4)); // accepted: green fill
-    assert(screen.next[(map3.y+40)*w+map3.x+3]==screen.ink(2));
-    assert(screen.next[(on.y+8)*w+on.x+8]==screen.ink(2,4));
-    assert(screen.next[(flap.y+40)*w+flap.x+3]==screen.ink(3));
-    put(&s,::RPM,2400);
-    assert(screen.draw(s,true,7600,0,&v));
-    assert(!screen.draw(s,true,7601,0,&v));
-}
-
 static void check_pump_diagnostics() {
     static topics::DashboardScreen display;
     snapshot s={};
@@ -560,8 +529,7 @@ int main() {
     check_slide(s,5100,false);
     capture("host-home-overlay.png",screen.draw(s,true,5500));
     check_meter();
-    check_mhd();
     check_interrupted_slide(s);
     check_rotary_frames();
-    puts("PASS: five detail layouts, G-meter markers and data loss, MHD+ request states, pressure and cooling models, direct dashboard navigation and both slide directions");
+    puts("PASS: five detail layouts, G-meter markers and data loss, pressure and cooling models, direct dashboard navigation and both slide directions");
 }
