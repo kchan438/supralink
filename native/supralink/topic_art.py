@@ -49,6 +49,14 @@ def export(out, font):
     g_indices=Image.open(ART/"page-4.png").convert("RGB").quantize(
         palette=g_reference,dither=Image.Dither.NONE).tobytes()
     code+=array("background4",zlib.compress(g_indices.translate(opaque),9))
+    # The G meter tints these disc bands inside the reach area.
+    from g_meter_art import BANDS
+    bands=[]
+    for _,rgb in BANDS:
+        index=Image.new("RGB",(1,1),rgb).quantize(palette=g_reference,dither=Image.Dither.NONE).getpixel((0,0))
+        assert tuple(palette[3*index:3*index+3])==rgb and opaque[index]==index, rgb
+        bands.append(index)
+    code+="enum {{ METER_BAND_OUTER={}, METER_BAND_MIDDLE={}, METER_BAND_INNER={} }};\n".format(*bands)
     code+='static const Backplate art[]={{0,0},'+','.join(
         f'{{background{i},sizeof background{i}}}' for i in range(1,5))+'};\n'
     face=ImageFont.truetype(font,64)

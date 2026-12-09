@@ -112,29 +112,52 @@ static void check_rotary_frames() {
     }
 }
 static void check_meter() {
+    using namespace topics::meter;
     snapshot s={}; gm::View v={};
-    v.lateral.set(.78); v.longitudinal.set(.46); v.rpm.set(5850); v.pressure.set(62.4);
-    v.lastSide=-1; v.lastRpm.set(4620); v.lastPressure.set(38.1);
-    v.peak[0].set(-1.10,-.64); v.peak[1].set(-1.11,.39);
-    v.peak[2].set(.8,-.98); v.peak[3].set(1.13,.40);
-    v.held[gm::Left].set(.99); v.held[gm::Right].set(1.02);
-    v.held[gm::Brake].set(.92); v.held[gm::Accel].set(.30);
-    v.trail[0].set(1.13,.40); v.trail[1].set(.78,.46); v.trailCount=2;
+    v.lateral.set(.42); v.longitudinal.set(-.31); v.rpm.set(3960); v.pressure.set(52.4);
+    v.lastSide=-1; v.lastRpm.set(4850); v.lastPressure.set(38.6);
+    v.held[gm::Left].set(.82); v.held[gm::Right].set(.79);
+    v.held[gm::Brake].set(.71); v.held[gm::Accel].set(.36);
+    v.extreme[gm::Left].set(.95); v.extreme[gm::Right].set(.88);
+    v.extreme[gm::Brake].set(1.05); v.extreme[gm::Accel].set(.45); v.combined.set(1.08);
+    // 0.6 g in every direction, 1.05 g around braking, 0.95 g left, 0.88 g right.
+    for(unsigned k=0;k<gm::Sectors;++k)
+        v.reach[k]=k>=50 && k<=58?1.05f:k>=33 && k<=39?.95f:k<=3 || k>=69?.88f:.6f;
     screen.select(G_METER_PAGE,6000);
     assert(screen.page==G_METER_PAGE);
     screen.draw(s,true,6000,&v);
     capture("host-g-meter.png",screen.draw(s,true,6350,&v));
     assert(!screen.draw(s,true,6360,&v));
-    // Center (198,200), 1.5 g outer ring. Forward acceleration appears below center.
-    assert(screen.next[239*topics::WIDTH+263]==screen.ink(1));
-    assert(screen.next[110*topics::WIDTH+264]==screen.ink(3));
-    v.longitudinal.set(-.46);
+    const int w=topics::WIDTH;
+    const double c30=cos(30*M_PI/180), s30=sin(30*M_PI/180), c280=cos(280*M_PI/180), s280=sin(280*M_PI/180);
+    // Inside the area the disc bands take the area colour; outside they stay.
+    const Pixel in=project(.3*c30,.3*s30), out=project(1.2*c30,1.2*s30);
+    const Pixel braking=project(.9*c280,.9*s280), beyond=project(1.2*c280,1.2*s280);
+    assert(screen.next[in.y*w+in.x]==screen.ink(1,4) && screen.next[braking.y*w+braking.x]==screen.ink(1,4));
+    assert(screen.next[out.y*w+out.x]==topics::METER_BAND_OUTER);
+    assert(screen.next[beyond.y*w+beyond.x]==topics::METER_BAND_OUTER);
+    // The live dot. Brake (negative longitudinal) is drawn above the centre.
+    const Pixel live=project(.42,-.31);
+    assert(live.y<CenterY && screen.next[live.y*w+live.x]==screen.ink(5));
+    // Lateral fills right of zero in blue, longitudinal braking left of zero in red.
+    const topics::Slot lat=axisBar(RowTop+8), lon=axisBar(RowTop+RowPitch+8);
+    const int zero=screen.rowX(lat,.5);
+    assert(screen.next[(lat.y+7)*w+lat.x+zero+10]==screen.ink(1));
+    assert(screen.next[(lon.y+7)*w+lon.x+zero-10]==screen.ink(4));
+    assert(screen.next[(lon.y+7)*w+lon.x+zero+10]==topics::TRACK_INDEX);
+    v.longitudinal.set(.31);
     assert(screen.draw(s,true,6400,&v));
-    assert(screen.next[161*topics::WIDTH+263]==screen.ink(1));
-    v.lateral.valid=v.longitudinal.valid=v.pressure.valid=v.rpm.valid=false; v.trailCount=0;
+    assert(screen.next[(lon.y+7)*w+lon.x+zero+10]==screen.ink(2));
+    // Without live values the dot goes; the area stays.
+    v.lateral.valid=v.longitudinal.valid=v.pressure.valid=v.rpm.valid=false;
     capture("host-g-meter-loss.png",screen.draw(s,true,6410,&v));
-    assert(screen.next[161*topics::WIDTH+263]!=screen.ink(1));
-    assert(screen.next[110*topics::WIDTH+264]==screen.ink(3));
+    assert(screen.next[live.y*w+live.x]==screen.ink(1,4));
+    assert(screen.next[in.y*w+in.x]==screen.ink(1,4));
+    // An empty area leaves the backplate's disc.
+    for(unsigned k=0;k<gm::Sectors;++k) v.reach[k]=0;
+    assert(screen.draw(s,true,6420,&v));
+    assert(screen.next[in.y*w+in.x]==topics::METER_BAND_INNER);
+    assert(screen.next[braking.y*w+braking.x]==topics::METER_BAND_MIDDLE);
     screen.select(IGNITION_PAGE,6500); assert(screen.page==IGNITION_PAGE && screen.direction==-1);
 }
 static void check_common_timing_ramp() {
@@ -243,16 +266,23 @@ static void check_stale_pressure() {
     assert(display.render(s,true,3000,&view));
     display.staleChannels=BIT(PRESSURE);
     assert(display.render(s,true,3001,&view));
-    assert(count_band(display,714,63,237,76,3)>80);
-    assert(!count_band(display,955,63,178,76,3));
-    display.bar=true;
-    assert(display.render(s,true,3002,&view));
-    capture("host-g-meter-metric-stale.png",display.encode(),display);
-    view.pressure.set(29.0076); view.lastPressure=view.pressure;
-    assert(display.render(s,true,3003,&view));
-    assert(display.next[151*topics::WIDTH+850]==display.ink(1));
-    assert(display.next[144*topics::WIDTH+855]==display.ink(3));
-    assert(display.next[151*topics::WIDTH+860]!=display.ink(1));
+    {
+        using namespace topics::meter;
+        assert(count_band(display,NowX,OilTop,NowW,36,3)>40);      // STALE in place of PSI
+        assert(!count_band(display,RpmX,RpmBase-22,126,30,3));     // the engine speed is fresh
+        display.bar=true;
+        assert(display.render(s,true,3002,&view));
+        capture("host-g-meter-metric-stale.png",display.encode(),display);
+        view.pressure.set(29.0076); view.lastPressure=view.pressure;   // 2.00 bar
+        assert(display.render(s,true,3003,&view));
+        // At 2 bar the pressure fills a third of the 0-6 bar track; the last
+        // turn minimum sets its amber tick there.
+        const topics::Slot p={G_METER_PAGE,topics::ROWBAR,0,BarX,OilTop+8,BarW,BarH,0,topics::BAR_SCALE_TOP_PSI};
+        const int third=display.rowX(p,1/3.), w=topics::WIDTH;
+        assert(display.next[(p.y+7)*w+p.x+third-4]==display.ink(1));
+        assert(display.next[(p.y+7)*w+p.x+third+4]==topics::TRACK_INDEX);
+        assert(display.next[(p.y-2)*w+p.x+third]==display.ink(3));
+    }
 }
 // The lowest row of a slot with a pixel in band, or -1.
 static int lowest_band(const topics::Screen& display,const topics::Slot& s,int h,int band) {
@@ -405,11 +435,12 @@ static void check_value_display() {
     view.pressure.set(12); view.rpm.set(750);
     display.select(G_METER_PAGE,2000,topics::Immediate);
     assert(display.render(s,true,2000,&view));
-    assert(count_band(display,714,63,237,76,3)>80);
+    using topics::meter::NowX; using topics::meter::OilTop; using topics::meter::NowW;
+    assert(count_band(display,NowX,OilTop,NowW,36,3)>40);
     valuedisplay::current()=valuedisplay::ColoredValues;
     display.force=true;
     assert(display.render(s,true,2001,&view));
-    assert(!count_band(display,714,63,237,76,3));
+    assert(!count_band(display,NowX,OilTop,NowW,36,3));
 
     valuedisplay::current()=valuedisplay::Default;
     barcolors::current()=barcolors::Default;

@@ -1,4 +1,5 @@
 #include <assert.h>
+#include <math.h>
 #include <stdio.h>
 #include "g_meter.h"
 
@@ -29,16 +30,74 @@ static void records() {
     gm::View v=at(m,1000);
     assert(v.held[gm::Left].valid && v.held[gm::Left].value==.8);
     assert(v.held[gm::Accel].value==.5 && !v.held[gm::Right].valid);
-    bool found=false;
-    for(unsigned i=0;i<4;++i) if(v.peak[i].valid && v.peak[i].lat==-1.3 && v.peak[i].lon==.5) found=true;
-    assert(found && v.trailCount>1);
+    assert(v.extreme[gm::Left].value==1.3 && v.extreme[gm::Accel].value==.5);
+    assert(!v.extreme[gm::Right].valid && !v.extreme[gm::Brake].valid);
+    // The strongest sample reaches its own direction with its whole length.
+    assert(fabs(v.combined.value-sqrt(1.3*1.3+.5*.5))<1e-9);
+    assert(fabs(v.reach[gm::sector(-1.3,.5)]-v.combined.value)<1e-6);
     m.acceleration(1100,false,0,true,-.6);
     assert(!at(m,1100).lateral.valid && at(m,1100).longitudinal.value==-.6);
     for(unsigned t=1200;t<=2100;t+=100) m.acceleration(t,false,0,true,-.6);
     assert(at(m,2100).held[gm::Brake].value==.6);
-    assert(!at(m,2351).longitudinal.valid && !at(m,2351).trailCount);
+    assert(!at(m,2351).longitudinal.valid);
     m.interrupt();
+    // Leaving the page keeps the drive's records. Samples without both axes
+    // add no point to the area.
     assert(at(m,2400).held[gm::Left].value==.8 && !at(m,2400).longitudinal.valid);
+    assert(at(m,2400).extreme[gm::Left].value==1.3 && !at(m,2400).extreme[gm::Brake].valid);
+    assert(at(m,2400).reach[gm::sector(-1.3,.5)]>1.39f && !at(m,2400).reach[gm::sector(0,-1)]);
+}
+
+static double angle(unsigned k) { return (k+.5)*5*3.14159265358979/180; }
+static void sectors() {
+    for(unsigned k=0;k<gm::Sectors;++k) {
+        double x,y;
+        gm::direction(k,x,y);
+        assert(fabs(x-cos(angle(k)))<1e-7 && fabs(y-sin(angle(k)))<1e-7);
+        assert(gm::sector(x,y)==k && gm::sector(3*x,3*y)==k);
+        // Both edges of the sector, just inside.
+        const double a=k*5*3.14159265358979/180, b=(k+1)*5*3.14159265358979/180;
+        assert(gm::sector(cos(a+1e-6),sin(a+1e-6))==k && gm::sector(cos(b-1e-6),sin(b-1e-6))==k);
+        assert(fabs(gm::length(.7*x,.7*y)-.7*sqrt(x*x+y*y))<1e-12);
+    }
+    // Right, accel, left and brake start a quarter each.
+    assert(gm::sector(1,0)==0 && gm::sector(0,1)==18 && gm::sector(-1,0)==36 && gm::sector(0,-1)==54);
+    assert(gm::length(0,0)==0 && fabs(gm::length(-3,4)-5)<1e-12);
+}
+
+static void reach() {
+    gm::Model m;
+    // A quick swing from 1 g right to 1 g accel: every direction between
+    // reaches the straight line between the two samples.
+    m.acceleration(1000,true,1,true,0);
+    m.acceleration(1100,true,0,true,1);
+    gm::View v=at(m,1100);
+    assert(v.reach[0]==1 && v.reach[18]==1);
+    for(unsigned k=1;k<18;++k) assert(fabs(v.reach[k]-1/(cos(angle(k))+sin(angle(k))))<1e-6);
+    for(unsigned k=19;k<gm::Sectors;++k) assert(v.reach[k]==0);
+    // Across the boundary between the last and the first sector, the short way.
+    gm::Model wrap;
+    const double c=cos(12*3.14159265358979/180), s=sin(12*3.14159265358979/180);
+    wrap.acceleration(1000,true,c,true,-s);
+    wrap.acceleration(1050,true,c,true,s);
+    v=at(wrap,1050);
+    assert(fabs(v.reach[69]-1)<1e-6 && fabs(v.reach[2]-1)<1e-6 && !v.reach[3] && !v.reach[68]);
+    for(unsigned k=70;k!=2;k=(k+1)%gm::Sectors) assert(fabs(v.reach[k]-c/cos(angle(k)))<1e-6);
+    // Through the centre, from right to left: nothing between is reached.
+    gm::Model through;
+    through.acceleration(1000,true,.8,true,0);
+    through.acceleration(1050,true,-.8,true,0);
+    v=at(through,1050);
+    for(unsigned k=1;k<gm::Sectors;++k) if(k!=36) assert(v.reach[k]==0);
+    // A gap longer than GapMs or an invalid sample breaks the line.
+    gm::Model gap;
+    gap.acceleration(1000,true,1,true,0);
+    gap.acceleration(1000+gm::GapMs+1,true,0,true,1);
+    gap.acceleration(2000,true,-1,true,0);
+    gap.acceleration(2050,false,0,true,0);
+    gap.acceleration(2100,true,0,true,-1);
+    v=at(gap,2100);
+    for(unsigned k=1;k<gm::Sectors;++k) if(k%18) assert(v.reach[k]==0);
 }
 
 static void turnPair(unsigned rpmAge,bool available,double rpmAtMinimum) {
@@ -156,6 +215,8 @@ static void denseAndIrregularWindows() {
 
 int main() {
     records();
+    sectors();
+    reach();
     turnPair(50,true,4620);
     turnPair(51,true,4620);
     turnPair(0,false,4620);
@@ -165,5 +226,5 @@ int main() {
     exactBoundariesAndReversal();
     interruptedAndUnqualified();
     denseAndIrregularWindows();
-    puts("PASS: G records, turn pressure coverage, paired RPM, late arrivals and page lifecycle");
+    puts("PASS: G records, reach area, turn pressure coverage, paired RPM, late arrivals and page lifecycle");
 }
