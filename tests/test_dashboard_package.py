@@ -85,6 +85,11 @@ class DashboardPackageTest(unittest.TestCase):
                                 images.writestr(info.filename, source.read(info), compress_type=info.compress_type)
                     self.assertBothReject("Dashboard image database is missing " + frame)
 
+    def test_stale_menu_label_is_rejected(self):
+        layout = self.payload / "SupraLink.xml"
+        layout.write_bytes(layout.read_bytes().replace(b'text="Sport displays+"', b'text="SupraLink"'))
+        self.assertBothReject("Expected one Sport displays+ entry under My Vehicle")
+
     def test_manifest_must_use_supralinks_own_connector(self):
         # Connector 100 is BoostDeck's. SupraLink has its own so both can be installed.
         manifest = self.payload / "SupraLink.manifest"

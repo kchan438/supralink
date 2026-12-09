@@ -11,7 +11,7 @@ SupraLink is a native five-page telemetry dashboard for the Toyota GR Supra with
 
 ## Where to find SupraLink in iDrive 6
 
-After installation, select **My Vehicle → Sport displays+** to open the dashboard. SupraLink is the project name. **Sport displays+** is its vehicle-neutral menu label.
+After installation, select **My Vehicle → Sport displays+** to open the dashboard. SupraLink is the project name. **Sport displays+** is its vehicle-neutral menu label. Older dashboard releases appear under **My Vehicle → SupraLink**.
 
 ## Windows installer
 

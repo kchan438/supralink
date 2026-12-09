@@ -99,6 +99,10 @@ def read_dashboard_payload(directory):
             or manifest.findtext("config/parameters/ImageDBFile") != "{pluginDir}/SupraLink_ALL_Images.zip"):
         raise ValueError(f"Expected the SupraLink plugin manifest with connector {DASHBOARD_CONNECTOR}")
     layout = ElementTree.fromstring(files["SupraLink.xml"])
+    apps = layout.findall("pluginApp")
+    if (len(apps) != 1 or apps[0].get("applicationType") != "VehicleInformation"
+            or apps[0].get("text") != "Sport displays+" or len(apps[0].findall("entryButton")) != 1):
+        raise ValueError("Expected one Sport displays+ entry under My Vehicle")
     menu_labels = {widget.get("text") for widget in layout.iter()}
     if not {"SupraLink on full screen", "Tire temperature", "Tire pressure", "Units", "Imperial", "Metric"} <= menu_labels:
         raise ValueError("Rebuild the SupraLink dashboard and its tire and unit settings layout before packaging")
