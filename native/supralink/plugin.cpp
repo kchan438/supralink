@@ -251,7 +251,6 @@ class SupraLink: public bmw::PluginApp {
         if(control[1]>=0 && primary.page_generation==sentGeneration &&
            (page!=sentPage || newGVisit) && write(control[1],&page,1)==1) {
             sentPage=page; ++sentGeneration; newGVisit=false;
-            hold.clear();
             primary.valid=0;
         }
     }
@@ -705,9 +704,9 @@ public:
     void select(int page) {
         if(page==topics.page) return;
         const int previous=topics.page;
-        hold.clear();
         primary.valid=0;
         uint64_t now=milliseconds();
+        hold.selectPage(page,now);
         if(topics.page==G_METER_PAGE) {
             acceleration.disconnect(*this); meter.interrupt();
         }
@@ -1179,6 +1178,8 @@ public:
                         hold.observe(pending);
                         receiveEngine(pending,now);
                         if(pending.valid & pending.updated & BIT(BOOST)) peak.observe(pending.value[BOOST]);
+                    } else if(dashboardVisible) {
+                        hold.observeOutgoing(pending);
                     }
                     primary=pending;
                     if(!current) primary.valid=0;

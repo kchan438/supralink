@@ -215,6 +215,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
     }
     for(unsigned i=0;i<COUNT(sample.pump_test);++i)
         sample.pump_test[i].status=subscription->pump_failure[i];
+    unsigned most_read_ms=0;
     unsigned confirmed_groups=0;
     unsigned slow_groups=0,costly_pages=0;
     struct ignition_sweep ignition={0};
@@ -224,6 +225,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
     uint64_t single_values=0;
     uint64_t primed=0;
     uint64_t previous_read=0,penultimate_read=0;
+    uint64_t received_at[COUNT(channels)]={0};
     uint64_t started=bd_mono_ms(), last[COUNT(channels)]={0}, chassis_due=started;
     /* Drive watch (dashboard.h). watch_last records every read from either
      * source and spans page changes; last[] keeps the visible page's turns. */
@@ -259,6 +261,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
             } else if(got==1 && selected<=G_METER_PAGE) {
                 /* A repeated G-meter selection can represent a new visit after
                  * the user switched away and back before the previous ack. */
+                const uint64_t shared=page_channels(sample.page) & page_channels(selected);
                 sample.page_generation=++subscription->generation;
                 subscription->page=sample.page=selected;
                 sample.valid=0;
@@ -272,7 +275,9 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                 slow_groups=0;
                 previous_read=penultimate_read=0;
                 started=now;
-                memset(last,0,sizeof last);
+                /* Keep the age of common MOST readings across the page handoff. */
+                for(unsigned i=0;i<COUNT(channels);++i)
+                    if(!on_most || !(shared & BIT(channels[i].channel))) last[i]=0;
                 memset(records,0,sizeof records);
                 chassis_step=0;
                 chassis_due=now<*chassis_retry_at?*chassis_retry_at:now;
@@ -288,7 +293,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
         int grouped=group && ((confirmed_groups & page_bit) || (primed & group)==group);
         /* Once a due boost or shift-light RPM read has missed two turns, it
          * gets the next slot. The third slot remains available to other gauges. */
-        uint64_t reserved=(sample.page==0 && !grouped) ?
+        uint64_t reserved=(sample.page==0 && !grouped && !on_most) ?
             (BIT(BOOST)|BIT(RPM)) & ~(previous_read|penultimate_read) : 0;
         int reserved_selected=0;
         int read_wheels=!on_most && sample.page==0;
@@ -333,6 +338,21 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                 waiting_since=sweep_finished;
             uint64_t score=1+now-waiting_since+priority;
             int needs_turn=(reserved & BIT(r->channel))!=0;
+            if(on_most &&
+               (r->channel==BOOST || r->channel==RPM || r->channel==PRESSURE || r->channel==AFR)) {
+                /* Reserve two RPM turns and one each for pressure, AFR and boost
+                 * per six exchanges on a busy link. Slower gauges share the
+                 * remaining capacity. Less crowded pages can poll sooner. */
+                unsigned budget=(r->channel==RPM ? MOST_RPM_TURNS : MOST_SCALAR_TURNS)*most_read_ms;
+                unsigned minimum=r->channel==RPM ? 750 : 1200;
+                if(budget<minimum) budget=minimum;
+                uint64_t age=now-(last[i]?last[i]:started);
+                if(age>=budget) { needs_turn=1; score=1+age-budget; }
+                /* Shift lights need at least the original one-in-three turn
+                 * guarantee even when the MOST exchange is fast. */
+                if(sample.page==OVERVIEW_PAGE && r->channel==RPM &&
+                   !((previous_read|penultimate_read)&BIT(RPM))) needs_turn=2;
+            }
             if(needs_turn>reserved_selected || (needs_turn==reserved_selected && score>best)) {
                 selected=(int)i; chassis=0; best=score; reserved_selected=needs_turn;
             }
@@ -551,10 +571,18 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
         penultimate_read=previous_read;
         previous_read=read_channels;
         sample.time=bd_mono_ms();
+        if(on_most && read_channels) {
+            unsigned elapsed=(unsigned)(sample.time-now);
+            most_read_ms=most_read_ms ? (3*most_read_ms+elapsed+2)/4 : elapsed;
+        }
         sample.updated=read_channels;
         for(unsigned i=0;i<COUNT(channels);++i) {
+            const uint64_t bit=BIT(channels[i].channel);
+            /* Poll cadence follows request starts. Scalar freshness follows
+             * receipt, including when a valid reply took most of its timeout. */
+            if(read_channels & sample.valid & bit) received_at[i]=sample.time;
             unsigned ttl=channels[i].interval*3;
-            if(sample.time-watch_last[i]>(ttl<1800?1800:ttl)) sample.valid &= ~BIT(channels[i].channel);
+            if(sample.time-received_at[i]>(ttl<1800?1800:ttl)) sample.valid &= ~bit;
         }
         update_wheels(&sample,records,sample.time);
         if(on_most) sample.recent_tires |= SNAPSHOT_DME_MOST;

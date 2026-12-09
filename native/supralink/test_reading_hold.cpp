@@ -68,10 +68,66 @@ static void lifecycle() {
     s.updated=BIT(RPM); put(&s,RPM,980); hold.observe(s);
     s=packet(105,1,1,2); s.recent_tires=SNAPSHOT_DME_MOST;
     put(&s,RPM,980); hold.observe(s);
-    assert(!hold.display(s,105) && !s.valid);
+    assert(!hold.display(s,105) && s.valid==BIT(RPM) && !s.updated && s.value[RPM]==980);
     s=packet(106,1,1,2); s.updated=BIT(PRESSURE); put(&s,PRESSURE,44); hold.observe(s);
     hold.clear();
     assert(!hold.display(s,106) && !s.valid && !s.updated);
+}
+
+static void sharedAcrossPages() {
+    ReadingHold hold;
+    snapshot s=packet(1000);
+    s.updated=BIT(PRESSURE)|BIT(AFR);
+    put(&s,PRESSURE,47); put(&s,AFR,14.7);
+    hold.observe(s);
+
+    hold.selectPage(OIL_PAGE,1200);
+    // A repaint can precede the collector's page acknowledgement.
+    assert(!hold.display(s,1200) && s.valid==BIT(PRESSURE) && !s.updated);
+    s=packet(1300,OIL_PAGE,1);
+    hold.observe(s);
+    assert(hold.display(s,1300)==BIT(PRESSURE) && s.value[PRESSURE]==47);
+    assert(!s.updated);
+    hold.selectPage(G_METER_PAGE,3400);
+    s=packet(3500,G_METER_PAGE,2);
+    hold.observe(s);
+    assert(hold.display(s,3500)==BIT(PRESSURE));
+    assert(!hold.display(s,3501) && !s.valid);
+
+    // New acquisition may be used after a page switch. It must disappear
+    // as soon as a reconnect changes link generation.
+    put(&s,PRESSURE,61); s.time=3510; s.updated=BIT(PRESSURE); hold.observe(s);
+    hold.selectPage(OVERVIEW_PAGE,3520);
+    s=packet(3525,OVERVIEW_PAGE,3,2);
+    hold.observe(s);
+    assert(!hold.display(s,3525) && !s.valid);
+}
+
+static void pendingPageReads() {
+    ReadingHold hold;
+    snapshot s=packet(1000);
+    s.recent_tires=SNAPSHOT_DME_MOST;
+    s.updated=BIT(COOLANT)|BIT(PRESSURE);
+    put(&s,COOLANT,91); put(&s,PRESSURE,50); hold.observe(s);
+    hold.selectPage(OIL_PAGE,3000);
+    snapshot d=s;
+    assert(hold.display(d,3000)&BIT(COOLANT)); // slower page cannot revive a stale read
+
+    s.time=3050; s.updated=BIT(PRESSURE); s.valid=0;
+    hold.observeOutgoing(s); // request failed after the user switched
+    d=s;
+    assert((hold.display(d,3050)&BIT(PRESSURE)) && d.value[PRESSURE]==50 && !d.updated);
+    s.time=3150; put(&s,PRESSURE,55); hold.observeOutgoing(s);
+    d=s;
+    assert(!(hold.display(d,3150)&BIT(PRESSURE)) && d.value[PRESSURE]==55 && !d.updated);
+    s.page=OIL_PAGE; s.page_generation++; s.time=3200; s.updated=s.valid=0;
+    hold.observe(s); d=s;
+    assert((hold.display(d,3200)&BIT(COOLANT)) && d.value[PRESSURE]==55);
+
+    hold.selectPage(OVERVIEW_PAGE,3300);
+    s.link_generation++; s.time=3350; hold.observeOutgoing(s);
+    d=s; hold.display(d,3350);
+    assert(!d.valid);
 }
 
 static void slowAndPartialTires() {
@@ -125,6 +181,23 @@ static uint64_t staleAt(const ReadingHold& hold,const snapshot& s,uint64_t now,u
     return stale;
 }
 
+// A slower series of unrelated replies must never extend the last
+// temperature reading after it has already expired.
+static void expiredDuringCadenceChange() {
+    ReadingHold hold;
+    reply(hold,most(1000),RPM,1000);
+    reply(hold,most(1020),OIL,95);
+    uint64_t valid=0;
+    staleAt(hold,most(1020),4021,&valid);
+    assert(!(valid & BIT(OIL)));
+    for(unsigned i=0;i<6;++i) {
+        snapshot s=most(4030+300*i);
+        reply(hold,s,i%2 ? BOOST : RPM,1);
+        staleAt(hold,s,s.time,&valid);
+        assert(!(valid & BIT(OIL)));
+    }
+}
+
 // Over MOST the Overview asks for engine speed every 40 ms and gets it about
 // every 400 ms. Once two reads give the period, the reading turns STALE only
 // when it is half a period plus 250 ms late, and a late or failed reply
@@ -132,7 +205,7 @@ static uint64_t staleAt(const ReadingHold& hold,const snapshot& s,uint64_t now,u
 static void measuredEngineSpeed() {
     ReadingHold hold;
     reply(hold,most(1000),RPM,800);
-    assert(staleAt(hold,most(1000),1251)==BIT(RPM));    // no period yet: as requested
+    assert(!staleAt(hold,most(1000),1300)); // allow the next MOST exchange at startup
     reply(hold,most(1400),RPM,900);
     assert(!staleAt(hold,most(1400),2250));
     assert(staleAt(hold,most(1400),2251)==BIT(RPM));
@@ -227,9 +300,12 @@ static void requestedPace() {
 int main() {
     checkOil(0); checkOil(1);
     lifecycle();
+    sharedAcrossPages();
+    pendingPageReads();
     slowAndPartialTires();
     slowCooling(false); slowCooling(true);
     measuredEngineSpeed();
+    expiredDuringCadenceChange();
     // A stalled first pair must never make fast readings look live for seconds.
     for (unsigned i=0;i<3;++i) {
         const unsigned fast[]={RPM, BOOST, PRESSURE};

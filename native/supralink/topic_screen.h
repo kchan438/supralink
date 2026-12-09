@@ -262,6 +262,13 @@ struct Screen {
         if(s.kind==ROWBAR || s.kind==MARGINBAR) { rowBar(s,v,k,warning); return; }
         if(s.kind==WORST || s.kind==DRIVEMIN || s.kind==DRIVEPEAK) return;   // drive peaks: paintPeaks()
         if(s.kind==MEDIAN) {
+            if(!v.median.ok) {
+                for(unsigned i=0;i<6;++i) if(v.r[IGN_FIRE_ANGLE_CYL_1+i].ok) {
+                    const char* pending="AWAITING SWEEP";
+                    label(s.x+s.width-measure(pending,18),s.y+4,18,0,pending,s.width);
+                    return;
+                }
+            }
             if(v.median.ok) number(text,sizeof text,v.median.value,1);
             rightValue(s,v.median.ok?text:"--",v.median.ok?5:0,"^KW");
             return;
