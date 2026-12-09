@@ -2,7 +2,6 @@
 #define SUPRALINK_DRIVE_WATCH_H
 #include "ignition_sweep.h"
 #include "value_limits.h"
-#include "cooling_workload.h"
 
 // Drive peaks and the warning markers of the footer tabs. Every completed
 // read counts, whichever page asked for it: the collector also reads the
@@ -10,11 +9,9 @@
 // warning on another tab is kept for the rest of the drive. A drive lasts from
 // the plugin start, normally the head unit start, until Options > Reset peaks.
 namespace drive {
-// The engine speed, outside air, manifold pressure, water pump and cooling
-// workload peaks only mark their bars (Options > Peak markers). Water pump,
-// workload and manifold pressure are read only while their page is open.
+// Peak markers use successfully updated readings, including turbo pump speed and fan request.
 enum Peak { OIL_MAX, COOLANT_MAX, TRANS_MAX, INTAKE_MAX, RADIATOR_MAX, MARGIN_MIN,
-            RPM_MAX, OUTSIDE_MAX, MANIFOLD_MAX, PUMP_MAX, WORKLOAD_MAX, PEAKS };
+            RPM_MAX, OUTSIDE_MAX, MANIFOLD_MAX, PUMP_MAX, FAN_REQUEST_MAX, PEAKS };
 // Footer tabs with limits: Home (gearbox), Oil & Cooling, Intake, Cylinders.
 enum { TABS=4 };
 enum { RUNNING_RPM=500, PAIR_MS=400, ALERT_MS=3000 };
@@ -66,15 +63,8 @@ public:
         raise(OIL_MAX,OIL,fresh); raise(COOLANT_MAX,COOLANT,fresh); raise(TRANS_MAX,TRANS,fresh);
         raise(INTAKE_MAX,INTAKE,fresh); raise(RADIATOR_MAX,RADIATOR,fresh);
         raise(RPM_MAX,RPM,fresh); raise(OUTSIDE_MAX,OUTSIDE,fresh);
-        raise(MANIFOLD_MAX,MANIFOLD,fresh); raise(PUMP_MAX,PUMP_ACTUAL,fresh);
-        // The workload needs the pump and road speed, which only the Oil &
-        // Cooling page reads, together with current temperatures.
-        static const unsigned coolingInputs[]={COOLANT,RADIATOR,PUMP_TARGET,PUMP_ACTUAL,PUMP_AMPS,SPEED};
-        bool pumpRead=(fresh & (BIT(PUMP_TARGET)|BIT(PUMP_ACTUAL)|BIT(PUMP_AMPS)|BIT(SPEED)))!=0;
-        for(unsigned i=0;pumpRead && i<6;++i) pumpRead=current(coolingInputs[i],s.time);
-        if(pumpRead)
-            keep(WORKLOAD_MAX,cooling::workload(value[COOLANT],value[RADIATOR],value[PUMP_TARGET],
-                                                value[PUMP_ACTUAL],value[PUMP_AMPS],value[SPEED]));
+        raise(MANIFOLD_MAX,MANIFOLD,fresh); raise(PUMP_MAX,TURBO_PUMP_ACTUAL,fresh);
+        raise(FAN_REQUEST_MAX,RADIATOR_FAN_REQUEST,fresh);
         // One margin from a pressure and an engine speed read together. The
         // model needs a running engine; at rest the pressure is simply zero.
         if((fresh & (BIT(PRESSURE)|BIT(RPM))) && current(PRESSURE,s.time) && running(s.time) &&

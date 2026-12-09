@@ -73,10 +73,10 @@ class DashboardPackageTest(unittest.TestCase):
         archive = self.payload / "SupraLink_ALL_Images.zip"
         original = self.payload.parent / "original-images.zip"
         archive.rename(original)
-        # The metric face, peak marker and sixth footer are selected by native
+        # The metric face, bar modes, peak marker and fifth footer are selected by native
         # code. Each variant omits exactly one PNG.
         with ZipFile(original) as source:
-            for frame in ("5101.png", "51891.png", "52005.png"):
+            for frame in ("5101.png", "51493.png", "51543.png", "51891.png", "52004.png"):
                 with self.subTest(frame=frame):
                     self.assertIn(frame, source.namelist())
                     with ZipFile(archive, "w") as images:

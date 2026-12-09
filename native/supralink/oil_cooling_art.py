@@ -6,7 +6,7 @@ its value, a bar and its drive peak, and below a rule the readings without a
 bar. The backplate holds the cards, the icons, the captions and the column
 heads in Segoe UI. topic_screen.h draws the values, the bars with their scale
 ends, the zones and markers, the drive peaks and the amber legend ticks beside
-"Calculated minimum" and "Pump target", the markers those values set on a bar.
+"Calculated minimum" and "Turbo pump target", the markers those values set on a bar.
 
 Usage (Python with Pillow):  python3 oil_cooling_art.py [--fonts DIR]
 """
@@ -35,15 +35,15 @@ ROWS = {OIL: (("PRESSURE", "OIL_PRESSURE", "rowbar", 0, 90),
               ("ENGINE SPEED", "RPM", "rowbar", 0, 7000)),
         COOLING: (("COOLANT", "COOLANT_TEMP_F", "thermal", 0, 0),
                   ("RADIATOR", "RADIATOR_OUTLET_TEMP", "thermal", 0, 0),
-                  ("WORKLOAD", "COOLING_WORKLOAD_INDEX", "rowbar", 0, 100),
-                  ("WATER PUMP", "WATER_PUMP_ACTUAL", "rowbar", 0, 255))}
+                  ("RADIATOR FAN\nREQUEST", "FAN_REQUEST_PERCENT", "rowbar", 0, 100),
+                  ("TURBO PUMP\nSPEED", "TURBO_PUMP_SPEED_RPM", "rowbar", 0, 255))}
 # Readings without a bar: caption, slot kind, key, column (from LABEL_X), width;
 # True draws a legend tick.
 FACTS = {OIL: (("Calculated minimum", "value", "OIL_PRESSURE_MIN", 0, FACT_W, True),
                ("Status", "status", "OIL_PRESSURE_MARGIN", 200, 310, False)),
          COOLING: (("Engine \u2212 radiator", "value", "COOLANT_RADIATOR_DELTA", 0, FACT_W, False),
-                   ("Pump target", "value", "WATER_PUMP_TARGET", 180, FACT_W, True),
-                   ("Pump current", "value", "WATER_PUMP_CURRENT", 360, FACT_W, False))}
+                   ("Turbo pump target", "value", "TURBO_PUMP_TARGET_RPM", 180, FACT_W, True),
+                   ("Turbo pump current", "value", "TURBO_PUMP_CURRENT_AMPS", 360, FACT_W, False))}
 TITLES = {OIL: ("OIL", "oil-can.png", 26), COOLING: ("COOLING", "coolant-thermometer.png", 28)}
 
 
@@ -101,19 +101,23 @@ def draw(fonts):
         assert bold(CAPTION).getbbox("H", anchor="ls")[1] == -CAPTION_CAPS
         for i, (caption, *_rest) in enumerate(rows):
             y = row_top(i)
-            d.text((x0 + LABEL_X, y + CAPTION_BASE), caption, font=bold(CAPTION), fill=INK, anchor="ls")
-            # Captions end before the value column.
-            assert x0 + LABEL_X + bold(CAPTION).getlength(caption) < x0 + VALUE_X - 8, caption
+            lines = caption.splitlines()
+            font = bold(CAPTION if len(lines) == 1 else 17)
+            for line_no, line in enumerate(lines):
+                baseline = y + CAPTION_BASE + (2 * line_no - len(lines) + 1) * 9
+                d.text((x0 + LABEL_X, baseline), line, font=font, fill=INK, anchor="ls")
+                assert LABEL_X + font.getlength(line) < VALUE_X - 8, line
             if i < len(rows) - 1:
                 d.line((x0 + LABEL_X, y + 48, right, y + 48), fill=RULE)
         d.line((x0 + LABEL_X, FACT_RULE, right, FACT_RULE), fill=EDGE)
         facts = FACTS[card]
         for k, (caption, _, _, column, _, legend) in enumerate(facts):
             x = x0 + LABEL_X + column + (LEGEND_GAP if legend else 0)
-            d.text((x, FACT_CAPTION), caption, font=bold(FACT_TEXT), fill=INK, anchor="ls")
             # Captions end before the next column.
             end = x0 + LABEL_X + facts[k + 1][3] - 12 if k + 1 < len(facts) else right
-            assert x + bold(FACT_TEXT).getlength(caption) < end, caption
+            font = bold(FACT_TEXT) if x + bold(FACT_TEXT).getlength(caption) < end else bold(FACT_TEXT - 1)
+            assert x + font.getlength(caption) < end, caption
+            d.text((x, FACT_CAPTION), caption, font=font, fill=INK, anchor="ls")
     out = ART / "page-1.png"
     im.save(out)
     return out

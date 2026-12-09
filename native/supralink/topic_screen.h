@@ -3,7 +3,6 @@
 #include "g_meter.h"
 extern "C" int uncompress(unsigned char*,unsigned long*,const unsigned char*,unsigned long);
 extern "C" int snprintf(char*,__SIZE_TYPE__,const char*,...);
-#include "mhd_view.h"
 #include "value_limits.h"
 #include "drive_watch.h"
 #include "bar_colors.h"
@@ -37,7 +36,7 @@ struct Screen {
     int page, direction, backgroundPage;
     uint64_t began;
     snapshot painted;
-    unsigned long lastHash, meterHash, mhdHash;
+    unsigned long lastHash, meterHash;
     bool hasFrame, force;
     bool bar;            // pressure in bar instead of PSI (set by the plugin before draw())
     int paintedUnits;    // units of the last painted frame; a change forces a repaint
@@ -47,9 +46,9 @@ struct Screen {
     const drive::Watch* watch;
     unsigned paintedRevision;
     // Footer tabs: footer_layout.py places the buttons BUTTON_PITCH apart.
-    enum { FOOTER_TABS=6, FOOTER_LEFT=314, BUTTON_PITCH=96 };
+    enum { FOOTER_TABS=G_METER_PAGE+1, FOOTER_LEFT=(WIDTH-(FOOTER_TABS*64+(FOOTER_TABS-1)*32))/2, BUTTON_PITCH=96 };
     unsigned char markers[FOOTER_TABS], paintedMarkers[FOOTER_TABS];
-    Screen():page(0),direction(0),backgroundPage(0),began(0),painted(),lastHash(0),meterHash(0),mhdHash(0),hasFrame(false),force(true),
+    Screen():page(0),direction(0),backgroundPage(0),began(0),painted(),lastHash(0),meterHash(0),hasFrame(false),force(true),
              bar(false),paintedUnits(-1),staleChannels(0),paintedStale(0),watch(0),paintedRevision(0) {
         memset(next,0,PIXELS); memset(back,0,PIXELS);
         memset(markers,0,sizeof markers); memset(paintedMarkers,0,sizeof paintedMarkers);
@@ -86,7 +85,7 @@ struct Screen {
         rect(s.x+int(f*(s.width-3)),s.y-2,3,s.size+4,color);
     }
     // Thermal bars show the cold, normal and hot zones and a white tick at the
-    // value, drawn as Options > Bar colors selects (bar_colors.h): Fill fills
+    // value, drawn as Options > Color coding > Bar colors selects (bar_colors.h): Fill fills
     // dim zones in the colour of the current zone, the colour of the number;
     // All zones keeps every zone in full colour; Active zone lights only the
     // zone of the value. On a full-colour zone the tick has a dark edge.
@@ -149,7 +148,7 @@ struct Screen {
         const int x=s.x+(align<0?0:align>0?s.width-w:rowX(s,f)-w/2);
         label(x,s.y+s.size+4,13,0,text,WIDTH,12);
     }
-    // A row bar: the value from zero, a dim zone of high cooling workload, the
+    // A row bar: the value from zero, a dim zone for high radiator fan request, the
     // calculated minimum, the pump target and the 6,500 RPM shift point as
     // amber ticks. The margin bar has dim zones below zero and within the
     // reserve (Options > Warning limits) and fills from zero in its band.
@@ -160,7 +159,8 @@ struct Screen {
         const bool margin=s.kind==MARGINBAR;
         const double zero=scale(0,low,high);
         pill(s.x,s.y,s.width,s.size,TRACK_INDEX);
-        if(k==COOLING_WORKLOAD_INDEX) dimZone(s,scale(85,low,high),1,3);
+        const int fanHighStart=rowX(s,.85);
+        if(k==FAN_REQUEST_PERCENT) dimZone(s,.85,1,3);
         if(margin) {
             dimZone(s,0,zero,4);
             dimZone(s,zero,scale(limits::current().oilReservePsi,low,high),3);
@@ -173,10 +173,12 @@ struct Screen {
             if(!margin && (warning==3 || warning==4) && barcolors::current()==barcolors::Fill) band=warning;
             const bool below=x2<x1;
             pill(s.x+(below?x2:x1),s.y,below?x1-x2:x2-x1,s.size,ink(band),!margin || below,!margin || !below);
+            if(k==FAN_REQUEST_PERCENT && x2>fanHighStart)
+                pill(s.x+fanHighStart,s.y,x2-fanHighStart,s.size,ink(3),false,true);
         }
         Reading marker;
         if(k==OIL_PRESSURE) marker=v.r[OIL_PRESSURE_MIN];
-        if(k==WATER_PUMP_ACTUAL) marker=v.r[WATER_PUMP_TARGET];
+        if(k==TURBO_PUMP_SPEED_RPM) marker=v.r[TURBO_PUMP_TARGET_RPM];
         if(k==RPM) marker=Reading(6500,true);
         if(marker.ok) tick(s,scale(marker.value,low,high),ink(3));
         char end[24];
@@ -190,7 +192,7 @@ struct Screen {
             scaleEnd(s,"0",0,-1);
             const bool pressure=k==OIL_PRESSURE;
             snprintf(end,sizeof end,"%.0f %s",pressure && bar?barFromPsi(high):high,
-                     pressure?(bar?"bar":"PSI"):k==COOLING_WORKLOAD_INDEX?"%":"RPM");
+                     pressure?(bar?"bar":"PSI"):k==FAN_REQUEST_PERCENT?"%":"RPM");
         }
         scaleEnd(s,end,1,1);
     }
@@ -250,7 +252,7 @@ struct Screen {
     }
     void paint(const Slot& s,const Values& v,bool fahrenheit) {
         // warning: the colour from the limits; c: the colour of the number,
-        // white with Options > Colored values off.
+        // white with Options > Color coding > Colored values off.
         const int k=s.key, warning=color(v,k), c=valuedisplay::band(warning);
         const Reading a=v.r[k];
         double n=a.value;
@@ -321,7 +323,7 @@ struct Screen {
             label(s.x,s.y,s.size,c,text,s.width); return;
         }
         // Amber legend ticks: the calculated minimum and the pump target mark their bars.
-        if(page==OIL_PAGE && (k==OIL_PRESSURE_MIN || k==WATER_PUMP_TARGET)) rect(s.x,s.y-20,3,13,ink(3));
+        if(page==OIL_PAGE && (k==OIL_PRESSURE_MIN || k==TURBO_PUMP_TARGET_RPM)) rect(s.x,s.y-20,3,13,ink(3));
         const char* unit=valueText(text,sizeof text,a,k,fahrenheit);
         if(s.kind==ROWVALUE) {
             // A held value names itself in place of the unit. The unit sits on
@@ -348,9 +350,9 @@ struct Screen {
         if(temperature(k) || deltaTemp(k)) {
             unit=fahrenheit?"^F":"^C"; if(fahrenheit) n=n*1.8+(deltaTemp(k)?0:32);
             sign=k==HEAT_SOAK_DELTA;
-        } else if(k==RPM || k==WATER_PUMP_ACTUAL || k==WATER_PUMP_TARGET) unit="RPM";
-        else if(k==WATER_PUMP_CURRENT) { unit="A"; decimals=1; }
-        else if(k==COOLING_WORKLOAD_INDEX) unit="%";
+        } else if(k==RPM || k==TURBO_PUMP_SPEED_RPM || k==TURBO_PUMP_TARGET_RPM) unit="RPM";
+        else if(k==TURBO_PUMP_CURRENT_AMPS) { unit="A"; decimals=1; }
+        else if(k==FAN_REQUEST_PERCENT) unit="%";
         else if(k>=IGN_FIRE_ANGLE_CYL_1) { unit="^KW"; decimals=1; }
         else {   // pressure: oil pressure, computed minimum, margin, manifold pressure
             unit=bar?"bar":"PSI"; decimals=bar?2:1; sign=k==OIL_PRESSURE_MARGIN;
@@ -461,7 +463,7 @@ struct Screen {
         else pointerAt(cx,s->y);
     }
     void barPeak(int kind,int key,drive::Peak p,bool below=false) {
-        barPeakAt(kind,key,watch->has(p),watch->peak(p),below);
+        if(watch->has(p)) barPeakAt(kind,key,true,watch->peak(p),below);
     }
     // The drive peak of an Oil & Cooling row: the pointer that marks it on the
     // bar, then the value in its warning colour. The pressure row holds the
@@ -474,9 +476,14 @@ struct Screen {
         if(k==RPM) p=drive::RPM_MAX;
         if(k==COOLANT_TEMP_F) p=drive::COOLANT_MAX;
         if(k==RADIATOR_OUTLET_TEMP) p=drive::RADIATOR_MAX;
-        if(k==COOLING_WORKLOAD_INDEX) p=drive::WORKLOAD_MAX;
-        if(k==WATER_PUMP_ACTUAL) p=drive::PUMP_MAX;
-        const bool has=watch->has(p);
+        if(k==FAN_REQUEST_PERCENT) p=drive::FAN_REQUEST_MAX;
+        if(k==TURBO_PUMP_SPEED_RPM) p=drive::PUMP_MAX;
+        if(peakmarkers::shown())
+            for(int j=0;j<5;++j) rect(s.x+j,s.y+10+j,9-2*j,1,ink(0));
+        if(!watch->has(p)) {
+            label(s.x+16,s.y,s.size,0,"--",s.width-16);
+            return;
+        }
         const double n=k==OIL_PRESSURE?watch->lowestMarginPressure():watch->peak(p);
         int band=5;
         char text[24];
@@ -487,9 +494,8 @@ struct Screen {
             band=k==RADIATOR_OUTLET_TEMP?limits::radiator(n):limits::fluid(n,k==OIL_TEMP?lim.oilHotC:lim.coolantHotC);
             snprintf(text,sizeof text,"%.0f",fahrenheit?toF(n):n);
         } else snprintf(text,sizeof text,"%.0f",n);
-        for(int j=0;j<5;++j) rect(s.x+j,s.y+10+j,9-2*j,1,ink(0));   // on the centre line of the row
-        label(s.x+16,s.y,s.size,has?valuedisplay::band(band):0,has?text:"--",s.width-16);
-        if(!has || !peakmarkers::shown()) return;
+        label(s.x+16,s.y,s.size,valuedisplay::band(band),text,s.width-16);
+        if(!peakmarkers::shown()) return;
         const Slot* b=slot(THERMAL,k);
         if(b) { pointer(*b,thermalFraction(n,k)); return; }
         b=slot(k==OIL_PRESSURE_MARGIN?MARGINBAR:ROWBAR,k);
@@ -545,14 +551,13 @@ struct Screen {
         for(int i=0;i<FOOTER_TABS;++i)
             if(markers[i]) pill(FOOTER_LEFT+BUTTON_PITCH*i+8,HEIGHT-5,48,4,ink(markers[i]));
     }
-    // Held readings that carry the STALE tag: none with Options > Show STALE off.
+    // Held readings that carry the STALE tag: none with Options > Developers options > Show STALE off.
     uint64_t shownStale() const { return valuedisplay::showStale()?staleChannels:0; }
     int staleTag(int right,int y) {
         label(right-60,y,19,3,"STALE",60);
         return 66;
     }
     void paintMeter(const gm::View&);
-    void paintMhd(const snapshot&,const mhdui::View&);
     int measure(const char* s,int size) const {
         int width=0;
         for(;*s;++s) width+=(font[glyph(*s)].width*size+32)/64;
@@ -570,8 +575,7 @@ struct Screen {
             }
         }
     }
-    bool render(const snapshot& data,bool fahrenheit,uint64_t now,const gm::View* meter=0,
-                const mhdui::View* mhdView=0) {
+    bool render(const snapshot& data,bool fahrenheit,uint64_t now,const gm::View* meter=0) {
         uint64_t relevant=data.valid & page_channels(page);
         bool changed=page && relevant!=(painted.valid & page_channels(page));
         for(unsigned ch=0;page && !changed && ch<CHANNELS;++ch)
@@ -588,11 +592,6 @@ struct Screen {
             unsigned long hash=meter?crc32(0,(const unsigned char*)meter,sizeof *meter):0;
             changed=hash!=meterHash;
             meterHash=hash;
-        }
-        if(page==MHD_PAGE) {
-            unsigned long hash=mhdView?crc32(0,(const unsigned char*)mhdView,sizeof *mhdView):0;
-            if(hash!=mhdHash) changed=true;
-            mhdHash=hash;
         }
         const int units=(fahrenheit?1:0)|(bar?2:0);
         const uint64_t stale=shownStale() & page_channels(page);
@@ -617,8 +616,6 @@ struct Screen {
             if(page==G_METER_PAGE) {
                 static const gm::View missing={};
                 paintMeter(meter?*meter:missing);
-            } else if(page==MHD_PAGE) {
-                paintMhd(data,mhdView?*mhdView:mhdui::idle());
             } else if(page) {
                 Values values(data,comparable,stale);
                 for(unsigned i=0;i<sizeof slots/sizeof slots[0];++i)
@@ -668,9 +665,8 @@ struct Screen {
         p=readout::chunk(p,"IDAT",p+8,capacity);
         return readout::chunk(p,"IEND",0,0)-png;
     }
-    unsigned draw(const snapshot& data,bool fahrenheit,uint64_t now,const gm::View* meter=0,
-                  const mhdui::View* mhdView=0) {
-        return render(data,fahrenheit,now,meter,mhdView)?encode():0;
+    unsigned draw(const snapshot& data,bool fahrenheit,uint64_t now,const gm::View* meter=0) {
+        return render(data,fahrenheit,now,meter)?encode():0;
     }
 };
 
@@ -681,5 +677,4 @@ struct DashboardScreen : Screen {
 };
 }
 #include "g_meter_screen.h"
-#include "mhd_screen.h"
 #endif

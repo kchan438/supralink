@@ -17,55 +17,36 @@ static const char *installer_host(char host[16]);
 
 #define COUNT(a) (sizeof(a)/sizeof((a)[0]))
 int run_factory_tires(int parent);
-int run_mhd(const struct diag_link_cfg *base, const char *control);
 
-enum { DME_TIMEOUT_MS=650, CHASSIS_TIMEOUT_MS=150, CHASSIS_RETRY_MS=10000, HSFZ_PROBE_INTERVAL_MS=30000 };
+enum { DME_TIMEOUT_MS=650, CHASSIS_TIMEOUT_MS=150, CHASSIS_RETRY_MS=10000 };
 enum { COLLECT_RETRY=-1, COLLECT_STOP, COLLECT_RESTORED, COLLECT_CHASSIS_FAILED };
 
-struct hsfz_probe {
+struct most_probe {
     pthread_t thread;
     pthread_mutex_t lock;
-    int usable, active, complete, result;
-    const char *host;
-#ifdef SUPRALINK_INSTALLER_GATEWAY
-    char configured_host[16];
-#endif
-    unsigned port;
+    int usable, active, complete;
+    struct diag_link candidate;
 };
 
-static void *probe_hsfz(void *context) {
-    struct hsfz_probe *probe=context;
-    static const unsigned char request[]={0x22,0x48,0x07}, prefix[]={0x62,0x48,0x07};
-    unsigned char rpm[5];
-    unsigned negative;
-#ifdef SUPRALINK_INSTALLER_GATEWAY
-    /* The file may have been restored or corrected since MOST took over. */
-    probe->host=installer_host(probe->configured_host);
-#endif
-    int fd=probe->host ? diag_hsfz_connect(probe->host,probe->port) : -1;
-    if(fd>=0 &&
-       (diag_hsfz_exchange(fd,0x12,request,sizeof request,prefix,sizeof prefix,
-                           rpm,sizeof rpm,DME_TIMEOUT_MS,&negative)!=(int)sizeof rpm ||
-        (rpm[3]==255 && rpm[4]==255))) {
-        close(fd);
-        fd=-1;
-    }
+/* Keep polling Ethernet while a separate link opens MOST and verifies DME RPM. */
+static void *probe_most(void *context) {
+    struct most_probe *probe=context;
+    diag_link_try_most(&probe->candidate);
     pthread_mutex_lock(&probe->lock);
-    probe->result=fd;
     probe->complete=1;
     pthread_mutex_unlock(&probe->lock);
     return NULL;
 }
 
-static void start_probe(struct hsfz_probe *probe,const struct diag_link_cfg *cfg) {
-    if(!probe->usable || probe->active) return;
-    probe->host=cfg->host;
-    probe->port=cfg->port;
+static void start_probe(struct most_probe *probe,struct diag_link *link) {
+    if(!probe->usable || probe->active || !link->most_usable) return;
+    diag_link_init(&probe->candidate,&link->cfg);
     probe->complete=0;
-    probe->active=pthread_create(&probe->thread,NULL,probe_hsfz,probe)==0;
+    probe->active=pthread_create(&probe->thread,NULL,probe_most,probe)==0;
+    if(!probe->active) probe->usable=0;
 }
 
-static int probe_complete(struct hsfz_probe *probe) {
+static int probe_complete(struct most_probe *probe) {
     if(!probe->active) return 0;
     pthread_mutex_lock(&probe->lock);
     int complete=probe->complete;
@@ -73,32 +54,64 @@ static int probe_complete(struct hsfz_probe *probe) {
     return complete;
 }
 
-static int finish_probe(struct hsfz_probe *probe) {
-    if(!probe->active) return -1;
-    /* During collection we only join after completion. On exit, the socket's
-     * connect and exchange deadlines bound the rest of the probe. */
+static int finish_probe(struct most_probe *probe,struct diag_link *link) {
+    if(!probe->active) return 0;
     pthread_join(probe->thread,NULL);
     probe->active=0;
-    return probe->result;
+    if(probe->candidate.on_most) {
+        diag_link_drop(link);
+        *link=probe->candidate;
+        return 1;
+    }
+    link->most_retry_at=probe->candidate.most_retry_at;
+    link->most_usable=probe->candidate.most_usable;
+    return 0;
 }
 
 /* SupraLink's channel table contains read-only DIDs. Return zero for an
  * unavailable channel and -1 only when the transport must be reopened. */
-static int query(struct diag_link *link, unsigned ecu, unsigned service, unsigned id, unsigned char result[64]) {
+static int query(struct diag_link *link, unsigned ecu, unsigned service, unsigned id,
+                 unsigned char result[64], struct pump_test_result *test) {
     unsigned size = service == 1 ? 2 : 3;
     const unsigned char request[] = {service, service == 1 ? id : id >> 8, id};
     const unsigned char prefix[] = {service + 0x40, request[1], request[2]};
-    unsigned char reply[3 + 64];
+    unsigned char reply[3 + 255];
     unsigned negative;
     /* Optional chassis reads have their own budget and do not count as loss of the DME path. */
     int n=ecu==0x29 ? diag_hsfz_exchange(link->fd,ecu,request,size,prefix,size,
                                          reply,size+64,CHASSIS_TIMEOUT_MS,&negative) :
                        diag_link_request(link,ecu,request,size,prefix,size,
-                                         reply,size+64,DME_TIMEOUT_MS,&negative);
+                                         reply,test?sizeof reply:size+64,DME_TIMEOUT_MS,&negative);
+    if(test) {
+        memset(test,0,sizeof *test);
+        if(n>=(int)size) {
+            test->status=PUMP_OK;
+            test->length=(unsigned char)(n-size);
+            unsigned copied=test->length<sizeof test->data ? test->length : sizeof test->data;
+            memcpy(test->data,reply+size,copied);
+        } else if(n==-2) {
+            test->status=PUMP_NRC;
+            test->nrc=(unsigned char)negative;
+        } else if(link->request_timed_out) test->status=PUMP_TIMEOUT;
+        else test->status=n==-1 ? PUMP_LINK_LOST : PUMP_NO_REPLY;
+    }
     if(n < 0) return n == -1 ? -1 : 0;
     unsigned payload = (unsigned)n - size;
+    if(payload>64) return 0; /* The probe already retained the raw reply above. */
     memcpy(result, reply + size, payload);
     return (int)payload;
+}
+
+static int pump_test_index(unsigned ch) {
+    switch(ch) {
+    case PUMP_TARGET: return PROBE_PUMP_TARGET;
+    case PUMP_ACTUAL: return PROBE_PUMP_ACTUAL;
+    case PUMP_AMPS: return PROBE_PUMP_AMPS;
+    case TURBO_PUMP_ACTUAL: return PROBE_TURBO_FEEDBACK;
+    case TURBO_PUMP_TARGET: return PROBE_TURBO_TARGET;
+    case RADIATOR_FAN_REQUEST: return PROBE_FAN_REQUEST;
+    default: return -1;
+    }
 }
 
 static int channel_index(unsigned ch) {
@@ -107,7 +120,7 @@ static int channel_index(unsigned ch) {
 }
 
 static uint64_t fast_group(unsigned page) {
-    if(page==OVERVIEW_PAGE) return BIT(BOOST)|BIT(RPM)|BIT(PRESSURE);
+    if(page==0) return BIT(BOOST)|BIT(RPM)|BIT(PRESSURE);
     if(page==OIL_PAGE || page==G_METER_PAGE) return BIT(RPM)|BIT(PRESSURE);
     if(page==IGNITION_PAGE) return (BIT(CYL6)<<1)-BIT(CYL1);
     return 0;
@@ -178,11 +191,15 @@ static void update_wheels(struct snapshot *sample,const struct wheel_record reco
         seen |= r->corner_bit;
     }
 }
-struct page_subscription { unsigned page, generation; int full_load; };
+struct page_subscription {
+    unsigned page, generation;
+    int full_load, pump_on_most;
+    unsigned char pump_failure[COOLING_PROBES];
+};
 
 static int collect(struct diag_link *link,int parent,struct page_subscription *subscription,
                    unsigned link_generation,unsigned *disabled_groups,
-                   struct hsfz_probe *probe,uint64_t *chassis_retry_at) {
+                   struct most_probe *probe,uint64_t *chassis_retry_at) {
     struct snapshot sample={0};
     sample.page=subscription->page;
     sample.page_generation=subscription->generation;
@@ -192,6 +209,12 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
     int matched=0;
     const int on_most=diag_link_on_most(link);
     int reported=0;
+    if(subscription->pump_on_most!=on_most) {
+        memset(subscription->pump_failure,0,sizeof subscription->pump_failure);
+        subscription->pump_on_most=on_most;
+    }
+    for(unsigned i=0;i<COUNT(sample.pump_test);++i)
+        sample.pump_test[i].status=subscription->pump_failure[i];
     unsigned confirmed_groups=0;
     unsigned slow_groups=0,costly_pages=0;
     struct ignition_sweep ignition={0};
@@ -202,7 +225,6 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
     uint64_t primed=0;
     uint64_t previous_read=0,penultimate_read=0;
     uint64_t started=bd_mono_ms(), last[COUNT(channels)]={0}, chassis_due=started;
-    uint64_t check_hsfz=started+HSFZ_PROBE_INTERVAL_MS;
     /* Drive watch (dashboard.h). watch_last records every read from either
      * source and spans page changes; last[] keeps the visible page's turns. */
     const uint64_t watch=watch_channels(on_most);
@@ -217,19 +239,9 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
         unsigned char data[64];
         uint64_t now=bd_mono_ms();
         diag_link_tick(link);
-        if(on_most) {
-            if(probe_complete(probe)) {
-                int fd=finish_probe(probe);
-                if(fd>=0) {
-                    link->cfg.host=probe->host;
-                    int restored=diag_link_restore_hsfz(link,fd);
-                    if(restored) return restored;
-                }
-            }
-            if(now>=check_hsfz) {
-                start_probe(probe,&link->cfg);
-                check_hsfz=now+HSFZ_PROBE_INTERVAL_MS;
-            }
+        if(!on_most && link->cfg.transport==DIAG_PREFER_MOST) {
+            if(probe_complete(probe) && finish_probe(probe,link)) return COLLECT_RESTORED;
+            if(now>=link->most_retry_at) start_probe(probe,link);
         }
         struct pollfd control={0,POLLIN,0};
         if(poll(&control,1,0)>0 && (control.revents&POLLIN)) {
@@ -250,6 +262,8 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                 sample.page_generation=++subscription->generation;
                 subscription->page=sample.page=selected;
                 sample.valid=0;
+                memset(sample.pump_test,0,sizeof sample.pump_test);
+                memset(subscription->pump_failure,0,sizeof subscription->pump_failure);
                 sample.ignition.time=0;
                 ignition.seen=0;
                 next_cylinder=CYL1;
@@ -284,7 +298,17 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
         if(chassis) best=1+now-chassis_due;
         for(unsigned i=0;i<COUNT(channels);++i) {
             const struct scalar *r=channels+i;
+            if(r->channel==TURBO_PUMP_CURRENT) continue; /* read with TURBO_PUMP_ACTUAL */
             if(!(wanted & BIT(r->channel)) || (on_most && r->target!=0x12)) continue;
+            /* A silent pump can retire the socket. Retry it on the next visit
+             * or transport so the remaining DIDs get a turn after reconnect. */
+            if(sample.page==OIL_PAGE) {
+                int pump=pump_test_index(r->channel);
+                if(pump>=0 && subscription->pump_failure[pump]) continue;
+                /* Reconsider a refused read on the next page visit or link. */
+                if(pump>=0 &&
+                   sample.pump_test[pump].status==PUMP_NRC && sample.pump_test[pump].nrc==0x31) continue;
+            }
             /* Complete each individual sweep in cylinder order. Other ignition
              * readings earn turns between sweeps, outside the comparison window. */
             if(sample.page==IGNITION_PAGE && !grouped && r->channel!=next_cylinder &&
@@ -377,7 +401,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                 if(result<=0) {
                     /* The same rule as the Cylinder page's own group. */
                     if(result==0 || !(confirmed_groups & cylinder_page)) *disabled_groups |= cylinder_page;
-                    if(result<0) return COLLECT_RETRY;
+                    if(result<0) goto link_lost;
                     watch_cylinder=watch_sweeps=0;
                     watch_sweep_due=now+watch_sweep_interval(subscription->full_load,sweep_ms);
                     continue;
@@ -394,8 +418,8 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                 swept=1;
             } else {
                 sample.valid &= ~BIT(r->channel);
-                int n=query(link,r->target,r->service,r->id,data);
-                if(n<0) return COLLECT_RETRY;
+                int n=query(link,r->target,r->service,r->id,data,NULL);
+                if(n<0) goto link_lost;
                 double v;
                 if(scalar_value(r,data,n,&v)) put(&sample,r->channel,v);
                 if(r->channel>=CYL1 && r->channel<=CYL6) {
@@ -417,7 +441,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
             const uint64_t elapsed=bd_mono_ms()-now;
             watch_cost=watch_cost ? (3*watch_cost+elapsed+2)/4 : elapsed;
         } else if(chassis) {
-            int n=query(link,0x29,0x22,chassis_step?0xdc97+chassis_step:0xf150,data);
+            int n=query(link,0x29,0x22,chassis_step?0xdc97+chassis_step:0xf150,data,NULL);
             if(n<0) {
                 /* Retire the stream before a delayed chassis reply can be mistaken for a new one. */
                 *chassis_retry_at=bd_mono_ms()+CHASSIS_RETRY_MS;
@@ -454,7 +478,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                     /* Some gateways drop the socket on unsupported requests.
                      * Remember this page even across reconnects and page changes. */
                     if(result==0 || !(confirmed_groups & page_bit)) *disabled_groups |= page_bit;
-                    if(result<0) return COLLECT_RETRY;
+                    if(result<0) goto link_lost;
                     continue;
                 }
                 read_channels=group;
@@ -487,14 +511,24 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                 } else slow_groups=0;
             } else {
                 sample.valid &= ~BIT(r->channel);
-                int n=query(link,r->target,r->service,r->id,data);
-                if(n<0) return COLLECT_RETRY;
+                int pump=sample.page==OIL_PAGE ? pump_test_index(r->channel) : -1;
+                int n=query(link,r->target,r->service,r->id,data,pump>=0 ? &sample.pump_test[pump] : NULL);
+                if(n<0) {
+                    if(pump>=0) subscription->pump_failure[pump]=sample.pump_test[pump].status;
+                    goto link_lost;
+                }
                 double v;
                 if(scalar_value(r,data,n,&v)) {
                     put(&sample,r->channel,v);
                     if(r->channel==SPEED) sample.speed_read=bd_mono_ms();
                 }
-                if(!on_most && (read_channels & (fast_group(OVERVIEW_PAGE)|fast_group(IGNITION_PAGE)))) {
+                if(r->channel==TURBO_PUMP_ACTUAL) {
+                    const int current=channel_index(TURBO_PUMP_CURRENT);
+                    read_channels |= BIT(TURBO_PUMP_CURRENT);
+                    sample.valid &= ~BIT(TURBO_PUMP_CURRENT);
+                    if(scalar_value(channels+current,data,n,&v)) put(&sample,TURBO_PUMP_CURRENT,v);
+                }
+                if(!on_most && (read_channels & (fast_group(0)|fast_group(IGNITION_PAGE)))) {
                     /* A negative reply still took a slot. Keep value coverage
                      * separate so timing never removes a grouped-only gauge. */
                     uint64_t elapsed=bd_mono_ms()-now;
@@ -531,6 +565,20 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
         if(!reported) { trace_event("SupraLink snapshot published\n"); reported=1; }
     }
     return COLLECT_STOP;
+
+link_lost:
+    if(sample.page==OIL_PAGE) {
+        /* Only the cause of a terminal probe failure spans sockets. Successful
+         * bytes and other live results must come from the current link. */
+        memset(sample.pump_test,0,sizeof sample.pump_test);
+        for(unsigned i=0;i<COUNT(sample.pump_test);++i)
+            sample.pump_test[i].status=subscription->pump_failure[i];
+        sample.valid=sample.updated=0;
+        sample.time=bd_mono_ms();
+        sample.recent_tires=on_most ? SNAPSHOT_DME_MOST : 0;
+        if(write(1,&sample,sizeof sample)!=sizeof sample) return COLLECT_STOP;
+    }
+    return COLLECT_RETRY;
 }
 #ifdef SUPRALINK_INSTALLER_GATEWAY
 static int read_gateway(const char *path,unsigned char ip[4]) {
@@ -544,8 +592,7 @@ static int read_gateway(const char *path,unsigned char ip[4]) {
 
 /* The Windows installer writes the gateway into SupraLink's own folder, and
  * iDriveDeck's installer shares one file under ID5. An install with neither,
- * such as the NBTApps package, uses the installer's default address. A gateway
- * that does not answer still falls back to MOST. */
+ * such as the NBTApps package, uses the installer's default Ethernet address. */
 static const char *installer_host(char host[16]) {
     static const char *const files[]={SUPRALINK_APP_DIR "gateway-ip.txt","/var/opt/hmi/data/ID5/gateway-ip.txt"};
     unsigned char ip[4];
@@ -569,7 +616,14 @@ int main(int argc,char **argv) {
     int parent=getppid();
     if(argc==2 && !strcmp(argv[1],"--factory-tires")) return run_factory_tires(parent);
     trace_event("SupraLink collector started\n");
-    struct diag_link_cfg cfg={NULL,6801,DIAG_AUTO_RECOVER,DIAG_LOOP,"supralink",0};
+    struct diag_link_cfg cfg={NULL,6801,DIAG_PREFER_MOST,DIAG_LOOP,"supralink",0};
+    if(argc>1 && strcmp(argv[1],"--transport")) return 2;
+    if(argc>=2 && !strcmp(argv[1],"--transport")) {
+        if(argc!=3) return 2;
+        if(!strcmp(argv[2],"most")) cfg.transport=DIAG_MOST;
+        else if(!strcmp(argv[2],"hsfz")) cfg.transport=DIAG_HSFZ;
+        else if(strcmp(argv[2],"auto")) return 2;
+    }
 #if defined(SUPRALINK_INSTALLER_GATEWAY)
     char host[16];
 #elif defined(VEHICLE_GATEWAY_BYTES)
@@ -585,16 +639,9 @@ int main(int argc,char **argv) {
     cfg.host="127.0.0.1";
 #endif
 #endif
-    /* One explicit MHD+ request, then exit. The telemetry loop below stays read-only. */
-    if(argc==3 && !strcmp(argv[1],"--mhd")) {
-#ifdef SUPRALINK_INSTALLER_GATEWAY
-        cfg.host=installer_host(host);
-#endif
-        return run_mhd(&cfg,argv[2]);
-    }
-    struct page_subscription subscription={0,0,0};
+    struct page_subscription subscription={0};
     unsigned link_generation=0,disabled_groups=0;
-    struct hsfz_probe probe={0};
+    struct most_probe probe={0};
     probe.usable=pthread_mutex_init(&probe.lock,NULL)==0;
     uint64_t chassis_retry_at=0;
     struct diag_link link;
@@ -603,17 +650,18 @@ int main(int argc,char **argv) {
     diag_link_init(&link,&cfg);
     while(diag_running && getppid()==parent) {
 #ifdef SUPRALINK_INSTALLER_GATEWAY
-        if(link.fd<0 && !link.on_most) link.cfg.host=installer_host(host);
+        if(link.fd<0 && !link.on_most && link.cfg.transport!=DIAG_MOST)
+            link.cfg.host=installer_host(host);
 #endif
         if(diag_link_up(&link)) {
+            if(link.on_most && link.cfg.transport==DIAG_PREFER_MOST) fputs("transport: MOST\n",stderr);
             trace_event("SupraLink telemetry connected\n");
             int result=collect(&link,parent,&subscription,++link_generation,&disabled_groups,
                                &probe,&chassis_retry_at);
-            int unused=finish_probe(&probe);
-            if(unused>=0) close(unused);
+            int switched=finish_probe(&probe,&link);
             if(result==COLLECT_STOP) break;
-            if(result==COLLECT_RESTORED) continue;
-            if(diag_link_lost(&link)) { status=1; break; }
+            if(switched || result==COLLECT_RESTORED) continue;
+            if(link.cfg.transport==DIAG_MOST && diag_link_lost(&link)) { status=1; break; }
             diag_link_drop(&link);
             if(result==COLLECT_CHASSIS_FAILED) continue;
         }

@@ -89,7 +89,7 @@ static void checkMarkers() {
     watch.observe(read(5000,TRANS,125,2));
     assert(watch.band(OVERVIEW_PAGE,5000)==4);
     // Tabs without limits have no marker.
-    assert(watch.marker(G_METER_PAGE,5000,blink)==0 && watch.marker(MHD_PAGE,5000,blink)==0);
+    assert(watch.marker(G_METER_PAGE,5000,blink)==0);
 }
 
 static snapshot sweep(uint64_t t,uint64_t comparable,const double deviation[6],unsigned page=1) {
@@ -148,29 +148,16 @@ static void checkBarPeaks() {
     watch.observe(read(1700,MANIFOLD,3,3));
     assert(watch.peak(drive::RPM_MAX)==6400 && watch.peak(drive::OUTSIDE_MAX)==21);
     assert(watch.peak(drive::MANIFOLD_MAX)==17.2);
-    // The workload needs all six cooling readings of Oil & Cooling, the pump
-    // or road speed among the fresh ones.
-    watch.observe(read(2000,COOLANT,104,2));
-    watch.observe(read(2000,RADIATOR,90,2));
-    watch.observe(read(2100,PUMP_TARGET,180,2));
-    watch.observe(read(2100,PUMP_ACTUAL,150,2));
-    watch.observe(read(2100,PUMP_AMPS,22,2));
-    assert(!watch.has(drive::WORKLOAD_MAX) && watch.peak(drive::PUMP_MAX)==150);
-    watch.observe(read(2200,SPEED,30,2));
-    const double first=cooling::workload(104,90,180,150,22,30);
-    assert(watch.has(drive::WORKLOAD_MAX) && watch.peak(drive::WORKLOAD_MAX)==first);
-    // Temperatures alone, while another page is open, add no workload.
-    watch.observe(read(2300,COOLANT,118,1));
-    assert(watch.peak(drive::WORKLOAD_MAX)==first);
-    watch.observe(read(2400,PUMP_ACTUAL,120,2));
-    const double hotter=cooling::workload(118,90,180,120,22,30);
-    assert(hotter>first && watch.peak(drive::WORKLOAD_MAX)==hotter);
-    assert(watch.peak(drive::PUMP_MAX)==150);
-    // A pump reading older than its expiry is no input.
-    watch.observe(read(2400+drive::expiry(PUMP_AMPS)+1,SPEED,0,2));
-    assert(watch.peak(drive::WORKLOAD_MAX)==hotter);
+    watch.observe(read(2000,TURBO_PUMP_ACTUAL,0,OIL_PAGE));
+    assert(watch.has(drive::PUMP_MAX) && watch.peak(drive::PUMP_MAX)==0);
+    assert(!watch.has(drive::FAN_REQUEST_MAX));
+    watch.observe(read(2100,RADIATOR_FAN_REQUEST,42.5,OIL_PAGE));
+    watch.observe(read(2200,RADIATOR_FAN_REQUEST,24,OIL_PAGE));
+    watch.observe(read(2300,TURBO_PUMP_ACTUAL,120,OIL_PAGE));
+    assert(watch.peak(drive::FAN_REQUEST_MAX)==42.5);
+    assert(watch.peak(drive::PUMP_MAX)==120);
     watch.reset();
-    assert(!watch.has(drive::RPM_MAX) && !watch.has(drive::WORKLOAD_MAX) && !watch.has(drive::PUMP_MAX));
+    assert(!watch.has(drive::RPM_MAX) && !watch.has(drive::FAN_REQUEST_MAX) && !watch.has(drive::PUMP_MAX));
 }
 
 int main() {

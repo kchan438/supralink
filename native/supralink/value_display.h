@@ -2,7 +2,7 @@
 #define SUPRALINK_VALUE_DISPLAY_H
 #include "guest_io.h"
 
-// Options > Show STALE and Options > Colored values, both on by default.
+// Options > Developers options > Show STALE and Options > Color coding > Colored values, both on by default.
 //   ShowStale      a held reading carries the STALE tag until it expires
 //   ColoredValues  readings with warning limits (value_limits.h) show their
 //                  zone or warning colour; without it they are white

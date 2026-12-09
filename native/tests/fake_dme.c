@@ -148,25 +148,27 @@ void fake_dme_deliver_tunnel_reply(uint16_t fkt, const uint8_t *inner, size_t il
 }
 
 /* Polls the record rather than the send hook, which a test may replace. */
-static void wait_for_register(void)
+static void wait_for_register(int previous)
 {
     int tries;
-    for (tries = 0; tries < 20000 && fake_dsi_req_count(0x01) == 0; tries++) sleep_us(200);
+    for (tries = 0; tries < 20000 && fake_dsi_req_count(0x01) == previous; tries++) sleep_us(200);
 }
 
 void fake_dme_hs_up(void)
 {
+    int previous = fake_dsi_req_count(0x01);
     fake_dsi_connect();
     fake_dme_give_client();
-    wait_for_register();             /* the server announces the target only after the register */
+    wait_for_register(previous);             /* the server announces the target only after the register */
     fake_dme_give_target_up();
 }
 
 void fake_dme_hs_no_target(void)
 {
+    int previous = fake_dsi_req_count(0x01);
     fake_dsi_connect();
     fake_dme_give_client();
-    wait_for_register();
+    wait_for_register(previous);
     fake_dme_give_registry_without_key();
 }
 
@@ -177,7 +179,7 @@ void fake_dme_run_hook(void *app)
     int hold;
     (void)app;
     if (g_handshake) g_handshake();
-    while (__atomic_load_n(&fake_stop_calls, __ATOMIC_ACQUIRE) == 0) sleep_us(500);
+    while (__atomic_load_n(&fake_stop_calls, __ATOMIC_ACQUIRE) < fake_client_inits) sleep_us(500);
     pthread_mutex_lock(&g_mu);
     hold = g.hold_ms;
     pthread_mutex_unlock(&g_mu);
@@ -228,7 +230,7 @@ static void answer(const uint8_t *rq, size_t n, int seq)
     drop = g.drop_at && seq >= g.drop_at;
     if (drop) g.drop_at = 0;
     silent = g.silent_from > 0 && seq >= g.silent_from && (g.silent_n < 0 || seq < g.silent_from + g.silent_n);
-    refused = g.tunnel_refused;
+    refused = g.tunnel_refused > 0 && seq >= g.tunnel_refused;
     pend = g.pending;
     hold = g.hold_ms;
     if (!drop && !silent && !refused) {

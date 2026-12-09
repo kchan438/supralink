@@ -72,7 +72,7 @@ func TestSupraLinkUpgradeRetainsDashboardAndTireSettings(t *testing.T) {
 			dir := shellFixtureDir(t)
 			settings := supraLinkSettingsFixture(prefs)
 			slot := writePlugin(t, dir, "SupraLink", "130", settings)
-			stale := []string{"supralink.prefs.tmp", "tire-profile.aBc123", "bar-colors.tmp"}
+			stale := []string{"supralink.prefs.tmp", "tire-profile.aBc123", "warning-limits.aBc123", "bar-colors.tmp", "value-display.tmp", "peak-markers.tmp"}
 			for _, file := range stale {
 				if err := os.WriteFile(filepath.Join(slot, file), []byte("interrupted write"), 0600); err != nil {
 					t.Fatal(err)

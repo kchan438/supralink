@@ -18,8 +18,7 @@ BoostDeck (connector 100) and the other apps. The package needs NBTApps agent 1.
 knows `${var_plugins}`.
 
 The package writes no `gateway-ip.txt`. The collector reads its own `gateway-ip.txt`, then the shared
-`/var/opt/hmi/data/ID5/gateway-ip.txt`, and otherwise uses 169.254.21.3. If no gateway answers, it reads the car over
-MOST.
+`/var/opt/hmi/data/ID5/gateway-ip.txt`, and otherwise uses 169.254.21.3. Auto prefers MOST and uses this Ethernet gateway for fallback.
 
 ## Build
 
@@ -50,5 +49,6 @@ with the `cryptography` module, and the network once to fetch `nbtpkg.py` from N
 
 ## Before the first pull request
 
-- Install the package on a car through NBTApps once, and change `listing.json` if it no longer is a pre-release.
+- For the parked T24081I test, extract the Windows ZIP built from this commit, run the installer for your PC's architecture and select **Bundled dashboard**. Save the compatibility report and transaction backup path. Check all five pages, live readings, Back, Options and fullscreen, plus stock BoostDeck if installed.
+- Record the Windows test in the submission. Keep the listing marked as a pre-release pending an installation through the real NBTApps agent. The [catalogue review](https://github.com/tom-pryor/nbtapps-packages#how-a-package-gets-in) provides the official manifest signature used by the app and agent.
 - Check the connector in `https://catalogue.nbtapps.com/v1/hmi-ids.json` again. 130 was free on 7 December 2026.

@@ -2,8 +2,6 @@ import unittest
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-from value_menu import CHECKBOXES, add_value_checkboxes
-
 PAYLOAD = Path(__file__).resolve().parents[2] / "installer/payload/SupraLink"
 
 
@@ -12,12 +10,16 @@ class ValueMenuTest(unittest.TestCase):
     def setUpClass(cls):
         cls.app = ET.parse(PAYLOAD / "SupraLink.xml").find("pluginApp")
 
-    def test_checkboxes_follow_bar_colors(self):
+    def test_stale_and_color_checkboxes_keep_their_actions_in_their_submenus(self):
         options = self.app.find("hmiStates/hmiState[@id='100']/optionComponents")
-        texts = [item.get("text") for item in options]
-        at = texts.index("Bar colors") + 1
-        self.assertEqual(texts[at:at + 2], list(CHECKBOXES))
-        boxes = [options.find(f"checkbox[@text='{name}']") for name in CHECKBOXES]
+        self.assertIsNone(options.find("checkbox[@text='Colored values']"))
+        colors = self.app.find("hmiStates/hmiState[@text='Color coding']/components")
+        self.assertIsNotNone(colors)
+        self.assertIsNone(options.find("checkbox[@text='Show STALE']"))
+        developer = self.app.find("hmiStates/hmiState[@text='Developers options']/components")
+        self.assertIsNotNone(developer)
+        boxes = [developer.find("checkbox[@text='Show STALE']"),
+                 colors.find("checkbox[@text='Colored values']")]
         for box in boxes:
             self.assertIsNotNone(self.app.find(f"models/raBoolModel[@id='{box.get('model')}']"))
             self.assertIsNotNone(self.app.find(f"actions/raAction[@id='{box.get('action')}']"))
@@ -25,24 +27,6 @@ class ValueMenuTest(unittest.TestCase):
         self.assertEqual([b.get("id") for b in boxes], ["3979", "3980"])
         self.assertEqual([b.get("action") for b in boxes], ["3981", "3982"])
         self.assertEqual([b.get("model") for b in boxes], ["3633", "3634"])
-
-    def test_shipped_widgets_match_generator_with_unique_ids(self):
-        ids = [n.get("id") for n in self.app.iter() if n.tag != "property" and "id" in n.attrib]
-        self.assertEqual(len(ids), len(set(ids)))
-        skeleton = ET.fromstring("<pluginApp><actions/><models/><hmiStates>"
-                                 "<hmiState id='100'><optionComponents><button text='Units'/>"
-                                 "</optionComponents></hmiState></hmiStates></pluginApp>")
-        add_value_checkboxes(skeleton)
-        added = skeleton.findall("actions/*") + skeleton.findall("models/*")
-        added += skeleton.findall("hmiStates/hmiState/optionComponents/checkbox")
-        self.assertEqual(len(added), 6)
-        for item in added:
-            shipped = self.app.find(f".//{item.tag}[@id='{item.get('id')}']")
-            self.assertIsNotNone(shipped, item.get("id"))
-            self.assertEqual(shipped.attrib, item.attrib)
-        # Without Bar colors the checkboxes follow Units.
-        texts = [i.get("text") for i in skeleton.find("hmiStates/hmiState/optionComponents")]
-        self.assertEqual(texts, ["Units", *CHECKBOXES])
 
 
 if __name__ == "__main__":

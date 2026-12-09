@@ -7,6 +7,29 @@
 int main(void) {
     /* Acceleration comes from CDS. The worker only reads these two DME channels here. */
     assert(page_channels(G_METER_PAGE)==(BIT(RPM)|BIT(PRESSURE)));
+    assert(LAST_PAGE==G_METER_PAGE && G_METER_PAGE==4);
+    assert((page_channels(OIL_PAGE) & (BIT(TURBO_PUMP_ACTUAL)|BIT(TURBO_PUMP_CURRENT)|
+           BIT(TURBO_PUMP_TARGET)|BIT(RADIATOR_FAN_REQUEST))) ==
+           (BIT(TURBO_PUMP_ACTUAL)|BIT(TURBO_PUMP_CURRENT)|BIT(TURBO_PUMP_TARGET)|BIT(RADIATOR_FAN_REQUEST)));
+    unsigned char block[13]={0};
+    double decoded;
+    for(unsigned i=0;i<sizeof channels/sizeof channels[0];++i) {
+        const struct scalar *r=channels+i;
+        if(r->channel==TURBO_PUMP_ACTUAL || r->channel==TURBO_PUMP_CURRENT) {
+            block[5]=0; block[2]=255;
+            assert(!scalar_value(r,block,12,&decoded));
+            if(r->channel==TURBO_PUMP_ACTUAL) assert(scalar_value(r,block,13,&decoded) && decoded==0);
+            else assert(!scalar_value(r,block,13,&decoded));
+            block[5]=81; block[2]=15;
+            assert(scalar_value(r,block,13,&decoded) && decoded==(r->channel==TURBO_PUMP_ACTUAL?81:3));
+        }
+        if(r->channel==RADIATOR_FAN_REQUEST) {
+            unsigned char fan[2]={0x13,0x88};
+            assert(scalar_value(r,fan,2,&decoded) && decoded==50);
+            fan[0]=0xff;
+            assert(!scalar_value(r,fan,2,&decoded));
+        }
+    }
     unsigned char ip[4];
     const char selected[]="169.254.76.53\r\n";
     assert(parse_installer_gateway(selected,sizeof selected-1,ip));

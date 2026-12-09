@@ -12,15 +12,9 @@ from footer_layout import BUTTON_GAP, BUTTON_WIDTH, TAB_ACTIONS, button_left
 from readout_art import AMBER, BLUE, CAPTION, GREEN, LAYOUT, RED, WHITE, export_atlas
 from tire_menu import add_tire_menus
 from limit_menu import add_limit_menus
-from bar_menu import add_bar_menu
-from value_menu import add_value_checkboxes
-from peak_menu import add_peak_checkbox
-from mhd_art import TILES as MHD_TILES
-
-# Tile, radiobutton and message names, in mhd_controls order (mhd_view.h).
-MHD_NAMES = ("Map 1", "Map 2", "Map 3", "Map 4", "Max Cooling off", "Max Cooling on",
-             "Exhaust flap auto", "Exhaust flap open", "Exhaust flap closed")
-
+from color_menu import add_display_options
+from menu_help import add_help
+from value_menu import add_value_checkbox
 W, H = 1172, 400
 BG, PANEL, EDGE, TRACK = "#000000", "#010303", "#175363", "#0D252D"
 
@@ -57,14 +51,8 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
     ET.SubElement(ET.SubElement(entry,"properties"),"property",id="23",value="2")
     actions = ET.SubElement(app,"actions")
     ET.SubElement(actions,"hmiAction",id="10",target="100")
-    for i in range(18):
+    for i in range(17):
         ET.SubElement(actions,"raAction",id=str(40+i))
-    # MHD+ requests from the Options radiobuttons (3800-3808) and tile presses
-    # on the page (3810-3816), which the plugin resolves to a request.
-    for i in range(len(MHD_NAMES)):
-        ET.SubElement(actions,"raAction",id=str(3800+i))
-    for i in range(len(MHD_TILES)):
-        ET.SubElement(actions,"raAction",id=str(3810+i))
     models = ET.SubElement(app,"models")
     # The J29 theme draws an extended link from the native cursor. Keep the
     # tab focusable, and let the dashboard artwork indicate the active page.
@@ -89,7 +77,9 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
         table.append("TIRE_PROFILE(" + ", ".join(fields) + ")")
     (out.parent/"tire_profiles.inc").write_text("\n".join(table)+"\n",encoding="utf-8")
     opts = ET.SubElement(state,"optionComponents")
-    ET.SubElement(opts,"button",id="300",action="40",text="Toggle shift lights")
+    ET.SubElement(models, "raBoolModel", id="3636")
+    shift = ET.SubElement(opts, "checkbox", id="300", action="40", model="3636", text="Shift lights")
+    add_help(app, shift, 4390, ("Show the RPM lights", "as engine speed", "nears 6,500 RPM."))
     components = ET.SubElement(state,"components")
     def component(kind, cid, x,y,w,h, **attrs):
         item=ET.SubElement(components,kind,id=str(cid),**attrs)
@@ -174,7 +164,7 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
                 if not j: d.line((3,293,12,286),fill=CAPTION,width=2)
                 store(z,53000+idx*300+j,im)
             pic(1+idx,x,56,16,298)
-        # Fluid temperature bars, one set of frames per Options > Bar colors mode
+        # Fluid temperature bars, one set of frames per Options > Color coding > Bar colors mode
         # (bar_colors.h). The track keeps the COLD/NORMAL/HOT zones; a white tick
         # marks the value. Frame 0 has no reading; 1-10 cold, 11-33 normal,
         # 34-43 hot (plugin.cpp).
@@ -246,12 +236,6 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
         props=component("button",360+j,*box,action="53",text=" ")
         ET.SubElement(props,"property",id="2",value="false")
         ET.SubElement(props,"property",id="3",value="false")
-    # MHD+ tiles take touches on their page only; the plugin shows them there.
-    # ID6 ignores components after the 60th of a state, which caps the tiles at seven.
-    for j,box in enumerate(MHD_TILES):
-        props=component("button",370+j,*box,action=str(3810+j),text=" ")
-        ET.SubElement(props,"property",id="2",value="false")
-        ET.SubElement(props,"property",id="3",value="false")
     from fullscreen_art import add_view
     add_view(app)
     add_tire_menus(app)
@@ -264,28 +248,47 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
                                         ("3601", "3721", "55", "Metric")):
         ET.SubElement(models, "raBoolModel", id=model)
         ET.SubElement(choices, "radiobutton", id=widget, model=model, action=action, text=name)
-    # MHD+ controls for the controller: the status line, then one radiobutton
-    # per request. Each indicator shows the last value the DME accepted.
-    ET.SubElement(actions, "hmiAction", id="3760", target="3750")
-    ET.SubElement(opts, "button", id="3761", action="3760", text="MHD+ controls")
-    mhd = ET.SubElement(app.find("hmiStates"), "hmiState", id="3750", parentId="100", text="MHD+ controls")
-    mhd_items = ET.SubElement(mhd, "components")
-    ET.SubElement(models, "raDataModel", id="3620", modelType="Richtext")
-    ET.SubElement(mhd_items, "label", id="3780", model="3620")
-    for i, name in enumerate(MHD_NAMES):
-        ET.SubElement(models, "raBoolModel", id=str(3610+i))
-        ET.SubElement(mhd_items, "radiobutton", id=str(3770+i), model=str(3610+i),
-                      action=str(3800+i), text=name)
+    add_developer_menu(app)
     add_limit_menus(app)
-    add_bar_menu(app)
-    add_value_checkboxes(app)
-    add_peak_checkbox(app)
+    add_display_options(app)
     if len(components) > 60:
         raise ValueError(f"ID6 handles only 60 dashboard components, not {len(components)}")
     ET.indent(tree)
     (out/"SupraLink.xml").write_bytes(ET.tostring(tree.getroot(), encoding="utf-8", xml_declaration=True))
     export_topics(out.parent/"topic_atlas.inc",font)
     export_atlas(out.parent/"readout_atlas.inc",font,regular)
+
+def add_developer_menu(app):
+    actions = app.find("actions")
+    models = app.find("models")
+    states = app.find("hmiStates")
+    options = states.find("hmiState[@id='100']/optionComponents")
+    group = ET.SubElement(options, "button", id="4272", action="4271", text="Developers options")
+    developers = ET.SubElement(states, "hmiState", id="4270", parentId="100", text="Developers options")
+    ET.SubElement(actions, "hmiAction", id="4271", target=developers.get("id"))
+    children = ET.SubElement(developers, "components")
+    add_help(app, group, 4330, ("Set the data source", "and stale indicator."))
+
+    stale = add_value_checkbox(app, children, "Show STALE")
+    add_help(app, stale, 4340, ("Mark a held reading", "STALE until a fresh", "sample arrives or", "the reading expires."))
+
+    title = "Diagnostic connection"
+    ET.SubElement(actions, "hmiAction", id="4151", target="4150")
+    connection = ET.SubElement(children, "button", id="4152", action="4151", text=title)
+    state = ET.SubElement(states, "hmiState", id="4150", parentId=developers.get("id"), text=title)
+    add_help(app, connection, 4350, ("Select the link for", "vehicle readings."))
+    items = ET.SubElement(state, "components")
+    modes = (("Auto", ("Try MOST first.", "Use ENET if MOST", "is unavailable.")),
+             ("MOST only", ("Read vehicle data", "over MOST only.", "Wait if unavailable.")),
+             ("ENET only", ("Read vehicle data", "over ENET only.", "Wait if unavailable.")))
+    for i, (name, help_lines) in enumerate(modes):
+        model = str(4153+i)
+        action = str(4160+i)
+        ET.SubElement(actions, "raAction", id=action)
+        ET.SubElement(models, "raBoolModel", id=model)
+        radio = ET.SubElement(items, "radiobutton", id=str(4170+i), model=model, action=action, text=name)
+        add_help(app, radio, 4360 + 10 * i, help_lines)
+
 
 if __name__=="__main__":
     p=argparse.ArgumentParser()

@@ -1,6 +1,6 @@
 # SupraLink installer
 
-Installs the six-page SupraLink dashboard on any NBT Evo iDrive 6 software with the 1280 × 480 panel. SupraLink is tested on NBTevo_T24081I. SupraLink has its own plugin folder, `SupraLink`, and connector 130, so BoostDeck and the other iDriveDeck apps stay installed beside it. If an earlier SupraLink release occupies the BoostDeck folder, the installer moves it into the transaction backup and carries its settings over. A stock BoostDeck in that folder is left alone. If SupraLink was installed with NBTApps, update or remove it in the NBTApps app instead.
+Installs the five-page SupraLink dashboard on any NBT Evo iDrive 6 software with the 1280 × 480 panel. SupraLink is tested on NBTevo_T24081I. SupraLink has its own plugin folder, `SupraLink`, and connector 130, so BoostDeck and the other iDriveDeck apps stay installed beside it. If an earlier SupraLink release occupies the BoostDeck folder, the installer moves it into the transaction backup and carries its settings over. A stock BoostDeck in that folder is left alone. If SupraLink was installed with NBTApps, update or remove it in the NBTApps app instead.
 
 ## Prepare for an offline installation
 
@@ -34,13 +34,13 @@ Downloading a release also refreshes the firmware compatibility chart from the d
 
 Turn the iDrive knob or tap a footer icon to change pages. Oil pressure appears below AFR on Home. G-meter shows live oil pressure and RPM and records the minimum PSI and corresponding RPM from the last sustained turn. Tap a temperature tile to change its units. The blue bar displays the driver’s accelerator percentage. The red bar displays the numeric brake-contact percentage reported by CDS. Both update in the head unit. While parked, press and release each pedal separately and check its bar. A valid zero shows 0%. Missing or out-of-range readings show a dash.
 
-Under **Options → Tire temperature**, set where Warm and Hot begin for all four wheels. The upper range starts exactly at its cutoff. Upgrades use the warm and hot starts from your previous tire selection. A fresh installation starts at 95°F and 140°F. These are editable display preferences for the wheel sensors.
+Under **Options → Tire profile → Tire temperature**, set where Warm and Hot begin for all four wheels. The upper range starts exactly at its cutoff. Upgrades use the warm and hot starts from your previous tire selection. A fresh installation starts at 95°F and 140°F. These are editable display preferences for the wheel sensors.
 
-Under **Options → Tire pressure**, select **Cold** or **Warmed up**, then set front and rear low/high limits in PSI. The head unit remembers each context separately. Pressure coloring starts **Off**. Either axle can stay unset. Both endpoints are in range. Blue means below range, green means in range, and red means above range.
+Under **Options → Tire profile → Tire pressure**, select **Cold** or **Warmed up**, then set front and rear low/high limits in PSI. The head unit remembers each context separately. Pressure coloring starts **Off**. Either axle can stay unset. Both endpoints are in range. Blue means below range, green means in range, and red means above range.
 
 Rotate the controller to select a field and press to edit. Turn it to adjust by 1°F or 0.1 PSI per step, then press to save that field. Back discards the current adjustment.
 
-The dashboard prefers HSFZ. Repeated connection or read failures switch engine gauges to MOST. The collector periodically retries HSFZ and returns when it recovers. A separate factory Vehicle reader supplies available tire pressures and temperatures while HSFZ readings are stale. The pedal bars use local CDS.
+**Options → Developers options → Diagnostic connection** controls dashboard telemetry. Auto checks MOST first, uses ENET (HSFZ) when the tunnel is unavailable, and periodically checks for MOST recovery. MOST only and ENET only keep dashboard reads on the selected route. A separate factory Vehicle reader supplies available tire pressures and temperatures while HSFZ readings are stale. The pedal bars use local CDS.
 
 The simulated transport tests exercised fallback and recovery. Vehicle behavior on T24081I still needs a parked check.
 

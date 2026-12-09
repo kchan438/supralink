@@ -16,11 +16,10 @@ python3 -B supralink/test_ignition_art.py
 python3 -B supralink/test_oil_cooling_art.py
 python3 -B supralink/test_footer_icons.py
 flags=(-O2 -std=c99 -Wall -Wextra -Werror)
-cc "${flags[@]}" -pthread -DMOST_HOST -Isrc -Itests supralink/collector.c supralink/factory_tire_worker.c supralink/mhd_worker.c src/gauge_core.c src/diag_link.c src/most/*.c tests/fake_most_env.c tests/fake_dsi.c tests/fake_dme.c -lm -o "$out/host-worker"
+cc "${flags[@]}" -pthread -DMOST_HOST -Isrc -Itests supralink/collector.c supralink/factory_tire_worker.c src/gauge_core.c src/diag_link.c src/most/*.c tests/fake_most_env.c tests/fake_dsi.c tests/fake_dme.c -lm -o "$out/host-worker"
 cc "${flags[@]}" supralink/test_factory_tires.c -o "$out/test-factory-tires"
 "$out/test-factory-tires"
 python3 -Bu supralink/test_most_fallback.py "$out/host-worker"
-python3 -Bu supralink/test_mhd_worker.py "$out/host-worker"
 python3 -Bu supralink/test_replay.py "$out/host-worker"
 python3 -Bu supralink/test_latency.py "$out/host-worker"
 python3 -Bu supralink/test_latency.py "$out/host-worker" --single-only --reply-ms 20
@@ -52,8 +51,6 @@ c++ -std=gnu++98 -O2 -Wall -Wextra -Werror supralink/test_g_meter.cpp -o "$out/t
 "$out/test-g-meter"
 c++ -std=gnu++98 -O2 -Wall -Wextra -Werror supralink/test_reading_hold.cpp -o "$out/test-reading-hold"
 "$out/test-reading-hold"
-c++ -std=gnu++98 -O2 -Wall -Wextra -Werror supralink/test_mhd_view.cpp -o "$out/test-mhd-view"
-"$out/test-mhd-view"
 c++ -std=gnu++98 -O2 -Wall -Wextra -Werror supralink/test_worker_process.cpp -o "$out/test-worker-process"
 "$out/test-worker-process"
 c++ -std=gnu++98 -O2 -Wall -Wextra -Werror -I"$base/assets/generated" supralink/test_topics.cpp -lz -o "$out/test-topics"

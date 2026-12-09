@@ -20,6 +20,9 @@ def add_view(app):
     root = states.find("hmiState[@id='100']")
     events = ET.Element("events")
     app.insert(list(app).index(states), events)
+    # T24081I hosts the dashboard's Options in native activity 2.
+    ET.SubElement(app.find("models"), "raIntModel", id="4400", modelType="NativeStateID", value="2")
+    ET.SubElement(events, "focusEvent", id="4401", targetModel="4400")
     for page in range(len(TAB_ACTIONS)):
         button = root.find(f"components/button[@id='{350 + page}']")
         selection = str(2480 + page)

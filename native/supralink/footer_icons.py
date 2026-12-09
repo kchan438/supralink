@@ -1,14 +1,4 @@
-"""Draw SupraLink's own footer icons into artwork/footer-0..5.png.
-
-The footers come from the approved Qt pages (prototype/export_native.py). Two
-tab icons are drawn here instead, in the stroke weight and colours of the
-others: the cylinder of Cylinder Ignition (a liner with spark plug, spark,
-piston and connecting rod) and the engine control unit chip of MHD+. Every
-footer shows every tab, so each icon goes into all six footers, highlighted
-in the footer of its own tab.
-
-Usage (Python with Pillow):  python3 footer_icons.py
-"""
+"""Render dashboard navigation glyphs into every footer state."""
 from pathlib import Path
 
 from PIL import Image, ImageDraw
@@ -18,7 +8,7 @@ from footer_layout import BUTTON_WIDTH, ICON_SIZE, TAB_ACTIONS, button_left
 ART = Path(__file__).with_name("artwork")
 WIDTH, ICON_TOP = 1172, 9
 IDLE, SELECTED = (128, 149, 158, 255), (120, 223, 255, 255)
-IGNITION_TAB, MHD_TAB = 3, 5
+IGNITION_TAB = 3
 
 
 def _mask(draw, scale):
@@ -46,17 +36,12 @@ def _cylinder(d, s):
     d.line(at(14, top + 5.5, 14, 27.5), fill=255, width=2 * s)
 
 
-def _chip(d, s):
-    d.rounded_rectangle((7 * s, 7 * s, 21 * s, 21 * s), radius=2 * s, outline=255, width=2 * s)
-    d.rectangle((11 * s, 11 * s, 17 * s, 17 * s), fill=255)
-    for p in (10, 14, 18):
-        d.line((2 * s, p * s, 7 * s, p * s), fill=255, width=2 * s)
-        d.line((21 * s, p * s, 26 * s, p * s), fill=255, width=2 * s)
-        d.line((p * s, 2 * s, p * s, 7 * s), fill=255, width=2 * s)
-        d.line((p * s, 21 * s, p * s, 26 * s), fill=255, width=2 * s)
+def _oil_cooling_mask():
+    with Image.open(ART / "oil-cooling-mask.png") as icon:
+        return icon.copy()
 
 
-ICONS = {IGNITION_TAB: (_cylinder, 8), MHD_TAB: (_chip, 4)}
+ICONS = {1: _oil_cooling_mask, IGNITION_TAB: lambda: _mask(_cylinder, 8)}
 
 
 def icon_left(tab):
@@ -65,13 +50,13 @@ def icon_left(tab):
 
 def draw_icons(footer, page):
     """Replace the generated icons in the footer image of one page."""
-    for tab, (shape, scale) in ICONS.items():
+    for tab, get_mask in ICONS.items():
         left = icon_left(tab)
         # The tab's background: the highlight fill on its own page, else the bar.
         ground = footer.getpixel((left + ICON_SIZE // 2, 7) if tab == page else (left - 30, ICON_TOP + 14))
         ImageDraw.Draw(footer).rectangle((left - 1, ICON_TOP - 1, left + ICON_SIZE, ICON_TOP + ICON_SIZE), fill=ground)
         glyph = Image.new("RGBA", (ICON_SIZE, ICON_SIZE), SELECTED if tab == page else IDLE)
-        glyph.putalpha(_mask(shape, scale))
+        glyph.putalpha(get_mask())
         footer.alpha_composite(glyph, (left, ICON_TOP))
     return footer
 

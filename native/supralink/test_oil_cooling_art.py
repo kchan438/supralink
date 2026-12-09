@@ -63,8 +63,8 @@ class OilCoolingArtTest(unittest.TestCase):
         keys = {key for _, key, *_ in slots}
         self.assertEqual(keys, {"OIL_PRESSURE", "OIL_PRESSURE_MIN", "OIL_PRESSURE_MARGIN", "OIL_TEMP", "RPM",
                                 "COOLANT_TEMP_F", "RADIATOR_OUTLET_TEMP", "COOLANT_RADIATOR_DELTA",
-                                "COOLING_WORKLOAD_INDEX", "WATER_PUMP_TARGET", "WATER_PUMP_ACTUAL",
-                                "WATER_PUMP_CURRENT"})
+                                "FAN_REQUEST_PERCENT", "TURBO_PUMP_TARGET_RPM", "TURBO_PUMP_SPEED_RPM",
+                                "TURBO_PUMP_CURRENT_AMPS"})
 
 
 if __name__ == "__main__":

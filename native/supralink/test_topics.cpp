@@ -366,8 +366,8 @@ static void check_bar_colors() {
     assert(display.next[thermal+b.COLD]==display.ink(1,4) && display.next[thermal+b.HOT]==display.ink(4,4));
     barcolors::current()=barcolors::Default;
 }
-// Options > Show STALE off hides the tag of held readings on the detail pages
-// and the G-meter. Options > Colored values off draws the numbers white, while
+// Options > Developers options > Show STALE off hides the tag of held readings on the detail pages
+// and the G-meter. Options > Color coding > Colored values off draws the numbers white, while
 // the bars keep their colours and, in Fill, a warning still colours the bar.
 static void check_value_display() {
     static topics::Screen display;
@@ -531,13 +531,10 @@ static void check_peak_markers() {
     watch.observe(reading(1300,MANIFOLD,16));
     watch.observe(reading(1400,COOLANT,95));
     watch.observe(reading(1400,RADIATOR,85));
-    watch.observe(reading(1400,PUMP_TARGET,150));
-    watch.observe(reading(1400,PUMP_AMPS,15));
-    watch.observe(reading(1400,SPEED,40));
-    watch.observe(reading(1500,PUMP_ACTUAL,140));
-    assert(watch.lowestMarginPressure()==42 && watch.has(drive::WORKLOAD_MAX));
-    const double workload=cooling::workload(95,85,150,140,15,40);
-    assert(watch.peak(drive::WORKLOAD_MAX)==workload);
+    watch.observe(reading(1400,RADIATOR_FAN_REQUEST,24));
+    watch.observe(reading(1500,TURBO_PUMP_ACTUAL,140));
+    assert(watch.lowestMarginPressure()==42 && watch.has(drive::FAN_REQUEST_MAX));
+    assert(watch.peak(drive::FAN_REQUEST_MAX)==24);
 
     display.select(OIL_PAGE,2000,topics::Immediate);
     assert(display.render(empty,false,2000));
@@ -547,10 +544,12 @@ static void check_peak_markers() {
     const Slot* oil=display.slot(topics::THERMAL,topics::OIL_TEMP);
     const Slot* coolant=display.slot(topics::THERMAL,topics::COOLANT_TEMP_F);
     const Slot* radiator=display.slot(topics::THERMAL,topics::RADIATOR_OUTLET_TEMP);
-    const Slot* load=display.slot(topics::ROWBAR,topics::COOLING_WORKLOAD_INDEX);
-    const Slot* pump=display.slot(topics::ROWBAR,topics::WATER_PUMP_ACTUAL);
+    const Slot* fan=display.slot(topics::ROWBAR,topics::FAN_REQUEST_PERCENT);
+    const Slot* pump=display.slot(topics::ROWBAR,topics::TURBO_PUMP_SPEED_RPM);
     const Slot* oilPeak=display.slot(topics::DRIVEPEAK,topics::OIL_TEMP);
-    assert(pressure && margin && rpm && oil && coolant && radiator && load && pump && oilPeak);
+    assert(pressure && margin && rpm && oil && coolant && radiator && fan && pump && oilPeak);
+    const int columnPointer=(oilPeak->y+10)*topics::WIDTH+oilPeak->x+4;
+    assert(display.next[columnPointer]==display.ink(0));
     const double lowest=watch.peak(drive::MARGIN_MIN);
     const int oilAt=peakColumn(oil,topics::Screen::thermalFraction(100,topics::OIL_TEMP));
     assert(pointerAbove(display,pressure,peakColumn(pressure,scale(42,0,90))));
@@ -560,7 +559,7 @@ static void check_peak_markers() {
     assert(pointerAbove(display,coolant,peakColumn(coolant,topics::Screen::thermalFraction(95,topics::COOLANT_TEMP_F))));
     assert(pointerAbove(display,radiator,
                         peakColumn(radiator,topics::Screen::thermalFraction(85,topics::RADIATOR_OUTLET_TEMP))));
-    assert(pointerAbove(display,load,peakColumn(load,scale(workload,0,100))));
+    assert(pointerAbove(display,fan,peakColumn(fan,scale(24,0,100))));
     assert(pointerAbove(display,pump,peakColumn(pump,scale(140,0,255))));
     capture("host-peak-markers-oil.png",display.encode(),display);
     display.bar=true;                                   // metric: 0-6 bar and -1 to +3 bar
@@ -593,8 +592,12 @@ static void check_peak_markers() {
     assert(!pointerAbove(display,margin,peakColumn(margin,scale(lowest,-15,45))));
     assert(!pointerAbove(display,rpm,peakColumn(rpm,scale(6100,0,7000))));
     assert(!pointerAbove(display,oil,oilAt));
+    assert(display.next[columnPointer]!=display.ink(0));
     assert(count_band(display,oilPeak->x,oilPeak->y,oilPeak->width,30,2)>40);   // the drive peak stays
     peakmarkers::current()=peakmarkers::Default;
+    display.force=true;
+    assert(display.render(empty,false,2600));
+    assert(display.next[columnPointer]==display.ink(0));
 }
 // Cylinder table: the spread once all six compare, zones from the warning
 // limits, held readings named in the Now column and in the timing card.
@@ -658,37 +661,6 @@ static void check_ignition_table() {
     assert(count_band(display,target->x,target->y,target->width,36,5)>40);
     display.staleChannels=0;
 }
-// The MHD+ page marks the last accepted value per group and a pending request,
-// and repaints when the request state or engine speed changes.
-static void check_mhd() {
-    snapshot s={}; put(&s,::RPM,812);
-    mhdui::View v=mhdui::idle();
-    screen.select(MHD_PAGE,7000);
-    screen.draw(s,true,7000,0,&v);
-    capture("host-mhd-idle.png",screen.draw(s,true,7350,0,&v));
-    assert(!screen.draw(s,true,7360,0,&v));
-    const int w=topics::WIDTH;
-    const topics::mhd::Box map3=topics::mhd::tiles[2], on=topics::mhd::tiles[4], flap=topics::mhd::tiles[5];
-    assert(screen.next[(map3.y+8)*w+map3.x+8]!=screen.ink(2,4));
-
-    mhdui::sending(v,2);
-    assert(screen.draw(s,true,7400,0,&v));
-    assert(screen.next[(map3.y+40)*w+map3.x+3]==screen.ink(3)); // pending: amber ring
-    mhd_result r={{'M','H'},2,MHD_ACCEPTED,0,{0,0,0}};
-    mhdui::apply(v,r);
-    r.control=5; mhdui::apply(v,r);
-    mhdui::sending(v,7);
-    capture("host-mhd-active.png",screen.draw(s,true,7500,0,&v));
-    assert(!screen.draw(s,true,7501,0,&v));
-    assert(screen.next[(map3.y+8)*w+map3.x+8]==screen.ink(2,4)); // accepted: green fill
-    assert(screen.next[(map3.y+40)*w+map3.x+3]==screen.ink(2));
-    assert(screen.next[(on.y+8)*w+on.x+8]==screen.ink(2,4));
-    assert(screen.next[(flap.y+40)*w+flap.x+3]==screen.ink(3));
-    put(&s,::RPM,2400);
-    assert(screen.draw(s,true,7600,0,&v));
-    assert(!screen.draw(s,true,7601,0,&v));
-}
-
 int main() {
     check_metric_pressure();
     check_stale_pressure();
@@ -704,7 +676,7 @@ int main() {
     snapshot s={};
     put(&s,PRESSURE,70); put(&s,::RPM,5977); put(&s,OIL,105);
     put(&s,COOLANT,(201.-32)/1.8); put(&s,RADIATOR,(186.-32)/1.8);
-    put(&s,PUMP_TARGET,160); put(&s,PUMP_ACTUAL,156); put(&s,PUMP_AMPS,9.8); put(&s,SPEED,72);
+    put(&s,TURBO_PUMP_TARGET,0); put(&s,TURBO_PUMP_ACTUAL,0); put(&s,RADIATOR_FAN_REQUEST,24);
     put(&s,INTAKE,(148.-32)/1.8); put(&s,OUTSIDE,(72.-32)/1.8); put(&s,MANIFOLD,14.2);
     for(int j=0;j<6;++j) put(&s,CYL1+j,10.2+.2*j);
     put(&s,IGN_OUTPUT,11.2); put(&s,IGN_ACTUAL,10.8); put(&s,IGN_TARGET,12.1);
@@ -739,8 +711,13 @@ int main() {
         record_cylinder(&sweep,&step,CYL1,2300);
         assert(!step.ignition.time);
     }
-    double load=35./35 + 6./45*20 + (1.-7./27)*15 + 70./130*15;
-    assert(fabs(v.r[topics::COOLING_WORKLOAD_INDEX].value-load)<.0001);
+    assert(v.r[topics::FAN_REQUEST_PERCENT].ok && v.r[topics::FAN_REQUEST_PERCENT].value==24);
+    assert(v.r[topics::TURBO_PUMP_TARGET_RPM].ok && v.r[topics::TURBO_PUMP_TARGET_RPM].value==0);
+    assert(v.r[topics::TURBO_PUMP_SPEED_RPM].ok && v.r[topics::TURBO_PUMP_SPEED_RPM].value==0);
+    assert(!v.r[topics::TURBO_PUMP_CURRENT_AMPS].ok);
+    char amps[24];
+    assert(!strcmp(screen.valueText(amps,sizeof amps,v.r[topics::TURBO_PUMP_CURRENT_AMPS],
+                                    topics::TURBO_PUMP_CURRENT_AMPS,true),"A") && !strcmp(amps,"--"));
     for(int page=OIL_PAGE;page<=IGNITION_PAGE;++page) {
         uint64_t now=1000*page;
         if(page==IGNITION_PAGE)
@@ -753,6 +730,21 @@ int main() {
         snprintf(path,sizeof path,"host-page-%d.png",page);
         capture(path,screen.draw(s,true,now+350)); assert(screen.direction==0);
         {
+            if(page==OIL_PAGE) {
+                const topics::Slot* fan=screen.slot(topics::ROWBAR,topics::FAN_REQUEST_PERCENT);
+                assert(fan);
+                const int middle=(fan->y+fan->size/2)*topics::WIDTH+fan->x;
+                assert(screen.next[middle+screen.rowX(*fan,.80)]==topics::TRACK_INDEX);
+                assert(screen.next[middle+screen.rowX(*fan,.90)]==screen.ink(3,topics::Screen::ZONE_SHADE));
+                put(&s,RADIATOR_FAN_REQUEST,95);
+                assert(screen.draw(s,true,now+351)); // fan-only updates repaint the row
+                assert(screen.next[middle+screen.rowX(*fan,.80)]==screen.ink(1));
+                assert(screen.next[middle+screen.rowX(*fan,.90)]==screen.ink(3));
+                assert(screen.next[middle+screen.rowX(*fan,.98)]==screen.ink(3,topics::Screen::ZONE_SHADE));
+                put(&s,RADIATOR_FAN_REQUEST,100);
+                assert(screen.draw(s,true,now+352));
+                assert(screen.next[middle+screen.rowX(*fan,.98)]==screen.ink(3));
+            }
             int channel=page==OIL_PAGE?PRESSURE:page==INTAKE_PAGE?MANIFOLD:CYL1;
             put(&s,channel,s.value[channel]+3);
             assert(screen.draw(s,true,now+351));
@@ -765,15 +757,14 @@ int main() {
     }
     snapshot missing={};
     topics::Values stale(missing,0);
-    assert(!stale.median.ok && !stale.r[topics::COOLING_WORKLOAD_INDEX].ok);
+    assert(!stale.median.ok && !stale.r[topics::FAN_REQUEST_PERCENT].ok);
     capture("host-missing.png",screen.draw(missing,true,5000));
     screen.select(0,5100);
     screen.draw(s,true,5100); assert(screen.direction==-1);
     check_slide(s,5100,false);
     capture("host-home-overlay.png",screen.draw(s,true,5500));
     check_meter();
-    check_mhd();
     check_interrupted_slide(s);
     check_rotary_frames();
-    puts("PASS: three detail layouts, G-meter markers and data loss, MHD+ request states, pressure and cooling models, direct dashboard navigation and both slide directions");
+    puts("PASS: three detail layouts, G-meter markers and data loss, pressure model and cooling activity, direct dashboard navigation and both slide directions");
 }

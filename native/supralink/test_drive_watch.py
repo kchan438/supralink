@@ -9,9 +9,9 @@ import threading
 import time
 
 from test_latency import IGNITION, PacedECU
-from test_replay import EXCHANGE, FRAME
+from test_replay import EXCHANGE_OFFSET, IGNITION_OFFSET, EXCHANGE, FRAME
 
-PAGES = {1: (1, 7, 18, 8, 19, 20, 21, 22, 23), 2: (5, 6, 24)}
+PAGES = {1: (1, 7, 18, 8, 19, 34, 35, 36, 37), 2: (5, 6, 24)}
 WATCH = {"boost": 0, "rpm": 1, "intake": 5, "oil": 7, "coolant": 8, "transmission": 9,
          "oil pressure": 18, "radiator": 19}
 CYLINDERS = 63 << 25
@@ -28,8 +28,8 @@ def frames(child, page, seconds):
         if struct.unpack_from("<I", packet, 20)[0] != page:
             continue
         timestamp, valid, *_ = FRAME.unpack(packet)
-        updated, _, _ = EXCHANGE.unpack_from(packet, FRAME.size - EXCHANGE.size)
-        sweep, comparable, *_ = IGNITION.unpack_from(packet, FRAME.size - EXCHANGE.size - IGNITION.size)
+        updated, _, _ = EXCHANGE.unpack_from(packet, EXCHANGE_OFFSET)
+        sweep, comparable, *_ = IGNITION.unpack_from(packet, IGNITION_OFFSET)
         yield timestamp, valid, updated, sweep, comparable
 
 

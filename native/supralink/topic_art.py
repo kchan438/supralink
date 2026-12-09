@@ -8,8 +8,8 @@ ART=Path(__file__).with_name("artwork")
 WIDTH, HEIGHT = 1172,400
 SYMBOLS="~0123456789-+.,^% ABCDEFGHIKLMNOPQRSTUVWYabcdefghijklmnopqrstuvwxyz"
 KEYS=("OIL_PRESSURE OIL_PRESSURE_MIN OIL_PRESSURE_MARGIN OIL_TEMP RPM COOLANT_TEMP_F "
-      "RADIATOR_OUTLET_TEMP COOLANT_RADIATOR_DELTA COOLING_WORKLOAD_INDEX WATER_PUMP_TARGET "
-      "WATER_PUMP_ACTUAL WATER_PUMP_CURRENT INTAKE_TEMP AMBIENT_TEMP HEAT_SOAK_DELTA "
+      "RADIATOR_OUTLET_TEMP COOLANT_RADIATOR_DELTA FAN_REQUEST_PERCENT TURBO_PUMP_TARGET_RPM "
+      "TURBO_PUMP_SPEED_RPM TURBO_PUMP_CURRENT_AMPS INTAKE_TEMP AMBIENT_TEMP HEAT_SOAK_DELTA "
       "INTAKE_MANIFOLD_PRESSURE IGN_FIRE_ANGLE_CYL_1 IGN_FIRE_ANGLE_CYL_2 IGN_FIRE_ANGLE_CYL_3 "
       "IGN_FIRE_ANGLE_CYL_4 IGN_FIRE_ANGLE_CYL_5 IGN_FIRE_ANGLE_CYL_6 IGN_OUTPUT_ANGLE "
       "IGN_ACTUAL_ANGLE IGN_TORQUE_TARGET_ANGLE").split()
@@ -46,13 +46,11 @@ def export(out, font):
     g_reference=Image.new("P",(1,1))
     g_reference.putpalette(palette+[0]*(768-len(palette)))
     opaque=bytes(i if 0<i<len(palette)//3 else black+1 for i in range(256))
-    # The G-meter (4) and MHD+ (5) backplates use the full palette.
-    for n in (4,5):
-        g_indices=Image.open(ART/f"page-{n}.png").convert("RGB").quantize(
-            palette=g_reference,dither=Image.Dither.NONE).tobytes()
-        code+=array(f"background{n}",zlib.compress(g_indices.translate(opaque),9))
+    g_indices=Image.open(ART/"page-4.png").convert("RGB").quantize(
+        palette=g_reference,dither=Image.Dither.NONE).tobytes()
+    code+=array("background4",zlib.compress(g_indices.translate(opaque),9))
     code+='static const Backplate art[]={{0,0},'+','.join(
-        f'{{background{i},sizeof background{i}}}' for i in range(1,6))+'};\n'
+        f'{{background{i},sizeof background{i}}}' for i in range(1,5))+'};\n'
     face=ImageFont.truetype(font,64)
     mask=bytearray(); widths=[]
     for char in SYMBOLS:

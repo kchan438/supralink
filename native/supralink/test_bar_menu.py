@@ -6,7 +6,8 @@ from zipfile import ZipFile
 
 from PIL import Image
 
-from bar_menu import MODES, add_bar_menu
+from bar_menu import MODES
+from color_menu import add_display_options
 
 PAYLOAD = Path(__file__).resolve().parents[2] / "installer/payload/SupraLink"
 BLUE, GREEN, RED, WHITE = (0x00, 0xA9, 0xFA), (0x00, 0xF5, 0x3A), (0xFF, 0x39, 0x3E), (0xFA, 0xFA, 0xFA)
@@ -29,14 +30,23 @@ class BarMenuTest(unittest.TestCase):
         r, g, b, a = self.images[mode, frame].getpixel((x, 10))
         return (r, g, b) if a == 255 else None
 
-    def test_options_open_three_radio_buttons_below_units(self):
+    def test_color_coding_opens_bar_choices_and_returns_to_color_coding(self):
         home = self.app.find("hmiStates/hmiState[@id='100']")
-        texts = [b.get("text") for b in home.find("optionComponents")]
-        self.assertEqual(texts[texts.index("Units") + 1], "Bar colors")
-        button = home.find("optionComponents/button[@text='Bar colors']")
+        options = home.find("optionComponents")
+        names = [row.get("text") for row in options]
+        self.assertEqual(names[names.index("Units") + 1:names.index("Units") + 3],
+                         ["Color coding", "Peak markers"])
+        group = options.find("button[@text='Color coding']")
+        open_group = self.app.find(f"actions/hmiAction[@id='{group.get('action')}']")
+        colors = self.app.find(f"hmiStates/hmiState[@id='{open_group.get('target')}']")
+        self.assertEqual(colors.get("parentId"), "100")
+        self.assertEqual([row.get("text") for row in colors.find("components")],
+                         ["Colored values", "Bar colors"])
+        button = colors.find("components/button[@text='Bar colors']")
         action = self.app.find(f"actions/hmiAction[@id='{button.get('action')}']")
         state = self.app.find(f"hmiStates/hmiState[@id='{action.get('target')}']")
-        self.assertEqual((state.get("parentId"), state.get("text")), ("100", "Bar colors"))
+        self.assertEqual((state.get("parentId"), state.get("text")),
+                         (colors.get("id"), "Bar colors"))
         radios = state.findall("components/radiobutton")
         self.assertEqual([r.get("text") for r in radios], list(MODES))
         for radio in radios:
@@ -47,13 +57,38 @@ class BarMenuTest(unittest.TestCase):
         self.assertEqual([r.get("model") for r in radios], ["3630", "3631", "3632"])
         self.assertEqual(state.get("id"), "3970")
 
+    def test_focused_color_controls_have_distinct_native_help_previews(self):
+        names = ("Color coding", "Colored values", "Bar colors", "Fill", "All zones", "Active zone")
+        explanations = set()
+        opening = {}
+        for name in names:
+            with self.subTest(row=name):
+                row = next(n for n in self.app.iter() if n.get("text") == name
+                           and n.tag in ("button", "checkbox", "radiobutton"))
+                preview = self.app.find(f"models/raPreviewModel[@id='{row.get('previewModel')}']")
+                self.assertIsNotNone(preview, name)
+                state = self.app.find(f"hmiStates/hmiState[@id='{preview.get('previewState')}']")
+                self.assertIsNotNone(state, name)
+                lines = [n.get("text", "") for n in state.findall("components/label")]
+                self.assertTrue(all(lines) and lines, name)
+                self.assertLessEqual(len(lines), 4)
+                for line in lines:
+                    self.assertLessEqual(len(line), 20, (name, line))
+                opening[name] = lines[:2]
+                explanation = " ".join(lines)
+                self.assertNotEqual(explanation, name)
+                explanations.add(explanation)
+        self.assertEqual(len(explanations), len(names))
+        self.assertEqual(opening["Colored values"], opening["Color coding"])
+        self.assertEqual(opening["Bar colors"], opening["Color coding"])
+
     def test_shipped_widgets_match_generator_with_unique_ids(self):
         ids = [n.get("id") for n in self.app.iter() if n.tag != "property" and "id" in n.attrib]
         self.assertEqual(len(ids), len(set(ids)))
         skeleton = ET.fromstring("<pluginApp><actions/><models/><hmiStates>"
-                                 "<hmiState id='100'><optionComponents/></hmiState>"
+                                 "<hmiState id='100'><optionComponents><button text='Units'/></optionComponents></hmiState>"
                                  "</hmiStates></pluginApp>")
-        add_bar_menu(skeleton)
+        add_display_options(skeleton)
         for group in ("actions", "models", "hmiStates"):
             for item in skeleton.findall(f"{group}/*"):
                 if item.get("id") == "100":

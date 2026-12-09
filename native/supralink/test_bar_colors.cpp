@@ -5,7 +5,7 @@
 #include <unistd.h>
 #include "bar_colors.h"
 
-// Options > Bar colors persists one mode in its own file. A missing, short,
+// Options > Color coding > Bar colors persists one mode in its own file. A missing, short,
 // long or out-of-range file reads as the default, All zones.
 static void write_bytes(const char* path,const void* data,size_t size) {
     FILE* f=fopen(path,"wb");

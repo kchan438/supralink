@@ -1,5 +1,7 @@
-"""Generate the two native ID6 settings menus for the dashboard's Options key."""
+"""Generate the dashboard's native ID6 tire profile editors."""
 from xml.etree import ElementTree as ET
+
+from menu_help import add_help
 
 
 def add_tire_menus(app):
@@ -20,6 +22,13 @@ def add_tire_menus(app):
 
     dashboard, base = 100, 3200
     options = states.find(f"hmiState[@id='{dashboard}']/optionComponents")
+    profile = ET.SubElement(states, "hmiState", id="4260", parentId=str(dashboard), text="Tire profile")
+    children = ET.SubElement(profile, "components")
+    ET.SubElement(actions, "hmiAction", id="4261", target=profile.get("id"))
+    group = ET.Element("button", id="4262", action="4261", text="Tire profile")
+    options.insert(0, group)
+    add_help(app, group, 4300, ("Set tire temperature", "and pressure colors."))
+
     def page(index, parent, title, summary):
         state = ET.SubElement(states, "hmiState", id=str(base + index),
                               parentId=str(parent), text=title)
@@ -28,22 +37,19 @@ def add_tire_menus(app):
                       model=str(3150 + summary))
         return components
 
-    def link(container, index, title, insert=None):
+    def link(container, index, title):
         action = str(base + 10 + index)
         ET.SubElement(actions, "hmiAction", id=action, target=str(base + index))
-        button = ET.Element("button", id=str(base + 20 + index), text=title, action=action)
-        if insert is None:
-            container.append(button)
-        else:
-            container.insert(insert, button)
+        return ET.SubElement(container, "button", id=str(base + 20 + index), text=title, action=action)
 
     def gauge(container, slot, title):
         ET.SubElement(container, "gauge", id=str(base + 40 + slot), text=title,
                       model=str(4000 + slot), changeAction=str(4020 + slot),
                       action=str(4040 + slot))
 
-    link(options, 0, "Tire temperature", 0)
-    temperature = page(0, dashboard, "Tire temperature", 0)
+    temp_button = link(children, 0, "Tire temperature")
+    add_help(app, temp_button, 4310, ("Set when tire colors", "change from cold", "to warm and hot."))
+    temperature = page(0, profile.get("id"), "Tire temperature", 0)
     gauge(temperature, 0, "Cold")
     link(temperature, 1, "Warm")
     gauge(temperature, 1, "Hot")
@@ -51,8 +57,9 @@ def add_tire_menus(app):
     gauge(warm, 2, "Warm starts")
     gauge(warm, 3, "Hot starts")
 
-    link(options, 2, "Tire pressure", 1)
-    pressure = page(2, dashboard, "Tire pressure", 1)
+    pressure_button = link(children, 2, "Tire pressure")
+    add_help(app, pressure_button, 4320, ("Set cold or warm", "pressure ranges for", "the front and rear."))
+    pressure = page(2, profile.get("id"), "Tire pressure", 1)
     for mode, title in enumerate(("Off", "Cold", "Warmed up")):
         ET.SubElement(pressure, "radiobutton", id=str(base + 50 + mode),
                       model=str(3110 + mode), action=str(3140 + mode), text=title)

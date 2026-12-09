@@ -30,10 +30,13 @@ class TireMenuTest(unittest.TestCase):
 
     def test_dashboard_opens_rotary_editors_and_returns_to_the_origin(self):
         home = self.app.find("hmiStates/hmiState[@id='100']")
-        temp = self.target(home, "Tire temperature", "optionComponents")
+        profile = self.target(home, "Tire profile", "optionComponents")
+        self.assertEqual([row.get("text") for row in profile.find("components")],
+                         ["Tire temperature", "Tire pressure"])
+        temp = self.target(profile, "Tire temperature")
         self.check_gauges(temp, ["Cold", "Hot"])
         self.check_gauges(self.target(temp, "Warm"), ["Warm starts", "Hot starts"])
-        pressure = self.target(home, "Tire pressure", "optionComponents")
+        pressure = self.target(profile, "Tire pressure")
         self.assertEqual([b.get("text") for b in pressure.findall("components/radiobutton")],
                          ["Off", "Cold", "Warmed up"])
         for axle in ("Front axle", "Rear axle"):
@@ -41,7 +44,7 @@ class TireMenuTest(unittest.TestCase):
             self.check_gauges(axle_state, ["Low", "High"])
             self.assertIsNotNone(axle_state.find("components/button[@text='Clear range']"))
         labels = {node.get("text") for node in self.app.iter()}
-        self.assertTrue({"Save", "Tire profile", "Warming"}.isdisjoint(labels))
+        self.assertTrue({"Save", "Warming"}.isdisjoint(labels))
 
     def test_shipped_widgets_match_generator_and_use_only_native_gauge_actions(self):
         skeleton = ET.fromstring("<pluginApp><actions/><models/><hmiStates>"

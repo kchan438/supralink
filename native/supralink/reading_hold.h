@@ -22,13 +22,24 @@ class ReadingHold {
     // switch between HSFZ and MOST changes the timing completely.
     unsigned period[LAST_PAGE+1][CHANNELS], periodSource;
 
-    // One late reply (a tunnel timeout, a lease held by another worker) counts
-    // as at most two periods, so it moves the estimate by a quarter period and
-    // cannot hide STALE for long. A failed read starts a new pair.
-    static void learn(unsigned& p,uint64_t gap) {
+    unsigned requestedPeriod(const scalar& r) const {
+        return page_interval(page,&r,0)*cooling_interval_scale(page,r.channel,source!=0);
+    }
+    static bool fast(unsigned ch) { return ch==RPM || ch==BOOST || ch==PRESSURE; }
+    static unsigned expiry(const scalar& r,unsigned periodMs) {
+        if(fast(r.channel)) return 2500;
+        const unsigned ttl=3*(periodMs>r.interval ? periodMs : r.interval);
+        return ttl<2500 ? 2500 : ttl;
+    }
+    // A first pair separated by a stalled pipe counts at most until the old
+    // value would expire. Once learned, one late reply counts as two periods
+    // at most. A run of slower replies can still raise the estimate.
+    void learn(const scalar& r,uint64_t gap) {
+        unsigned& p=period[page][r.channel];
+        const unsigned ceiling=p ? 2*p : expiry(r,requestedPeriod(r));
         if(gap<1) gap=1;
         if(gap>MaxPeriodMs) gap=MaxPeriodMs;
-        if(p && gap>2u*p) gap=2u*p;
+        if(gap>ceiling) gap=ceiling;
         p=p ? (unsigned)((3u*p+gap+2)/4) : (unsigned)gap;
     }
 
@@ -62,8 +73,15 @@ public:
             const unsigned ch=channels[i].channel;
             const uint64_t bit=BIT(ch);
             if(!(attempts & bit)) continue;
-            if(!(s.valid & bit)) { chain&=~bit; continue; }
-            if((chain & bit) && page<=LAST_PAGE) learn(period[page][ch],s.time-at[ch]);
+            if(!(s.valid & bit)) {
+                chain&=~bit;
+                // A decoded pump feedback reply explicitly reports unavailable
+                // current as FF. Only a lost or malformed reply holds old amps.
+                if(ch==TURBO_PUMP_CURRENT && (attempts & s.valid & BIT(TURBO_PUMP_ACTUAL)))
+                    at[ch]=0;
+                continue;
+            }
+            if((chain & bit) && page<=LAST_PAGE) learn(channels[i],s.time-at[ch]);
             chain|=bit;
             at[ch]=s.time;
             value[ch]=s.value[ch];
@@ -80,7 +98,7 @@ public:
             const unsigned ch=r.channel;
             const uint64_t bit=BIT(ch);
             // The poll period the collector uses for this page and link.
-            const unsigned asked=page_interval(page,&r,0)*cooling_interval_scale(page,ch,source!=0);
+            const unsigned asked=requestedPeriod(r);
             const unsigned measured=page<=LAST_PAGE ? period[page][ch] : 0;
             const unsigned interval=measured>asked ? measured : asked;
             // Allow half a poll period for scheduling, with 250 ms of jitter
@@ -91,9 +109,9 @@ public:
             if(measured>asked && measured+measured/2+250>overdue) overdue=measured+measured/2+250;
             // A reading polled less often than its own interval (the cooling
             // half of Oil & Cooling, or any reading over MOST) lasts three of its polls.
-            const unsigned held=r.interval*3<2500 ? 2500 : r.interval*3;
-            const unsigned expiry=interval*3>held ? interval*3 : held;
-            if(!same || !at[ch] || now<at[ch] || now-at[ch]>expiry) {
+            // A delayed first pair must not prolong shift lights or oil/boost readings.
+            if(fast(ch) && overdue>1000) overdue=1000;
+            if(!same || !at[ch] || now<at[ch] || now-at[ch]>expiry(r,interval)) {
                 out.valid&=~bit;
                 out.updated&=~bit;
                 continue;

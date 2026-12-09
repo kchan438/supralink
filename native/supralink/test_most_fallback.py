@@ -20,32 +20,10 @@ MOST_SOURCE = 1 << 8
 
 class SwitchableGateway(Handler):
     def response(self, target, req, mode):
-        if target == 0x12 and self.server.dme_delay:
-            self.server.delayed.put(time.monotonic_ns() // 1_000_000)
-            self.server.finished.wait(self.server.dme_delay)
-            return None
         if target == 0x29 and req == "22dc98" and self.server.chassis_delay:
             self.server.delayed.put(time.monotonic_ns() // 1_000_000)
             self.server.finished.wait(self.server.chassis_delay)
         return super().response(target, req, mode)
-
-    def serve_connection(self):
-        if self.server.probe_mode:
-            # The worker is already on MOST. Its first HSFZ message must be
-            # the RPM probe. Simulate a usable reading followed by a FIN or
-            # an ordinary HSFZ acknowledgement queued behind the reading.
-            rpm_request = bytes.fromhex("00 00 00 05 00 01 f4 12 22 48 07")
-            if self.rfile.read(len(rpm_request)) != rpm_request:
-                return
-            rpm_reply = bytes.fromhex("00 00 00 07 00 01 12 f4 62 48 07 27 10")
-            if self.server.probe_mode == "closed":
-                self.wfile.write(rpm_reply)
-                self.request.shutdown(socket.SHUT_WR)
-                self.server.delayed.put(time.monotonic_ns() // 1_000_000)
-                return
-            ack = bytes.fromhex("00 00 00 02 00 02 f4 12")
-            self.wfile.write(rpm_reply + ack)
-        super().serve_connection()
 
     def handle(self):
         with self.server.lock:
@@ -53,10 +31,7 @@ class SwitchableGateway(Handler):
                 return
             self.server.clients.add(self.request)
         try:
-            if self.server.silent:
-                self.server.finished.wait(15)
-            else:
-                super().handle()
+            super().handle()
         except (ConnectionResetError, BrokenPipeError):
             pass
         finally:
@@ -69,11 +44,8 @@ class TestGateway(Gateway):
 
 
 @contextmanager
-def gateway(silent=False, *, dme_delay=0, chassis_delay=0, probe_mode=""):
+def gateway(*, chassis_delay=0):
     with tempfile.TemporaryDirectory() as tmp, TestGateway(("127.0.0.1", 46801), SwitchableGateway) as server:
-        server.silent = silent
-        server.probe_mode = probe_mode
-        server.dme_delay = dme_delay
         server.chassis_delay = chassis_delay
         server.delayed = queue.Queue()
         server.clients = set()
@@ -192,18 +164,8 @@ def continuous_frames(frames, began, duration_ms, has_telemetry):
         previous = frame
 
 
-def failed_recovery(executable):
-    with worker(executable, "up", delay_ms=50) as (frames, _):
-        wait_for(frames, dme_over_most)
-        # The gateway can answer DSC identity requests, but DME never answers.
-        with gateway(dme_delay=1.2) as server:
-            began = server.delayed.get(timeout=40)
-            continuous_frames(frames, began, 1000, most_rpm)
-    print("PASS: a DSC-only recovery candidate leaves working MOST telemetry uninterrupted")
-
-
 def chassis_timeout(executable):
-    with gateway(chassis_delay=.45) as server, worker(executable, "up") as (frames, _):
+    with gateway(chassis_delay=.45) as server, worker(executable, "up", ["--transport","hsfz"]) as (frames, _):
         began = server.delayed.get(timeout=5)
         # RPM is briefly unavailable in the first snapshot of a new socket.
         # Every test-window snapshot must still be from HSFZ.
@@ -216,34 +178,43 @@ def chassis_timeout(executable):
     print("PASS: a late chassis reply retires only its socket and backs off chassis requests")
 
 
+def automatic_priority(executable):
+    with gateway() as server, worker(executable, "up") as (frames, _):
+        wait_for(frames, dme_over_most, timeout=5)
+        assert not server.seen, "Auto contacted Ethernet with healthy MOST"
+    print("PASS: Auto uses verified MOST when both routes are available")
+
+
+def forced_connections(executable):
+    with gateway() as server, worker(executable, "up", ["--transport", "most"], delay_ms=60) as (frames, _):
+        first = wait_for(frames, most_rpm, timeout=4)
+        # Hold MOST beyond the normal 30-second HSFZ recovery probe.
+        last = wait_for(frames, lambda f: f[0] >= first[0] + 31000, timeout=35)
+        assert most_rpm(last) and not server.seen, "MOST only contacted the Ethernet gateway"
+    with worker(executable, "up", ["--transport", "hsfz"]) as (frames, logs):
+        time.sleep(4)  # Auto would have tried the available fake MOST by now.
+        with gateway():
+            wait_for(frames, full_hsfz, timeout=5)
+        assert not any(b"FAKE-MOST bind" in line for line in list(logs.queue)), "ENET only opened MOST"
+    print("PASS: forced MOST stays off Ethernet and forced ENET waits for its gateway")
+
+
+def refused_tunnel_route(executable):
+    with gateway(), worker(executable, "no-route-after-probe") as (frames, logs):
+        wait_for(logs, lambda line: b"transport: MOST" in line)
+        wait_for(frames, full_hsfz, timeout=6)
+    print("PASS: repeated outer routing refusals retire MOST and restore Ethernet")
+
+
 def main(executable):
+    automatic_priority(executable)
+    refused_tunnel_route(executable)
+    forced_connections(executable)
     with worker(executable, "vehicle", ["--factory-tires"], struct.Struct("<4Q2I8H")) as (frames, _):
         wait_for(frames, lambda f: all(f[:4]) and f[4:]==(3,2,340,341,342,343,72,104,126,108))
     print("PASS: factory tire worker reads status, units and both wheel properties from the fake Vehicle service")
 
-    # Both 30 s probes fit in the fake service's request history.
-    with worker(executable, "up", delay_ms=80) as (frames, _):
-        wait_for(frames, dme_over_most)
-        with gateway(probe_mode="closed") as server:
-            began = server.delayed.get(timeout=40)
-            continuous_frames(frames, began, 1000, most_rpm)
-            server.probe_mode = "queued acknowledgement"
-            wait_for(frames, full_hsfz, timeout=45)
-    print("PASS: MOST survives a closed candidate and hands over with queued HSFZ traffic intact")
-
-    failed_recovery(executable)
     chassis_timeout(executable)
-
-    for silent in (False, True):
-        with worker(executable, "up") as (frames, _):
-            with gateway():
-                wait_for(frames, full_hsfz)
-            if silent:
-                with gateway(silent=True):
-                    wait_for(frames, dme_over_most)
-            else:
-                wait_for(frames, dme_over_most)
-        print("PASS: established HSFZ fails over with", "TCP accepting but silent" if silent else "port closed")
 
     with worker(executable, None) as (frames, logs):
         wait_for(logs, lambda line: b"FAKE-MOST bind unset" in line)
@@ -251,13 +222,19 @@ def main(executable):
             wait_for(frames, full_hsfz)
     print("PASS: failed MOST open allows HSFZ and tire readings to recover")
 
-    lost = subprocess.run([executable], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                          stderr=subprocess.PIPE, env=dict(os.environ, ID6_FAKE_MOST="drop"),
-                          timeout=15)
-    assert lost.returncode == 1 and b"transport: MOST" in lost.stderr, lost.stderr
-    with gateway(), worker(executable, "drop") as (frames, _):
+    with gateway(), worker(executable, "silent-after-probe") as (frames, logs):
+        wait_for(logs, lambda line: b"transport: MOST" in line)
+        wait_for(frames, full_hsfz, timeout=22)
+        wait_for(logs, lambda line: b"verifying RPM" in line, timeout=36)
+        began = time.monotonic_ns() // 1_000_000
+        continuous_frames(frames, began, 1800, lambda f: not f[-1] & MOST_SOURCE and f[3] == 5000)
+    print("PASS: a silent DME falls back to Ethernet and its next MOST probe preserves Ethernet readings")
+
+    with gateway(), worker(executable, "drop", delay_ms=35) as (frames, logs):
+        wait_for(logs, lambda line: b"transport: MOST" in line)
         wait_for(frames, full_hsfz)
-    print("PASS: a lost MOST tunnel exits and the next worker starts on HSFZ")
+        wait_for(frames, dme_over_most, timeout=45)
+    print("PASS: tunnel loss falls back to HSFZ and a recovered tunnel retakes priority")
 
 
 if __name__ == "__main__":

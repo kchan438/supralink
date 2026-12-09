@@ -175,6 +175,46 @@ static void measuredTemperatures() {
     assert(staleAt(hold,hsfz,21501)==BIT(OIL));
 }
 
+static void delayedFirstTemperaturePair() {
+    ReadingHold hold;
+    reply(hold,most(1000),OIL,90);
+    reply(hold,most(61000),OIL,95);   // first gap exceeds the unlearned 3 s expiry
+    uint64_t valid=0;
+    assert(staleAt(hold,most(61000),65750)==0);
+    assert(staleAt(hold,most(61000),65751,&valid)==BIT(OIL) && (valid&BIT(OIL)));
+    staleAt(hold,most(61000),70001,&valid);
+    assert(!(valid&BIT(OIL)));
+
+    // Repeated 6 s gaps still teach the link's sustained slower cadence.
+    reply(hold,most(67000),OIL,96);
+    reply(hold,most(73000),OIL,97);
+    assert(staleAt(hold,most(73000),79000,&valid)==0 && (valid&BIT(OIL)));
+}
+
+static void reportedUnavailableCurrent() {
+    ReadingHold hold;
+    const uint64_t feedback=BIT(TURBO_PUMP_ACTUAL)|BIT(TURBO_PUMP_CURRENT);
+    snapshot s=most(1000,OIL_PAGE);
+    s.updated=feedback;
+    put(&s,TURBO_PUMP_ACTUAL,24); put(&s,TURBO_PUMP_CURRENT,1.0);
+    hold.observe(s);
+    s=most(9000,OIL_PAGE);
+    s.updated=feedback;
+    hold.observe(s);   // entire feedback read failed: retain both with STALE
+    snapshot d=s;
+    assert(hold.display(d,9000)==feedback && (d.valid & feedback)==feedback);
+    s=most(17000,OIL_PAGE);
+    s.updated=feedback; put(&s,TURBO_PUMP_ACTUAL,0);  // valid reply, current byte FF
+    hold.observe(s);
+    d=s;
+    assert(!(hold.display(d,17000)&feedback) && (d.valid & feedback)==BIT(TURBO_PUMP_ACTUAL));
+    s=most(25000,OIL_PAGE);
+    s.updated=feedback; put(&s,TURBO_PUMP_ACTUAL,0); put(&s,TURBO_PUMP_CURRENT,0);
+    hold.observe(s);
+    d=s;
+    assert(!hold.display(d,25000) && (d.valid & feedback)==feedback && d.value[TURBO_PUMP_CURRENT]==0);
+}
+
 // Where the link keeps up with the request, nothing changes.
 static void requestedPace() {
     ReadingHold hold;
@@ -190,7 +230,21 @@ int main() {
     slowAndPartialTires();
     slowCooling(false); slowCooling(true);
     measuredEngineSpeed();
+    // A stalled first pair must never make fast readings look live for seconds.
+    for (unsigned i=0;i<3;++i) {
+        const unsigned fast[]={RPM, BOOST, PRESSURE};
+        ReadingHold h;
+        reply(h,most(1000),fast[i],900);
+        reply(h,most(11000),fast[i],950);
+        uint64_t valid=0;
+        assert(staleAt(h,most(11000),12001,&valid)&BIT(fast[i]));
+        assert(valid&BIT(fast[i]));
+        staleAt(h,most(11000),13501,&valid);
+        assert(!(valid&BIT(fast[i])));
+    }
     measuredTemperatures();
+    delayedFirstTemperaturePair();
     requestedPace();
+    reportedUnavailableCurrent();
     puts("PASS: per-reading fresh/stale/expiry, measured poll periods, slow cooling polls, failed reads, recovery and generation boundaries");
 }

@@ -5,7 +5,7 @@
 #include <unistd.h>
 #include "value_display.h"
 
-// Options > Show STALE and Colored values persist in one file. A missing,
+// Show STALE and Color coding > Colored values persist in one file. A missing,
 // short, long or out-of-range file reads as the default, both on.
 static void write_bytes(const char* path,const void* data,size_t size) {
     FILE* f=fopen(path,"wb");

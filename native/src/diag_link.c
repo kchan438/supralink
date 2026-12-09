@@ -17,23 +17,25 @@
 
 volatile sig_atomic_t diag_running = 1;
 
-static int ready(int fd, short events, uint64_t deadline) {
+static int ready(int fd, short events, uint64_t deadline, int *timed_out) {
     struct pollfd p;
     int rc;
     p.fd = fd; p.events = events; p.revents = 0;
     while (diag_running) {
         uint64_t now = bd_mono_ms();
-        if (now >= deadline) return 0;
-        rc = poll(&p, 1, (int)(deadline - now));
+        if (now >= deadline || (rc = poll(&p, 1, (int)(deadline - now))) == 0) {
+            if (timed_out) *timed_out = 1;
+            return 0;
+        }
         if (rc < 0 && errno == EINTR) continue;
         return rc > 0 && (p.revents & events);
     }
     return 0;
 }
-static int transfer(int fd, unsigned char *buf, size_t n, int sending, uint64_t deadline) {
+static int transfer(int fd, unsigned char *buf, size_t n, int sending, uint64_t deadline, int *timed_out) {
     while (n && diag_running) {
         ssize_t k;
-        if (!ready(fd, sending ? POLLOUT : POLLIN, deadline)) return 0;
+        if (!ready(fd, sending ? POLLOUT : POLLIN, deadline, timed_out)) return 0;
         k = sending ? send(fd, buf, n, 0) : recv(fd, buf, n, 0);
         if (k < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)) continue;
         if (k <= 0) return 0;
@@ -54,7 +56,7 @@ int diag_hsfz_connect(const char *host, unsigned port) {
     if (connect(fd, (struct sockaddr *)&a, sizeof a) < 0 && errno != EINPROGRESS) {
         close(fd); return -1;
     }
-    if (!ready(fd, POLLOUT, bd_mono_ms() + 1000) ||
+    if (!ready(fd, POLLOUT, bd_mono_ms() + 1000, NULL) ||
         getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &len) || error) {
         close(fd); return -1;
     }
@@ -62,10 +64,10 @@ int diag_hsfz_connect(const char *host, unsigned port) {
 }
 
 /* Callers supply the UDS service, target, and response prefix. */
-int diag_hsfz_exchange(int fd, unsigned ecu, const unsigned char *uds, unsigned uds_size,
+static int hsfz_exchange(int fd, unsigned ecu, const unsigned char *uds, unsigned uds_size,
                        const unsigned char *prefix, unsigned prefix_size,
                        unsigned char *reply, unsigned reply_size, unsigned timeout_ms,
-                       unsigned *negative) {
+                       unsigned *negative, int *timed_out) {
     unsigned char request[48] = {0,0,0,0,0,1,0xf4,0};
     unsigned char header[6], body[4096];
     uint64_t deadline = bd_mono_ms() + timeout_ms;
@@ -74,17 +76,17 @@ int diag_hsfz_exchange(int fd, unsigned ecu, const unsigned char *uds, unsigned 
     request[7] = (unsigned char)ecu;
     memcpy(request+8,uds,uds_size);
     *negative=0;
-    if (!transfer(fd,request,8+uds_size,1,deadline)) return -1;
+    if (!transfer(fd,request,8+uds_size,1,deadline,timed_out)) return -1;
     while (diag_running) {
         uint32_t len;
         unsigned ctrl;
-        if (!transfer(fd,header,6,0,deadline)) return -1;
+        if (!transfer(fd,header,6,0,deadline,timed_out)) return -1;
         len=((uint32_t)header[0]<<24)|((uint32_t)header[1]<<16)|((uint32_t)header[2]<<8)|header[3];
         ctrl=((unsigned)header[4]<<8)|header[5];
-        if (len>sizeof body || !transfer(fd,body,len,0,deadline)) return -1;
+        if (len>sizeof body || !transfer(fd,body,len,0,deadline,timed_out)) return -1;
         if (ctrl==0x12) {
             unsigned char alive[8]={0,0,0,2,0,0x13,0,0xf4};
-            if (!transfer(fd,alive,8,1,deadline)) return -1;
+            if (!transfer(fd,alive,8,1,deadline,timed_out)) return -1;
             continue;
         }
         if (ctrl!=1 || len<3 || body[0]!=ecu || body[1]!=0xf4) continue;
@@ -99,6 +101,12 @@ int diag_hsfz_exchange(int fd, unsigned ecu, const unsigned char *uds, unsigned 
         return (int)(len-2);
     }
     return -1;
+}
+
+int diag_hsfz_exchange(int fd, unsigned ecu, const unsigned char *uds, unsigned uds_size,
+                       const unsigned char *prefix, unsigned prefix_size, unsigned char *reply,
+                       unsigned reply_size, unsigned timeout_ms, unsigned *negative) {
+    return hsfz_exchange(fd,ecu,uds,uds_size,prefix,prefix_size,reply,reply_size,timeout_ms,negative,NULL);
 }
 
 /* A DSI send has no timeout, so once MOST is in use SIGALRM's default action bounds every loop and the
@@ -162,7 +170,10 @@ static int open_most(struct diag_link *l) {
     if (l->cfg.dsi_name) dsi_client_set_name(l->cfg.dsi_name);
     most_set_running(&diag_running);
     rc = most_open(MOST_OPEN_MS);
-    if (rc == MOST_UP) { fputs("transport: MOST\n", stderr); return 1; }
+    if (rc == MOST_UP) {
+        fputs(l->cfg.transport == DIAG_PREFER_MOST ? "MOST tunnel open; verifying RPM\n" : "transport: MOST\n", stderr);
+        return 1;
+    }
     fprintf(stderr, "MOST open failed: %s\n", rc == MOST_NO_LIBRARY ? "no library" :
             rc == MOST_NO_TARGET ? "no target" : "no server");
     if (rc == MOST_NO_LIBRARY) l->most_usable = 0;
@@ -175,19 +186,15 @@ static int open_most(struct diag_link *l) {
 int diag_link_up(struct diag_link *l) {
     int oneshot = l->cfg.kind == DIAG_ONESHOT, session = l->cfg.session && !oneshot;
     uint64_t now = bd_mono_ms();
-    int recover = l->cfg.transport == DIAG_AUTO_RECOVER;
-    /* A gateway can repeatedly accept TCP and never answer UDS. Give the tunnel
-       a turn before opening yet another socket after that failure streak. */
-    int try_tunnel_first = recover && l->most_usable && now >= l->most_retry_at &&
-                           l->hsfz_fails >= LOOP_FAILS_TO_MOST;
     if (l->on_most) return !l->lost;
+    if (l->cfg.transport == DIAG_PREFER_MOST && diag_link_try_most(l)) return 1;
     if (l->fd >= 0) return 1;
-    if (l->cfg.host && now >= l->retry_at && !try_tunnel_first) {
+    if (l->cfg.host && now >= l->retry_at) {
         if (session) l->lock = reserve_gateway();
         if (!session || l->lock >= 0) {
             l->fd = diag_hsfz_connect(l->cfg.host, l->cfg.port);
             if (l->fd < 0) ++l->hsfz_fails;
-            else if (!recover) l->hsfz_fails = 0;
+            else l->hsfz_fails = 0;
             if (l->fd >= 0) l->hsfz_seen = 1;
             if (l->fd < 0 && session) {
                 release_gateway(&l->fd, &l->lock);
@@ -196,7 +203,7 @@ int diag_link_up(struct diag_link *l) {
         }
     }
     if (l->fd >= 0) return 1;
-    if (l->most_usable && (recover || !l->hsfz_seen) && l->cfg.transport != DIAG_HSFZ && diag_running &&
+    if (l->most_usable && !l->hsfz_seen && l->cfg.transport != DIAG_PREFER_MOST && l->cfg.transport != DIAG_HSFZ && diag_running &&
         now >= l->most_retry_at &&
         (!l->cfg.host || l->hsfz_fails >= (oneshot ? 1u : (unsigned)LOOP_FAILS_TO_MOST))) {
         l->on_most = open_most(l);
@@ -231,8 +238,14 @@ static int most_request_link(struct diag_link *l, unsigned ecu, const unsigned c
         close(lock);
     }
     if (rc == MOST_CLOSED) { l->lost = 1; return -1; }
-    if (rc != MOST_REPLY) return -3;
-    if (len >= 3 && reply[0] == 0x7f) { *negative = reply[2]; return -2; }
+    if (rc == MOST_TIMEOUT) l->request_timed_out = 1;
+    if (rc != MOST_REPLY) {
+        /* An outer route refusal or timeout counts against the tunnel.
+           A busy local lease returns above, before a request reaches it. */
+        if (l->on_most && l->cfg.transport == DIAG_PREFER_MOST && ++l->most_fails >= 5) return -1;
+        return -3;
+    }
+    if (len >= 3 && reply[0] == 0x7f && reply[1] == uds[0]) { *negative = reply[2]; return -2; }
     if (len < pn || memcmp(reply, prefix, pn)) return -3;
     return (int)len;
 }
@@ -241,19 +254,35 @@ int diag_link_request(struct diag_link *l, unsigned ecu, const unsigned char *ud
                       const unsigned char *prefix, unsigned pn, unsigned char *reply, unsigned cap,
                       unsigned timeout_ms, unsigned *negative) {
     *negative = 0;
-    if (l->on_most) return most_request_link(l, ecu, uds, n, prefix, pn, reply, cap, timeout_ms, negative);
-    if (l->fd < 0) return -1;
-    int rc = diag_hsfz_exchange(l->fd, ecu, uds, n, prefix, pn, reply, cap, timeout_ms, negative);
-    if (l->cfg.transport == DIAG_AUTO_RECOVER) {
-        if (rc == -1) ++l->hsfz_fails;
-        else if (ecu == MOST_ECU_DME) l->hsfz_fails = 0;  /* even a UDS refusal confirms the DME path */
+    l->request_timed_out = 0;
+    if (l->on_most) {
+        int rc = most_request_link(l, ecu, uds, n, prefix, pn, reply, cap, timeout_ms, negative);
+        if (l->cfg.transport == DIAG_PREFER_MOST) {
+            if (rc >= 0 || rc == -2) l->most_fails = 0;
+        }
+        return rc;
     }
-    return rc;
+    if (l->fd < 0) return -1;
+    return hsfz_exchange(l->fd, ecu, uds, n, prefix, pn, reply, cap, timeout_ms, negative, &l->request_timed_out);
+}
+
+static void leave_most(struct diag_link *l) {
+    alarm(STOP_WATCHDOG_S);
+    if (most_close() != 0) l->most_usable = 0;
+    if (diag_running) alarm(0);
+    most_armed = 0;
+    l->on_most = l->lost = 0;
+    l->most_fails = 0;
+    l->most_yield_until = 0;
+    l->most_retry_at = bd_mono_ms() + MOST_RETRY_MS;
 }
 
 /* A one-shot worker keeps its lease for the run. */
 void diag_link_drop(struct diag_link *l) {
-    if (l->on_most) return;
+    if (l->on_most) {
+        if (l->cfg.transport == DIAG_PREFER_MOST) leave_most(l);
+        return;
+    }
     if (l->cfg.kind == DIAG_ONESHOT) {
         if (l->fd >= 0) close(l->fd);
         l->fd = -1;
@@ -264,27 +293,25 @@ void diag_link_drop(struct diag_link *l) {
 }
 
 int diag_link_on_most(const struct diag_link *l) { return l->on_most; }
-int diag_link_restore_hsfz(struct diag_link *l, int fd) {
-    /* Only this read-only loop can adopt a socket without a session lease. */
-    if(!diag_running || !l->on_most || !l->cfg.host || l->cfg.session ||
-       l->cfg.kind!=DIAG_LOOP || l->cfg.transport!=DIAG_AUTO_RECOVER) { close(fd); return 0; }
-    /* The candidate is nonblocking. A FIN or reset may have arrived after the
-     * probe received RPM. Leave any queued control frame for the next exchange. */
-    unsigned char next;
-    ssize_t received=recv(fd,&next,1,MSG_PEEK);
-    if(received==0 || (received<0 && errno!=EAGAIN && errno!=EWOULDBLOCK)) {
-        close(fd);
+/* Retain a working HSFZ socket until a read-only RPM request confirms MOST. */
+int diag_link_try_most(struct diag_link *l) {
+    static const unsigned char rpm[] = {0x22, 0x48, 0x07}, prefix[] = {0x62, 0x48, 0x07};
+    unsigned char reply[5];
+    unsigned negative;
+    if (!diag_running || l->cfg.transport != DIAG_PREFER_MOST || !l->most_usable ||
+        l->on_most || bd_mono_ms() < l->most_retry_at) return 0;
+    if (!open_most(l)) {
+        l->most_retry_at = bd_mono_ms() + MOST_RETRY_MS;
         return 0;
     }
-    alarm(STOP_WATCHDOG_S);
-    if(most_close()!=0) {
-        close(fd);
-        l->lost=1;
-        return -1; /* the supervisor restarts the worker, with HSFZ first */
+    if (most_request_link(l, MOST_ECU_DME, rpm, sizeof rpm, prefix, sizeof prefix,
+                          reply, sizeof reply, MOST_WAIT_MIN_MS, &negative) != sizeof reply ||
+        (reply[3] == 0xff && reply[4] == 0xff)) {
+        leave_most(l);
+        return 0;
     }
-    if(diag_running) alarm(0);
-    most_armed=0;
-    l->fd=fd; l->hsfz_fails=0; l->hsfz_seen=1; l->on_most=0; l->lost=0;
+    release_gateway(&l->fd, &l->lock);
+    l->on_most = 1;
     return 1;
 }
 int diag_link_lost(const struct diag_link *l) { return l->on_most && l->lost; }

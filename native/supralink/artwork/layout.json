@@ -20,15 +20,15 @@
   ["rowvalue", "RADIATOR_OUTLET_TEMP", 760, 138, 120, 26, 0, 0],
   ["thermal", "RADIATOR_OUTLET_TEMP", 888, 146, 162, 14, 0, 0],
   ["drivepeak", "RADIATOR_OUTLET_TEMP", 1066, 140, 74, 22, 0, 0],
-  ["rowvalue", "COOLING_WORKLOAD_INDEX", 760, 192, 120, 26, 0, 0],
-  ["rowbar", "COOLING_WORKLOAD_INDEX", 888, 200, 162, 14, 0, 100],
-  ["drivepeak", "COOLING_WORKLOAD_INDEX", 1066, 194, 74, 22, 0, 0],
-  ["rowvalue", "WATER_PUMP_ACTUAL", 760, 246, 120, 26, 0, 0],
-  ["rowbar", "WATER_PUMP_ACTUAL", 888, 254, 162, 14, 0, 255],
-  ["drivepeak", "WATER_PUMP_ACTUAL", 1066, 248, 74, 22, 0, 0],
+  ["rowvalue", "FAN_REQUEST_PERCENT", 760, 192, 120, 26, 0, 0],
+  ["rowbar", "FAN_REQUEST_PERCENT", 888, 200, 162, 14, 0, 100],
+  ["drivepeak", "FAN_REQUEST_PERCENT", 1066, 194, 74, 22, 0, 0],
+  ["rowvalue", "TURBO_PUMP_SPEED_RPM", 760, 246, 120, 26, 0, 0],
+  ["rowbar", "TURBO_PUMP_SPEED_RPM", 888, 254, 162, 14, 0, 255],
+  ["drivepeak", "TURBO_PUMP_SPEED_RPM", 1066, 248, 74, 22, 0, 0],
   ["value", "COOLANT_RADIATOR_DELTA", 616, 336, 156, 26, 0, 0],
-  ["value", "WATER_PUMP_TARGET", 796, 336, 156, 26, 0, 0],
-  ["value", "WATER_PUMP_CURRENT", 976, 336, 156, 26, 0, 0]
+  ["value", "TURBO_PUMP_TARGET_RPM", 796, 336, 156, 26, 0, 0],
+  ["value", "TURBO_PUMP_CURRENT_AMPS", 976, 336, 156, 26, 0, 0]
  ],
  [
   ["value", "INTAKE_TEMP", 44, 77, 491, 57, 0, 0],

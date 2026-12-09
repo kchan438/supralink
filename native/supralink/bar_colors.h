@@ -2,7 +2,7 @@
 #define SUPRALINK_BAR_COLORS_H
 #include "guest_io.h"
 
-// Options > Bar colors: how the temperature zone bars on Home and on the Oil
+// Options > Color coding > Bar colors: how the temperature zone bars on Home and on the Oil
 // and Coolant pages show a reading. The number beside a bar keeps its warning
 // colour in every mode.
 //   Fill        the bar fills to the value in the colour of the value's zone,

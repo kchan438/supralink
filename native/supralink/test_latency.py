@@ -10,7 +10,7 @@ import threading
 import time
 
 from fixture import payload
-from test_replay import CYLINDER_GROUP, EXCHANGE, FRAME, OIL_GROUP, OVERVIEW_GROUP, packets
+from test_replay import EXCHANGE_OFFSET, IGNITION_OFFSET, CYLINDER_GROUP, EXCHANGE, FRAME, OIL_GROUP, OVERVIEW_GROUP, packets
 
 
 # Change these signals on every read so repeated snapshots cannot hide old data.
@@ -91,8 +91,8 @@ def cylinder_cadence(child, server, seconds=4):
         if struct.unpack_from("<I", packet, 20)[0] != 3 or time.monotonic() < cutoff:
             continue
         timestamp, valid, *_ = FRAME.unpack(packet)
-        updated, _, _ = EXCHANGE.unpack_from(packet, FRAME.size - EXCHANGE.size)
-        sweep_time, comparable, *_ = IGNITION.unpack_from(packet, FRAME.size - EXCHANGE.size - IGNITION.size)
+        updated, _, _ = EXCHANGE.unpack_from(packet, EXCHANGE_OFFSET)
+        sweep_time, comparable, *_ = IGNITION.unpack_from(packet, IGNITION_OFFSET)
         for i, times in enumerate(valid_times):
             if valid & updated & (1 << (25 + i)):
                 times.append(timestamp)
@@ -139,8 +139,8 @@ def check_cylinder_comparisons(collector, server):
         def observe(predicate):
             for packet in packets(child.stdout, timeout=3):
                 _, valid, *_ = FRAME.unpack(packet)
-                updated, _, _ = EXCHANGE.unpack_from(packet, FRAME.size - EXCHANGE.size)
-                sweep, comparable, *_ = IGNITION.unpack_from(packet, FRAME.size - EXCHANGE.size - IGNITION.size)
+                updated, _, _ = EXCHANGE.unpack_from(packet, EXCHANGE_OFFSET)
+                sweep, comparable, *_ = IGNITION.unpack_from(packet, IGNITION_OFFSET)
                 if predicate(updated, valid & CYLINDER_BITS, sweep, comparable):
                     return
         try:
