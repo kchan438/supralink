@@ -9,7 +9,7 @@ from PIL import Image
 from bar_menu import MODES
 from color_menu import add_display_options
 
-PAYLOAD = Path(__file__).resolve().parents[2] / "installer/payload/BoostDeck"
+PAYLOAD = Path(__file__).resolve().parents[2] / "installer/payload/SupraLink"
 BLUE, GREEN, RED, WHITE = (0x00, 0xA9, 0xFA), (0x00, 0xF5, 0x3A), (0xFF, 0x39, 0x3E), (0xFA, 0xFA, 0xFA)
 FIRST = {"Fill": 51400, "All zones": 51450, "Active zone": 51500}
 
@@ -17,8 +17,8 @@ FIRST = {"Fill": 51400, "All zones": 51450, "Active zone": 51500}
 class BarMenuTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.app = ET.parse(PAYLOAD / "BoostDeck.xml").find("pluginApp")
-        with ZipFile(PAYLOAD / "BoostDeck_ALL_Images.zip") as images:
+        cls.app = ET.parse(PAYLOAD / "SupraLink.xml").find("pluginApp")
+        with ZipFile(PAYLOAD / "SupraLink_ALL_Images.zip") as images:
             cls.images = {}
             for name in MODES:
                 for j in range(44):

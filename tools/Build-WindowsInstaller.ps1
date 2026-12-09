@@ -15,7 +15,7 @@ try {
     if (Test-Path -LiteralPath $localGo) { $env:GO = $localGo }
     $env:GOCACHE = Join-Path $repo 'build\gocache'
     $env:GOMODCACHE = Join-Path $repo 'build\modcache'
-    & $python tools/package-windows.py --payload build/native/BoostDeck
+    & $python tools/package-windows.py --payload build/native/SupraLink
     if ($LASTEXITCODE -ne 0) { throw "Installer packaging failed (exit $LASTEXITCODE)." }
     $archive = Get-Item -LiteralPath 'build\SupraLink-Installer-T24081I-Fullscreen-Windows.zip'
     Write-Output $archive.FullName

@@ -7,7 +7,7 @@ from limit_menu import LIMITS, add_limit_menus
 class LimitMenuTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        payload = Path(__file__).resolve().parents[2] / "installer/payload/BoostDeck/BoostDeck.xml"
+        payload = Path(__file__).resolve().parents[2] / "installer/payload/SupraLink/SupraLink.xml"
         cls.app = ET.parse(payload).find("pluginApp")
 
     def target(self, state, text, group="components"):

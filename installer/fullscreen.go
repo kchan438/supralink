@@ -43,7 +43,7 @@ func installMenus(in request) ([]plugin, error) {
 		}
 		seen[name] = true
 		switch name {
-		case "BoostDeck", "HudTest":
+		case apps[0].name, "HudTest":
 			app, err := choose([]string{name})
 			if err != nil {
 				return nil, err
@@ -86,11 +86,29 @@ func installMenus(in request) ([]plugin, error) {
 	return chosen, nil
 }
 
+// The firmware SupraLink and HUD Gauges are tested on.
+const testedFirmware = "NBTevo_T24081I"
+
+// SupraLink needs a 1280 × 480 display and installs on any iDrive 6 software.
+// HUD Gauges still targets the tested firmware only.
 func customTarget(version string, screen panel, selection []plugin) error {
 	for _, app := range selection {
-		if (app.name == "HudTest" || app.name == "BoostDeck") && (version != "NBTevo_T24081I" || screen != (panel{1280, 480})) {
-			return errors.New("This dashboard targets NBTevo_T24081I with a 1280 × 480 display.")
+		switch {
+		case app.name == apps[0].name && screen != (panel{1280, 480}):
+			return errors.New("SupraLink is laid out for a 1280 × 480 display.")
+		case app.name == "HudTest" && (version != testedFirmware || screen != (panel{1280, 480})):
+			return errors.New("This dashboard targets " + testedFirmware + " with a 1280 × 480 display.")
 		}
 	}
 	return nil
+}
+
+// onlySupraLink reports whether SupraLink is the one dashboard selected.
+func onlySupraLink(selection []plugin) bool {
+	for _, app := range selection {
+		if app.name != apps[0].name {
+			return false
+		}
+	}
+	return len(selection) > 0
 }

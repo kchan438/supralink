@@ -48,9 +48,9 @@ def sprite_png(image):
 
 
 def build(payload, dest):
-    tree = ET.parse(payload/"BoostDeck.xml")
+    tree = ET.parse(payload/"SupraLink.xml")
     state = tree.find(".//hmiState[@id='100']")
-    with dest.open("w") as out, ZipFile(payload/"BoostDeck_ALL_Images.zip") as images:
+    with dest.open("w") as out, ZipFile(payload/"SupraLink_ALL_Images.zip") as images:
         specs = []
         offset = 0
         out.write("static const unsigned char packed[]={\n")

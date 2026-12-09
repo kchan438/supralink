@@ -12,7 +12,7 @@ from fullscreen_art import build
 
 class RhmiArtworkTest(unittest.TestCase):
     def test_home_background_has_neutral_dial_without_position_frames(self):
-        archive = Path(__file__).resolve().parents[2] / "installer/payload/BoostDeck/BoostDeck_ALL_Images.zip"
+        archive = Path(__file__).resolve().parents[2] / "installer/payload/SupraLink/SupraLink_ALL_Images.zip"
         with ZipFile(archive) as images:
             self.assertIn("5101.png", images.namelist(), "missing metric Overview artwork")
             backgrounds = [Image.open(BytesIO(images.read(name))).convert("RGB")
@@ -30,7 +30,7 @@ class RhmiArtworkTest(unittest.TestCase):
             self.assertFalse(ids.intersection(range(55000, 55271)))
 
     def test_standard_and_fallback_art_layers_accept_pngs(self):
-        xml = Path(__file__).resolve().parents[2] / "installer/payload/BoostDeck/BoostDeck.xml"
+        xml = Path(__file__).resolve().parents[2] / "installer/payload/SupraLink/SupraLink.xml"
         app = ET.parse(xml).find("pluginApp")
         image_models = {m.get("id") for m in app.findall("models/raImageModel")}
         layers = app.findall("hmiStates/hmiState[@id='100']/components/image")
@@ -40,12 +40,12 @@ class RhmiArtworkTest(unittest.TestCase):
     def test_packed_sprite_is_a_decodable_png_including_transparency(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / "BoostDeck.xml").write_text('<pluginApp><hmiState id="100"/></pluginApp>')
+            (root / "SupraLink.xml").write_text('<pluginApp><hmiState id="100"/></pluginApp>')
             original = Image.new("RGBA", (3, 2))
             original.putdata([(15*i, 4*i, 8*i, 50*i) for i in range(6)])
             data = BytesIO()
             original.save(data, format="PNG")
-            with ZipFile(root / "BoostDeck_ALL_Images.zip", "w") as art:
+            with ZipFile(root / "SupraLink_ALL_Images.zip", "w") as art:
                 art.writestr("5100.png", data.getvalue())
             dest = root / "atlas.inc"
             build(root, dest)

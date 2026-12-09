@@ -4,13 +4,13 @@ from xml.etree import ElementTree as ET
 
 from peak_menu import NAME
 
-PAYLOAD = Path(__file__).resolve().parents[2] / "installer/payload/BoostDeck"
+PAYLOAD = Path(__file__).resolve().parents[2] / "installer/payload/SupraLink"
 
 
 class PeakMenuTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.app = ET.parse(PAYLOAD / "BoostDeck.xml").find("pluginApp")
+        cls.app = ET.parse(PAYLOAD / "SupraLink.xml").find("pluginApp")
 
     def test_checkbox_stays_in_options_after_color_coding(self):
         options = self.app.find("hmiStates/hmiState[@id='100']/optionComponents")

@@ -1,0 +1,21 @@
+{
+  "manifestVersion": 1,
+  "id": "com.github.kchan438.supralink",
+  "name": "SupraLink",
+  "version": "0.0.0",
+  "requires": { "agent": ">=1.6.0" },
+  "install": {
+    "files": [
+      { "src": "payload/SupraLink/SupraLink.manifest", "dest": "${var_plugins}/SupraLink/SupraLink.manifest", "mode": "0644" },
+      { "src": "payload/SupraLink/SupraLink.xml", "dest": "${var_plugins}/SupraLink/SupraLink.xml", "mode": "0644" },
+      { "src": "payload/SupraLink/SupraLink_ALL_Images.zip", "dest": "${var_plugins}/SupraLink/SupraLink_ALL_Images.zip", "mode": "0644" },
+      { "src": "payload/SupraLink/libSupraLink.so", "dest": "${var_plugins}/SupraLink/libSupraLink.so", "mode": "0644" },
+      { "src": "payload/SupraLink/supralink-collector-qnx", "dest": "${var_plugins}/SupraLink/supralink-collector-qnx", "mode": "0755" }
+    ],
+    "hooks": {
+      "preInstall": { "script": "scripts/pre-install.sh", "timeout": 30 },
+      "preRemove": { "script": "scripts/pre-remove.sh", "timeout": 30 }
+    },
+    "reboot": "hmi-restart"
+  }
+}
