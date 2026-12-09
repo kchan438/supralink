@@ -68,10 +68,39 @@ static void lifecycle() {
     s.updated=BIT(RPM); put(&s,RPM,980); hold.observe(s);
     s=packet(105,1,1,2); s.recent_tires=SNAPSHOT_DME_MOST;
     put(&s,RPM,980); hold.observe(s);
-    assert(!hold.display(s,105) && !s.valid);
+    assert(!hold.display(s,105) && s.valid==BIT(RPM) && !s.updated && s.value[RPM]==980);
     s=packet(106,1,1,2); s.updated=BIT(PRESSURE); put(&s,PRESSURE,44); hold.observe(s);
     hold.clear();
     assert(!hold.display(s,106) && !s.valid && !s.updated);
+}
+
+static void sharedAcrossPages() {
+    ReadingHold hold;
+    snapshot s=packet(1000);
+    s.updated=BIT(PRESSURE)|BIT(AFR);
+    put(&s,PRESSURE,47); put(&s,AFR,14.7);
+    hold.observe(s);
+
+    hold.selectPage(OIL_PAGE,1200);
+    // A repaint can precede the collector's page acknowledgement.
+    assert(!hold.display(s,1200) && s.valid==BIT(PRESSURE) && !s.updated);
+    s=packet(1300,OIL_PAGE,1);
+    hold.observe(s);
+    assert(hold.display(s,1300)==BIT(PRESSURE) && s.value[PRESSURE]==47);
+    assert(!s.updated);
+    hold.selectPage(G_METER_PAGE,3400);
+    s=packet(3500,G_METER_PAGE,2);
+    hold.observe(s);
+    assert(hold.display(s,3500)==BIT(PRESSURE));
+    assert(!hold.display(s,3501) && !s.valid);
+
+    // New acquisition may be used after a page switch. It must disappear
+    // as soon as a reconnect changes link generation.
+    put(&s,PRESSURE,61); s.time=3510; s.updated=BIT(PRESSURE); hold.observe(s);
+    hold.selectPage(OVERVIEW_PAGE,3520);
+    s=packet(3525,OVERVIEW_PAGE,3,2);
+    hold.observe(s);
+    assert(!hold.display(s,3525) && !s.valid);
 }
 
 static void slowAndPartialTires() {
@@ -227,6 +256,7 @@ static void requestedPace() {
 int main() {
     checkOil(0); checkOil(1);
     lifecycle();
+    sharedAcrossPages();
     slowAndPartialTires();
     slowCooling(false); slowCooling(true);
     measuredEngineSpeed();

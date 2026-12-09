@@ -21,6 +21,7 @@ SupraLink can also be installed from the [NBTApps](https://github.com/tom-pryor/
 
 ## Development
 
+- [Polling rates by dashboard page](docs/DASHBOARD_POLLING.md) lists the configured rates, measured MOST reply gaps, and freshness rules.
 - [Native dashboard and telemetry](native/supralink/README.md) covers signal definitions, display behavior, fixtures, and artwork generation.
 - Run `bash tools/test-host.sh` on Linux with GCC, G++, Python 3 with Pillow, zlib development files and loopback access. This builds the host worker and exercises failover, recovery, tires, replay, local CDS pedals and both dashboard renderers.
 - The local native build uses Ubuntu with Clang/LLD, Python with Pillow, a host C++ compiler and zlib development files. It runs the fullscreen renderer and footer focus tests against the freshly generated atlas. Windows packaging uses Go 1.27.3 or later in the 1.27 series with the modules from `installer/go.sum` cached locally. It verifies both Windows architectures and their embedded payloads before publishing the local ZIP.

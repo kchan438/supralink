@@ -215,6 +215,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
     }
     for(unsigned i=0;i<COUNT(sample.pump_test);++i)
         sample.pump_test[i].status=subscription->pump_failure[i];
+    unsigned most_read_ms=0;
     unsigned confirmed_groups=0;
     unsigned slow_groups=0,costly_pages=0;
     struct ignition_sweep ignition={0};
@@ -289,7 +290,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
         int grouped=group && ((confirmed_groups & page_bit) || (primed & group)==group);
         /* Once a due boost or shift-light RPM read has missed two turns, it
          * gets the next slot. The third slot remains available to other gauges. */
-        uint64_t reserved=(sample.page==0 && !grouped) ?
+        uint64_t reserved=(sample.page==0 && !grouped && !on_most) ?
             (BIT(BOOST)|BIT(RPM)) & ~(previous_read|penultimate_read) : 0;
         int reserved_selected=0;
         int read_wheels=!on_most && sample.page==0;
@@ -334,6 +335,17 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                 waiting_since=sweep_finished;
             uint64_t score=1+now-waiting_since+priority;
             int needs_turn=(reserved & BIT(r->channel))!=0;
+            if(on_most &&
+               (r->channel==BOOST || r->channel==RPM || r->channel==PRESSURE || r->channel==AFR)) {
+                /* Reserve two RPM turns and one each for pressure, AFR and boost
+                 * per six exchanges on a busy link. Slower gauges share the
+                 * remaining capacity. Less crowded pages can poll sooner. */
+                unsigned budget=(r->channel==RPM ? 3 : 6)*most_read_ms;
+                unsigned minimum=r->channel==RPM ? 750 : 1200;
+                if(budget<minimum) budget=minimum;
+                uint64_t age=now-(last[i]?last[i]:started);
+                if(age>=budget) { needs_turn=1; score=1+age-budget; }
+            }
             if(needs_turn>reserved_selected || (needs_turn==reserved_selected && score>best)) {
                 selected=(int)i; chassis=0; best=score; reserved_selected=needs_turn;
             }
@@ -552,6 +564,10 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
         penultimate_read=previous_read;
         previous_read=read_channels;
         sample.time=bd_mono_ms();
+        if(on_most && read_channels) {
+            unsigned elapsed=(unsigned)(sample.time-now);
+            most_read_ms=most_read_ms ? (3*most_read_ms+elapsed+2)/4 : elapsed;
+        }
         sample.updated=read_channels;
         for(unsigned i=0;i<COUNT(channels);++i) {
             const uint64_t bit=BIT(channels[i].channel);

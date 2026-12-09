@@ -16,6 +16,7 @@ class ReadingHold {
     uint64_t at[CHANNELS], failed, lastPacket, chain;
     double value[CHANNELS];
     unsigned page, visit, link, source;
+    bool changingPage;
     // Measured time between two successful reads, per collector page and
     // channel (0 until known). It lasts across visits of a page on the same
     // link type: the page gets the same share of the link each time, and a
@@ -53,6 +54,21 @@ public:
         __builtin_memset(at,0,sizeof at);
         failed=lastPacket=chain=0;
         page=visit=link=source=0;
+        changingPage=false;
+    }
+
+    void selectPage(unsigned next,uint64_t now) {
+        // Reuse only readings still displayable on the outgoing page. Keep
+        // their receipt timestamps and start a new cadence estimate chain.
+        snapshot old={};
+        old.page=page; old.page_generation=visit; old.link_generation=link;
+        display(old,now);
+        const uint64_t shared=old.valid & page_channels(page) & page_channels(next);
+        for(unsigned ch=0;ch<CHANNELS;++ch) if(!(shared & BIT(ch))) at[ch]=0;
+        failed&=shared;
+        chain=0;
+        page=next;
+        changingPage=true;
     }
 
     void observe(const snapshot& s) {
@@ -62,10 +78,13 @@ public:
             __builtin_memset(period,0,sizeof period);
             periodSource=nextSource;
         }
-        if(s.page!=page || s.page_generation!=visit || s.link_generation!=link || nextSource!=source) {
+        if(s.link_generation!=link || nextSource!=source) {
             clear();
-            page=s.page; visit=s.page_generation; link=s.link_generation; source=nextSource;
+            link=s.link_generation; source=nextSource;
         }
+        if(page!=s.page || visit!=s.page_generation) selectPage(s.page,s.time);
+        changingPage=false;
+        visit=s.page_generation;
         lastPacket=s.time;
         const uint64_t attempts=s.updated & page_channels(page);
         failed=(failed & ~attempts) | (attempts & ~s.valid);
@@ -92,7 +111,12 @@ public:
     // owned by the diagnostic/factory selectors and are independent of this cache.
     uint64_t display(snapshot& out,uint64_t now) const {
         uint64_t stale=0;
-        const bool same=page==out.page && visit==out.page_generation && link==out.link_generation;
+        const bool same=link==out.link_generation &&
+                        (changingPage || (page==out.page && visit==out.page_generation));
+        if(changingPage) {
+            out.updated=0;
+            out.ignition.time=0;
+        }
         for(unsigned i=0;i<sizeof channels/sizeof channels[0];++i) {
             const scalar& r=channels[i];
             const unsigned ch=r.channel;
