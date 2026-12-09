@@ -199,6 +199,14 @@ def forced_connections(executable):
     print("PASS: forced MOST stays off Ethernet and forced ENET waits for its gateway")
 
 
+def late_valid_scalar(executable):
+    # A slow, valid response arrives inside the MOST transport timeout, but
+    # later than the 1800 ms freshness limit for fast scalar readings.
+    with worker(executable, "up", ["--transport", "most"], delay_ms=1850) as (frames, _):
+        wait_for(frames, most_rpm, timeout=15)
+    print("PASS: a valid slow MOST RPM reply is fresh when received")
+
+
 def refused_tunnel_route(executable):
     with gateway(), worker(executable, "no-route-after-probe") as (frames, logs):
         wait_for(logs, lambda line: b"transport: MOST" in line)
@@ -208,6 +216,7 @@ def refused_tunnel_route(executable):
 
 def main(executable):
     automatic_priority(executable)
+    late_valid_scalar(executable)
     refused_tunnel_route(executable)
     forced_connections(executable)
     with worker(executable, "vehicle", ["--factory-tires"], struct.Struct("<4Q2I8H")) as (frames, _):

@@ -224,6 +224,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
     uint64_t single_values=0;
     uint64_t primed=0;
     uint64_t previous_read=0,penultimate_read=0;
+    uint64_t received_at[COUNT(channels)]={0};
     uint64_t started=bd_mono_ms(), last[COUNT(channels)]={0}, chassis_due=started;
     /* Drive watch (dashboard.h). watch_last records every read from either
      * source and spans page changes; last[] keeps the visible page's turns. */
@@ -553,8 +554,12 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
         sample.time=bd_mono_ms();
         sample.updated=read_channels;
         for(unsigned i=0;i<COUNT(channels);++i) {
+            const uint64_t bit=BIT(channels[i].channel);
+            /* Poll cadence follows request starts. Scalar freshness follows
+             * receipt, including when a valid reply took most of its timeout. */
+            if(read_channels & sample.valid & bit) received_at[i]=sample.time;
             unsigned ttl=channels[i].interval*3;
-            if(sample.time-watch_last[i]>(ttl<1800?1800:ttl)) sample.valid &= ~BIT(channels[i].channel);
+            if(sample.time-received_at[i]>(ttl<1800?1800:ttl)) sample.valid &= ~bit;
         }
         update_wheels(&sample,records,sample.time);
         if(on_most) sample.recent_tires |= SNAPSHOT_DME_MOST;
