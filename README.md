@@ -7,7 +7,7 @@
 >
 > **Install and use SupraLink at your own risk.** SupraLink is provided “as is,” without warranty. See the [MIT license](LICENSE) for the full warranty disclaimer and limitation of liability.
 
-SupraLink is the project name. In iDrive 6, open the dashboard from **My Vehicle → Sport Displays+**. **Sport Displays+** is the vehicle-neutral menu label.
+SupraLink is the project name. In iDrive 6, open the dashboard from **My Vehicle → Sport displays+**. **Sport displays+** is the vehicle-neutral menu label.
 
 SupraLink is a native five-page telemetry dashboard for the Toyota GR Supra with an NBT Evo iDrive 6 head unit and 1280 × 480 display, tested on NBTevo_T24081I. It has its own plugin folder, `SupraLink`, and connector 130, so it installs next to BoostDeck and the other iDriveDeck apps instead of replacing one. Engine gauges default to MOST with Ethernet fallback. Choose Auto, MOST only or ENET only under **Options → Developers options → Diagnostic connection**. A separate factory Vehicle service supplies wheel pressure and temperature when diagnostic readings go stale. The pedal bars use local CDS signals.
 
