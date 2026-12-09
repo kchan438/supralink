@@ -164,6 +164,31 @@ def check_cylinder_comparisons(collector, server):
     print("PASS: partial and slow cylinder groups withhold comparisons; working single reads recover")
 
 
+def check_partial_rail_group(collector, server):
+    server.single_only = False
+    server.per_did = False
+    server.group_delay = None
+    server.delay = .005
+    server.group_unavailable = "2256c1"
+    actual, target = 1 << 39, 1 << 40
+    pair = actual | target
+    with subprocess.Popen([collector], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as child:
+        try:
+            child.stdin.write(bytes([2]))
+            partial = False
+            for packet in packets(child.stdout, timeout=6):
+                _, valid, *_ = FRAME.unpack(packet)
+                updated, _, _ = EXCHANGE.unpack_from(packet, EXCHANGE_OFFSET)
+                if updated == pair and valid & pair == actual:
+                    partial = True
+                if partial and updated == target and valid & pair == pair:
+                    break
+        finally:
+            child.terminate()
+            server.group_unavailable = None
+    print("PASS: individual reads recover requested pressure after partial rail groups")
+
+
 def measure(child, page, names, seconds=4):
     child.stdin.write(bytes([page]))
     start = time.monotonic()
@@ -309,6 +334,7 @@ if __name__ == "__main__":
             check_group_costs(args.collector.resolve(), server)
             check_group_with_single_nrc(args.collector.resolve(), server)
             check_cylinder_comparisons(args.collector.resolve(), server)
+            check_partial_rail_group(args.collector.resolve(), server)
             raise SystemExit
         with subprocess.Popen([args.collector.resolve()], stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE, bufsize=0) as child:

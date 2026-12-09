@@ -40,6 +40,7 @@ struct Screen {
     bool hasFrame, force;
     bool bar;            // pressure in bar instead of PSI (set by the plugin before draw())
     bool pairedRail, paintedRailPair;
+    double boostPeakPsi, paintedBoostPeakPsi;
     int paintedUnits;    // units of the last painted frame; a change forces a repaint
     uint64_t staleChannels, paintedStale;
     // Drive peaks (set by the plugin) and the footer warning markers: the
@@ -50,7 +51,7 @@ struct Screen {
     enum { FOOTER_TABS=G_METER_PAGE+1, FOOTER_LEFT=(WIDTH-(FOOTER_TABS*64+(FOOTER_TABS-1)*32))/2, BUTTON_PITCH=96 };
     unsigned char markers[FOOTER_TABS], paintedMarkers[FOOTER_TABS];
     Screen():page(0),direction(0),backgroundPage(0),began(0),painted(),lastHash(0),meterHash(0),hasFrame(false),force(true),
-             bar(false),pairedRail(false),paintedRailPair(false),paintedUnits(-1),staleChannels(0),paintedStale(0),watch(0),paintedRevision(0) {
+             bar(false),pairedRail(false),paintedRailPair(false),boostPeakPsi(0),paintedBoostPeakPsi(0),paintedUnits(-1),staleChannels(0),paintedStale(0),watch(0),paintedRevision(0) {
         memset(next,0,PIXELS); memset(back,0,PIXELS);
         memset(markers,0,sizeof markers); memset(paintedMarkers,0,sizeof paintedMarkers);
     }
@@ -225,16 +226,18 @@ struct Screen {
                                     intake?intakeFuelPosition(s,lim.intakeHotC):
                                     outside?intakeFuelPosition(s,limits::OUTSIDE_HOT_C):2./3, 1};
             const int bands[]={intake?2:1,intake?3:2,intake?4:3};
+            const unsigned mode=barcolors::current();
+            const int band=intake ? limits::intake(a.value,2) : limits::outside(a.value,2);
             for(int i=0;i<3;++i) {
                 const int start=rowX(s,cuts[i]), end=rowX(s,cuts[i+1]);
-                const bool active=a.ok && f>=cuts[i] && (i==2 || f<cuts[i+1]);
-                const int shade=barcolors::current()==barcolors::AllZones || active ? 16 : ZONE_SHADE;
+                const bool active=mode==barcolors::ActiveZone && a.ok && bands[i]==band;
+                const int shade=mode==barcolors::AllZones || active ? 16 : ZONE_SHADE;
                 const int gap=i!=0;
                 const int color=intake || outside ? ink(bands[i],shade) : ink(0,4+i*2);
                 pill(s.x+start+gap,s.y,end-start-gap+(i==2),s.size,color,i==0,i==2);
             }
-            if(a.ok && (intake || outside) && barcolors::current()==barcolors::Fill)
-                pill(s.x,s.y,rowX(s,f),s.size,ink(color(v,k)),true,false);
+            if(a.ok && (intake || outside) && mode==barcolors::Fill)
+                pill(s.x,s.y,rowX(s,f),s.size,ink(band),true,false);
             if(a.ok) tick(s,f,ink(5));
         } else if(a.ok) {
             if(k==RAIL_PRESSURE || k==LOW_SIDE_PRESSURE)
@@ -635,7 +638,7 @@ struct Screen {
         for(unsigned ch=0;page && !changed && ch<CHANNELS;++ch)
             if((relevant & BIT(ch)) && data.value[ch]!=painted.value[ch]) changed=true;
         uint64_t comparable=page==IGNITION_PAGE && !(staleChannels&(uint64_t(63)<<CYL1)) ? comparable_cylinders(&data,now) : 0;
-        if(page==INTAKE_PAGE && pairedRail!=paintedRailPair) changed=true;
+        if(page==INTAKE_PAGE && (pairedRail!=paintedRailPair || boostPeakPsi!=paintedBoostPeakPsi)) changed=true;
         if(page==IGNITION_PAGE) {
             if(comparable!=painted.ignition.comparable ||
                (comparable && data.ignition.median!=painted.ignition.median)) changed=true;
@@ -669,6 +672,7 @@ struct Screen {
             paintedUnits=units;
             paintedStale=stale;
             paintedRailPair=pairedRail;
+            paintedBoostPeakPsi=boostPeakPsi;
             if(page==G_METER_PAGE) {
                 static const gm::View missing={};
                 paintMeter(meter?*meter:missing);
@@ -679,8 +683,7 @@ struct Screen {
                         values.r[RAIL_ERROR]=Reading(values.r[RAIL_PRESSURE].value-values.r[RAIL_REQUEST].value,true);
                     if(watch && watch->has(drive::LOW_FUEL_MIN))
                         values.r[LOW_SIDE_MIN]=Reading(watch->peak(drive::LOW_FUEL_MIN),true);
-                    if(watch && watch->has(drive::BOOST_MAX))
-                        values.r[PEAK_BOOST]=Reading(watch->peak(drive::BOOST_MAX),true);
+                    if(boostPeakPsi) values.r[PEAK_BOOST]=Reading(boostPeakPsi,true);
                 }
                 for(unsigned i=0;i<sizeof slots/sizeof slots[0];++i)
                     if(slots[i].page==page) paint(slots[i],values,fahrenheit);

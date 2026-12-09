@@ -508,9 +508,10 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                     if(!single_cost[ch]) measured=0;
                 }
                 uint64_t group_only_values=sample.valid & group & ~single_values;
-                int lost_cylinder=sample.page==IGNITION_PAGE && (single_values & group & ~sample.valid);
+                int lost_reading=(sample.page==IGNITION_PAGE || sample.page==INTAKE_PAGE) &&
+                                 (single_values & group & ~sample.valid);
                 int costly=measured && elapsed>=40 && 10*elapsed>=9*separate;
-                if(!group_only_values && (costly || lost_cylinder)) {
+                if(!group_only_values && (costly || lost_reading)) {
                     if(++slow_groups>=3) costly_pages |= page_bit;
                 } else slow_groups=0;
             } else {

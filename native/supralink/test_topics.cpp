@@ -673,12 +673,16 @@ static void check_intake_fuel() {
     s.updated=s.valid;
     watch.observe(s);
     put(&s,LOW_FUEL,72);
+    screen.boostPeakPsi=16.8;
     screen.pairedRail=true;
     assert(screen.render(s,true,1020));
     const Slot* rail=screen.slot(INTAKE_FUEL_BAR,RAIL_PRESSURE);
     assert(rail);
     assert(screen.next[rail->y*WIDTH+rail->x+int((1600./3000)*(rail->width-3))]==screen.ink(3));
     capture("host-intake-fuel.png",screen.encode(),screen);
+    screen.boostPeakPsi=0; // Overview peak reset with otherwise identical telemetry
+    assert(screen.render(s,true,1020));
+    assert(!screen.render(s,true,1020));
     screen.pairedRail=false;
     assert(screen.render(s,true,1021)); // same values, but timestamps no longer pair
     screen.staleChannels=BIT(RAIL_TARGET);
@@ -690,6 +694,29 @@ static void check_intake_fuel() {
     put(&s,RAIL_ACTUAL,4300); put(&s,RAIL_TARGET,4500);
     assert(screen.render(s,true,1024));
     assert(screen.next[rail->y*WIDTH+rail->x+int((4500./6000)*(rail->width-3))]==screen.ink(3));
+    const Slot* intake=screen.slot(INTAKE_FUEL_BAR,INTAKE_TEMP);
+    const Slot* outside=screen.slot(INTAKE_FUEL_BAR,AMBIENT_TEMP);
+    assert(intake && outside);
+    const unsigned previous=barcolors::current();
+    barcolors::current()=barcolors::Fill;
+    put(&s,INTAKE,20); put(&s,OUTSIDE,20);
+    assert(screen.render(s,true,1025));
+    // Fill stops at the live value and takes the zone's color.
+    const int intakeRow=(intake->y+intake->size/2)*WIDTH+intake->x;
+    const int outsideRow=(outside->y+outside->size/2)*WIDTH+outside->x;
+    assert(screen.next[intakeRow+50]==screen.ink(2,Screen::ZONE_SHADE));
+    assert(screen.next[outsideRow+10]==screen.ink(2));
+    barcolors::current()=barcolors::ActiveZone;
+    put(&s,INTAKE,limits::current().intakeHotC);
+    put(&s,OUTSIDE,limits::OUTSIDE_ICE_C);
+    assert(screen.render(s,true,1026));
+    assert(screen.next[outsideRow+10]==screen.ink(1));
+    const double caution=limits::current().intakeCautionC;
+    const double hot=limits::current().intakeHotC;
+    const int amber=screen.rowX(*intake,screen.intakeFuelPosition(*intake,(caution+hot)/2));
+    assert(screen.next[intakeRow+amber]==screen.ink(3));
+    barcolors::current()=previous;
+
 }
 
 int main() {
