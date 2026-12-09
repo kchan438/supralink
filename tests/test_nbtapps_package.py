@@ -146,9 +146,19 @@ class Build(unittest.TestCase):
         tool.parent.mkdir(parents=True)
         tool.write_text(FAKE_NBTPKG, encoding="utf-8")
         self.output = self.temp / "out"
+        self.checkout = self.temp / "checkout"
+        tools = self.checkout / "tools"
+        tools.mkdir(parents=True)
+        for name in ("package-nbtapps.py", "dashboard_payload.py"):
+            shutil.copy2(root / "tools" / name, tools / name)
+        shutil.copytree(root / "nbtapps", self.checkout / "nbtapps")
+        self.payload = self.checkout / "build/native/SupraLink"
+        self.build_script = tools / "build-native.sh"
+        self.build_script.write_text('mkdir -p build/native && cp -R fixture build/native/SupraLink\n')
+        shutil.copytree(root / "installer/payload/SupraLink", self.checkout / "fixture")
 
     def build(self, *arguments):
-        return subprocess.run([sys.executable, str(root / "tools/package-nbtapps.py"), "--nbtapps",
+        return subprocess.run([sys.executable, str(self.checkout / "tools/package-nbtapps.py"), "--nbtapps",
                                str(self.temp / "nbtapps"), "--output", str(self.output), "--commit", "a" * 40,
                                "--released", "2026-12-07", *arguments], capture_output=True, text=True)
 
@@ -161,7 +171,7 @@ class Build(unittest.TestCase):
         package = json.loads((self.output / archive).read_text())
         files = package["files"]
         self.assertEqual(json.loads(files["manifest.json"])["version"], "0.2.0-test.1")
-        payload = root / "installer/payload/SupraLink"
+        payload = self.payload
         for name in DASHBOARD_FILES:
             self.assertEqual(files["payload/SupraLink/" + name].encode("latin-1"), (payload / name).read_bytes())
         self.assertIn("scripts/pre-install.sh", files)
@@ -176,6 +186,17 @@ class Build(unittest.TestCase):
         self.assertEqual(record["record"]["source"], {"repo": "https://github.com/kchan438/supralink",
                                                       "commit": "a" * 40})
         self.assertEqual(len(record["record"]["sha256"]), 64)
+
+    def test_failed_build_cannot_package_old_binaries(self):
+        bundled = self.checkout / "installer/payload/SupraLink"
+        bundled.parent.mkdir(parents=True)
+        shutil.copytree(self.checkout / "fixture", bundled)
+        shutil.copytree(self.checkout / "fixture", self.payload)
+        self.build_script.write_text("exit 1\n")
+        result = self.build("--version", "0.2.0")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("build-native.sh", result.stderr)
+        self.assertFalse(self.output.exists())
 
     def test_signs_with_the_authors_key(self):
         key = self.temp / "supralink.key"

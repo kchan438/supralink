@@ -103,6 +103,33 @@ static void sharedAcrossPages() {
     assert(!hold.display(s,3525) && !s.valid);
 }
 
+static void pendingPageReads() {
+    ReadingHold hold;
+    snapshot s=packet(1000);
+    s.recent_tires=SNAPSHOT_DME_MOST;
+    s.updated=BIT(COOLANT)|BIT(PRESSURE);
+    put(&s,COOLANT,91); put(&s,PRESSURE,50); hold.observe(s);
+    hold.selectPage(OIL_PAGE,3000);
+    snapshot d=s;
+    assert(hold.display(d,3000)&BIT(COOLANT)); // slower page cannot revive a stale read
+
+    s.time=3050; s.updated=BIT(PRESSURE); s.valid=0;
+    hold.observeOutgoing(s); // request failed after the user switched
+    d=s;
+    assert((hold.display(d,3050)&BIT(PRESSURE)) && d.value[PRESSURE]==50 && !d.updated);
+    s.time=3150; put(&s,PRESSURE,55); hold.observeOutgoing(s);
+    d=s;
+    assert(!(hold.display(d,3150)&BIT(PRESSURE)) && d.value[PRESSURE]==55 && !d.updated);
+    s.page=OIL_PAGE; s.page_generation++; s.time=3200; s.updated=s.valid=0;
+    hold.observe(s); d=s;
+    assert((hold.display(d,3200)&BIT(COOLANT)) && d.value[PRESSURE]==55);
+
+    hold.selectPage(OVERVIEW_PAGE,3300);
+    s.link_generation++; s.time=3350; hold.observeOutgoing(s);
+    d=s; hold.display(d,3350);
+    assert(!d.valid);
+}
+
 static void slowAndPartialTires() {
     ReadingHold hold;
     snapshot s=packet(1000);
@@ -161,7 +188,7 @@ static uint64_t staleAt(const ReadingHold& hold,const snapshot& s,uint64_t now,u
 static void measuredEngineSpeed() {
     ReadingHold hold;
     reply(hold,most(1000),RPM,800);
-    assert(staleAt(hold,most(1000),1251)==BIT(RPM));    // no period yet: as requested
+    assert(!staleAt(hold,most(1000),1300)); // allow the next MOST exchange at startup
     reply(hold,most(1400),RPM,900);
     assert(!staleAt(hold,most(1400),2250));
     assert(staleAt(hold,most(1400),2251)==BIT(RPM));
@@ -257,6 +284,7 @@ int main() {
     checkOil(0); checkOil(1);
     lifecycle();
     sharedAcrossPages();
+    pendingPageReads();
     slowAndPartialTires();
     slowCooling(false); slowCooling(true);
     measuredEngineSpeed();

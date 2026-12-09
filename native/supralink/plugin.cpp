@@ -1178,6 +1178,8 @@ public:
                         hold.observe(pending);
                         receiveEngine(pending,now);
                         if(pending.valid & pending.updated & BIT(BOOST)) peak.observe(pending.value[BOOST]);
+                    } else if(dashboardVisible) {
+                        hold.observeOutgoing(pending);
                     }
                     primary=pending;
                     if(!current) primary.valid=0;

@@ -26,9 +26,9 @@ The package writes no `gateway-ip.txt`. The collector reads its own `gateway-ip.
 python3 tools/package-nbtapps.py --version 0.2.0 --key path/to/supralink.key --note "What is new"
 ```
 
-This checks the payload in `installer/payload/SupraLink` as the other release commands do, and writes
+By default this runs `tools/build-native.sh` and checks the newly built payload in `build/native/SupraLink`. It writes
 `build/nbtapps/com.github.kchan438.supralink-0.2.0.nbtpkg` and `build/nbtapps/nbtpkg-record.json`. It needs Python 3
-with the `cryptography` module, and the network once to fetch `nbtpkg.py` from NBTApps at the pinned commit. Without
+with the `cryptography` module, and the network once to fetch `nbtpkg.py` from NBTApps at the pinned commit. Use `--payload PATH` to package an explicitly selected native build, including output from the QNX SDK. Without
 `--key` the package is built and checked, but not signed.
 
 `nbtpkg.py` is under the PolyForm Strict License. Do not add it to this repo.

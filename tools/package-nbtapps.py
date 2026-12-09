@@ -93,7 +93,8 @@ def git_commit():
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--version", required=True, help="the package version, such as 0.2.0 or 0.2.0-beta.1")
-    parser.add_argument("--payload", type=Path, default=root / "installer/payload/SupraLink")
+    parser.add_argument("--payload", type=Path,
+                        help="package a previously built native payload; default: run tools/build-native.sh")
     parser.add_argument("--key", type=Path, help="the author's private key (nbtpkg.py keygen); unsigned without it")
     parser.add_argument("--public-key", type=Path, help="the key to verify with; the .pub beside --key by default")
     parser.add_argument("--tag", help="the GitHub release that holds the package; v<version> by default")
@@ -109,7 +110,11 @@ def main():
     commit = args.commit or git_commit()
     if not re.fullmatch(r"[0-9a-f]{40}", commit):
         raise SystemExit("Give the 40-character source commit with --commit")
-    payload = read_dashboard_payload(args.payload)
+    payload_dir = args.payload
+    if payload_dir is None:
+        subprocess.run(["bash", str(root / "tools/build-native.sh")], cwd=root, check=True)
+        payload_dir = root / "build/native/SupraLink"
+    payload = read_dashboard_payload(payload_dir)
     tag = args.tag or "v" + args.version
     archive = f"{PACKAGE_ID}-{args.version}.nbtpkg"
 

@@ -17,7 +17,7 @@ For a dashboard-only release, run `python tools/package-dashboard.py --payload b
 
 ## NBTApps
 
-SupraLink can also be installed from the [NBTApps](https://github.com/tom-pryor/nbtapps) phone app. `python3 tools/package-nbtapps.py --version VERSION --key KEY` builds the signed package and its catalogue record from `installer/payload/SupraLink`. Like the Windows installer, the package installs on any ID6 software with a 1280 × 480 display. [nbtapps/README.md](nbtapps/README.md) covers the package, its checks on the head unit and the release steps.
+SupraLink can also be installed from the [NBTApps](https://github.com/tom-pryor/nbtapps) phone app. `python3 tools/package-nbtapps.py --version VERSION --key KEY` runs the native build and packages its output from `build/native/SupraLink` as a signed package with its catalogue record. Like the Windows installer, the package installs on any ID6 software with a 1280 × 480 display. [nbtapps/README.md](nbtapps/README.md) covers the package, its checks on the head unit and the release steps.
 
 ## Development
 

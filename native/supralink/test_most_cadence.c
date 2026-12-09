@@ -4,27 +4,44 @@
 #define main collector_main
 #define poll fixture_poll
 #define write fixture_write
+#define read fixture_read
 #include "collector.c"
 #undef main
 #undef poll
 #undef write
+#undef read
 
 #include <assert.h>
 
 enum { START_MS=100000, RUN_MS=3600000 };
 static uint64_t clock_ms=START_MS;
-static unsigned reply_ms;
+static unsigned reply_ms, switch_ms, next_page;
+static int stream_frames, selected;
 volatile sig_atomic_t diag_running=1;
 
 uint64_t bd_mono_ms(void) { return clock_ms; }
 int fixture_poll(struct pollfd *fds,nfds_t count,int timeout) {
-    (void)fds; (void)count;
+    if(count && stream_frames && !selected && clock_ms-START_MS>=switch_ms) {
+        fds->revents=POLLIN;
+        return 1;
+    }
     clock_ms+=timeout;
     return 0;
+}
+ssize_t fixture_read(int fd,void *data,size_t size) {
+    assert(fd==0 && size==1 && !selected);
+    *(unsigned char*)data=(unsigned char)next_page;
+    selected=1;
+    return 1;
 }
 ssize_t fixture_write(int fd,const void *data,size_t size) {
     const struct snapshot *s=data;
     assert(fd==1 && size==sizeof *s);
+    if(stream_frames) {
+        assert(fwrite(s,size,1,stdout)==1);
+        if(clock_ms-START_MS>=switch_ms+30000) diag_running=0;
+        return size;
+    }
     printf("%llu %llu %llu\n",(unsigned long long)(s->time-START_MS),
            (unsigned long long)s->updated,(unsigned long long)s->valid);
     if(clock_ms-START_MS>=RUN_MS) diag_running=0;
@@ -63,7 +80,12 @@ int diag_hsfz_exchange(int fd,unsigned ecu,const unsigned char *req,unsigned n,
 }
 
 int main(int argc,char **argv) {
-    if(argc!=3) return 2;
+    if(argc!=3 && argc!=5) return 2;
+    if(argc==5) {
+        stream_frames=1;
+        next_page=(unsigned)atoi(argv[3]);
+        switch_ms=(unsigned)atoi(argv[4]);
+    }
     struct page_subscription page={0};
     page.page=(unsigned)atoi(argv[1]);
     reply_ms=(unsigned)atoi(argv[2]);
@@ -71,7 +93,7 @@ int main(int argc,char **argv) {
     /* Write the visible channel definitions for the same code revision. */
     for(unsigned i=0;i<COUNT(channels);++i) {
         const struct scalar *r=&channels[i];
-        if((page_channels(page.page)&BIT(r->channel)) && r->target==0x12)
+        if(!stream_frames && (page_channels(page.page)&BIT(r->channel)) && r->target==0x12)
             printf("D %u %04X %u\n",r->channel,r->id,page_interval(page.page,r,0)*
                    cooling_interval_scale(page.page,r->channel,1));
     }

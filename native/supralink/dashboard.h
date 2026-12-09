@@ -86,6 +86,8 @@ struct scalar { unsigned channel, target, service, id, bytes, interval; };
 /* On Oil & Cooling the cooling values take a turn every two seconds; the
  * collector stretches that further on MOST (cooling_interval_scale). */
 enum { COOLING_INTERVAL_MS = 2000 };
+/* Busy MOST turn budgets shared by the scheduler and first-reading freshness estimates. */
+enum { MOST_RPM_TURNS = 3, MOST_SCALAR_TURNS = 6 };
 static inline unsigned page_interval(unsigned page, const struct scalar *r,int grouped) {
     unsigned ch=r->channel;
     if(page==OVERVIEW_PAGE && (ch==BOOST || ch==RPM || ch==PRESSURE)) return grouped ? 20 : 40;

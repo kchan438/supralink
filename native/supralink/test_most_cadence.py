@@ -30,6 +30,8 @@ def measure(executable, page, cost):
         assert warm, (page, did, "no steady-state samples")
         if cost in (200, 300) and did in {"5889", "4436"}:
             assert max(gaps) <= 2500, (page, did, max(gaps))
+        if page == 0 and did == "4807":
+            assert max(gaps) <= max(40 + cost, 3 * cost), ("shift-light RPM", cost, max(gaps))
         print(f"{PAGES[page]},{did},{requested},{times[0]},"
               f"{statistics.median(warm):g},{max(warm)},{1000/statistics.mean(warm):.3f}")
 
@@ -49,3 +51,14 @@ if __name__ == "__main__":
         print("Page,DID,Target ms,First reply ms,Median gap ms,Worst gap ms,Mean Hz")
         for page in range(len(PAGES)):
             measure(executable, page, args.reply_ms)
+        if args.reply_ms in (200, 300):
+            display = Path(tmp) / "display"
+            subprocess.run(["c++", "-std=gnu++98", "-O2", "-Wall", "-Wextra", "-Werror",
+                            str(Path(__file__).with_name("test_most_display.cpp")), "-o", str(display)],
+                           check=True)
+            for start, end in ((0, 1), (1, 0), (0, 4), (4, 0), (1, 4), (4, 1)):
+                # Select during an exchange, including the Oil -> Overview regression.
+                for when in (70750, 71150, 71750):
+                    frames = subprocess.check_output([executable, str(start), str(args.reply_ms),
+                                                      str(end), str(when)])
+                    subprocess.run([display, str(start), str(end), str(when)], input=frames, check=True)

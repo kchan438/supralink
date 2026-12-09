@@ -261,6 +261,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
             } else if(got==1 && selected<=G_METER_PAGE) {
                 /* A repeated G-meter selection can represent a new visit after
                  * the user switched away and back before the previous ack. */
+                const uint64_t shared=page_channels(sample.page) & page_channels(selected);
                 sample.page_generation=++subscription->generation;
                 subscription->page=sample.page=selected;
                 sample.valid=0;
@@ -274,7 +275,9 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                 slow_groups=0;
                 previous_read=penultimate_read=0;
                 started=now;
-                memset(last,0,sizeof last);
+                /* Keep the age of common MOST readings across the page handoff. */
+                for(unsigned i=0;i<COUNT(channels);++i)
+                    if(!on_most || !(shared & BIT(channels[i].channel))) last[i]=0;
                 memset(records,0,sizeof records);
                 chassis_step=0;
                 chassis_due=now<*chassis_retry_at?*chassis_retry_at:now;
@@ -340,11 +343,15 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                 /* Reserve two RPM turns and one each for pressure, AFR and boost
                  * per six exchanges on a busy link. Slower gauges share the
                  * remaining capacity. Less crowded pages can poll sooner. */
-                unsigned budget=(r->channel==RPM ? 3 : 6)*most_read_ms;
+                unsigned budget=(r->channel==RPM ? MOST_RPM_TURNS : MOST_SCALAR_TURNS)*most_read_ms;
                 unsigned minimum=r->channel==RPM ? 750 : 1200;
                 if(budget<minimum) budget=minimum;
                 uint64_t age=now-(last[i]?last[i]:started);
                 if(age>=budget) { needs_turn=1; score=1+age-budget; }
+                /* Shift lights need at least the original one-in-three turn
+                 * guarantee even when the MOST exchange is fast. */
+                if(sample.page==OVERVIEW_PAGE && r->channel==RPM &&
+                   !((previous_read|penultimate_read)&BIT(RPM))) needs_turn=2;
             }
             if(needs_turn>reserved_selected || (needs_turn==reserved_selected && score>best)) {
                 selected=(int)i; chassis=0; best=score; reserved_selected=needs_turn;
