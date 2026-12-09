@@ -27,7 +27,7 @@ Downloading a release also refreshes the firmware compatibility chart from the d
 ## Install and verify while parked
 
 1. Choose **Install SupraLink** and confirm. Enter the head-unit service password or leave the field empty to use your authorized key. The dialog shows staging, backup, publication and file verification. Keep iDrive awake through verification. Save the backup path shown on success.
-2. While parked, hold the volume knob until the display goes dark (about 30–45 seconds), then release it. If the display stays off, press the volume/power knob once. Watch for the Supra startup animation. When the menu returns, open **My Vehicle → SupraLink**. Check the live readings. AFR uses BoostDeck’s measured-lambda signal. Each tire reports its own pressure and temperature. Compare each corner with the factory tire screen once it has readings.
+2. While parked, hold the volume knob until the display goes dark (about 30–45 seconds), then release it. If the display stays off, press the volume/power knob once. Watch for the Supra startup animation. When the menu returns, open **My Vehicle → Sport Displays+**. Check the live readings. AFR uses BoostDeck’s measured-lambda signal. Each tire reports its own pressure and temperature. Compare each corner with the factory tire screen once it has readings.
 3. Try the iDrive controller, switch between standard and fullscreen modes, and confirm live values appear. Keep the backup path and record the release you installed if you report a problem.
 
 ## Using the dashboard

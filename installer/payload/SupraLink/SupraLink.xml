@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <pluginApps>
-  <pluginApp applicationType="VehicleInformation" applicationWeight="210" text="SupraLink">
+  <pluginApp applicationType="VehicleInformation" applicationWeight="210" text="Sport Displays+">
     <entryButton id="1" action="10" previewModel="154">
       <properties>
         <property id="23" value="2" />
