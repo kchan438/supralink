@@ -532,7 +532,7 @@ class SupraLink: public bmw::PluginApp {
             else image(3+i,resource);
         }
         // A red warning on any tab takes over the shift lights until that tab is opened.
-        if(watch.redAlert(now)) image(6,51600+(blinkOn(now)?13:15));
+        if(preferences.alertFlashEnabled() && watch.redAlert(now)) image(6,51600+(blinkOn(now)?13:15));
         else image(6,51600+(preferences.shiftLights()?(valid(RPM) && !stale(RPM)?lights(data.value[RPM],now):0):15));
     }
     void refresh(uint64_t now) {
@@ -810,9 +810,13 @@ public:
         refresh(now);
         return true;
     }
-    bool toggleShiftLights(const bmw::Parcel&) {
-        const bool saved=preferences.toggle(DashboardPreferences::ShiftLights,prefs,prefsTemporary);
+    void shiftLightModels() {
         updateModel(3636u,preferences.shiftLights());
+        updateModel(4414u,preferences.alertFlashEnabled());
+    }
+    template<DashboardPreferences::Toggle Flag> bool toggleShiftLights(const bmw::Parcel&) {
+        const bool saved=preferences.toggle(Flag,prefs,prefsTemporary);
+        shiftLightModels();
         if(!saved) {
             trace_event("SupraLink could not save shift-light preference\n");
             return false;
@@ -1036,7 +1040,7 @@ public:
         limitText(2,"Turn to change, press to save");
         limitText(4,"Turn to change, press to save");
         preferences.load(prefs);
-        updateModel(3636u,preferences.shiftLights());
+        shiftLightModels();
         peak.setMetric(barUnit());
         updateModel(153u,preferences.fullscreen());
         typedef bmw::Delegate<bool,const EventMap&> MapHandler;
@@ -1046,8 +1050,10 @@ public:
         addHandlerWithMap(100,1,focusHandler);
         typedef bmw::Delegate<bool,const bmw::Parcel&> Handler;
         Handler h; h.m_obj=this;
-        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::toggleShiftLights>;
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::toggleShiftLights<DashboardPreferences::ShiftLights> >;
         addHandler(40,h);
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::toggleShiftLights<DashboardPreferences::AlertFlashDisabled> >;
+        addHandler(4413,h);
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::toggleFullscreen>;
         addHandler(63,h);
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::visibility>;
@@ -1109,6 +1115,7 @@ public:
         addHandler(3902,11,h);
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::optionsGroupFocus<false> >;
         addHandler(4260,1,h);  // Tire profile
+        addHandler(4410,1,h);  // Shift lights
         addHandler(3700,1,h);  // Units
         addHandler(3985,1,h);  // Color coding
         addHandler(4270,1,h);  // Developers options

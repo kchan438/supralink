@@ -25,6 +25,8 @@
       <raAction id="54" />
       <raAction id="55" />
       <raAction id="56" />
+      <hmiAction id="4411" target="4410" />
+      <raAction id="4413" />
       <raAction id="63" />
       <raAction id="2480" />
       <raAction id="2481" />
@@ -96,7 +98,10 @@
     </actions>
     <models>
       <raBoolModel id="3636" />
+      <raPreviewModel id="4420" modelType="StatePreview" previewState="4421" />
       <raPreviewModel id="4390" modelType="StatePreview" previewState="4391" />
+      <raBoolModel id="4414" />
+      <raPreviewModel id="4430" modelType="StatePreview" previewState="4431" />
       <raImageModel id="77" />
       <raImageModel id="79" />
       <raImageModel id="80" />
@@ -200,7 +205,7 @@
       <hmiState id="100" text="Sport displays+" disableCursorLink="true">
         <optionComponents>
           <button id="4262" action="4261" text="Tire profile" previewModel="4300" />
-          <checkbox id="300" action="40" model="3636" text="Shift lights" previewModel="4390" />
+          <button id="4412" action="4411" text="Shift lights" previewModel="4420" />
           <checkbox id="302" action="63" model="153" text="Sport displays+ on full screen" />
           <button id="3711" action="3710" text="Units" />
           <button id="3987" action="3986" text="Color coding" previewModel="4200" />
@@ -710,11 +715,31 @@
           </button>
         </components>
       </hmiState>
-      <hmiState id="4391" text="Shift lights">
+      <hmiState id="4421" text="Shift lights">
+        <components>
+          <label id="4422" text="Choose when the" />
+          <label id="4423" text="shift lights flash." />
+        </components>
+      </hmiState>
+      <hmiState id="4410" parentId="100" text="Shift lights">
+        <components>
+          <checkbox id="300" action="40" model="3636" text="RPM shift lights" previewModel="4390" />
+          <checkbox id="4415" action="4413" model="4414" text="Enable shift light flashing with alert system" previewModel="4430" />
+        </components>
+      </hmiState>
+      <hmiState id="4391" text="RPM shift lights">
         <components>
           <label id="4392" text="Show the RPM lights" />
           <label id="4393" text="as engine speed" />
           <label id="4394" text="nears 6,500 RPM." />
+        </components>
+      </hmiState>
+      <hmiState id="4431" text="Enable shift light flashing with alert system">
+        <components>
+          <label id="4432" text="Flash the strip for" />
+          <label id="4433" text="red alerts until you" />
+          <label id="4434" text="open the marked" />
+          <label id="4435" text="page." />
         </components>
       </hmiState>
       <hmiState id="4260" parentId="100" text="Tire profile">
