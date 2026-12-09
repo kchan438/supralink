@@ -1023,10 +1023,12 @@ public:
         limitText(1,ok?"Defaults restored":"Could not save setting");
         return ok;
     }
-    // A new drive: drop every held peak, the boost peak and the markers.
+    // A new drive: drop every held peak, the boost peak, the markers and the
+    // G meter's reach area, extremes and sustained g.
     bool resetPeaks(const bmw::Parcel&) {
         watch.reset();
         peak.reset(false,0);
+        meter.resetPeaks();
         limitsChanged();
         return true;
     }

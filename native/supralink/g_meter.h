@@ -258,6 +258,12 @@ public:
         psi=TimedValue(); rpm=TimedValue(); lat=TimedValue(); lon=TimedValue();
         previous=Point(); latHistory.clear(); lonHistory.clear();
     }
+    // A new drive: the reach area, the extremes and the sustained g start over.
+    void resetPeaks() {
+        __builtin_memset(reach,0,sizeof reach);
+        for(unsigned i=0;i<4;++i) { held[i]=Value(); extreme[i]=Value(); }
+        combined=Value(); previous=Point();
+    }
     void acceleration(uint64_t t,bool xValid,double x,bool yValid,double y) {
         if(haveG && t<lat.time) return;
         haveG=true;

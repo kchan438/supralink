@@ -98,6 +98,20 @@ static void reach() {
     gap.acceleration(2100,true,0,true,-1);
     v=at(gap,2100);
     for(unsigned k=1;k<gm::Sectors;++k) if(k%18) assert(v.reach[k]==0);
+    // Reset peak values: a new drive. The last turn is not a peak and stays.
+    for(unsigned t=3000;t<=4300;t+=100) { axis(m,t,t==4300?0:-.8); group(m,t,40,4500); }
+    v=at(m,4700);
+    assert(v.lastSide==-1 && v.held[gm::Left].valid && v.extreme[gm::Left].valid && v.combined.valid);
+    m.acceleration(4720,true,1,true,0);
+    m.resetPeaks();
+    v=at(m,4700);
+    assert(v.lastSide==-1 && v.lastPressure.value==40);
+    assert(!v.held[gm::Left].valid && !v.extreme[gm::Left].valid && !v.combined.valid);
+    for(unsigned k=0;k<gm::Sectors;++k) assert(v.reach[k]==0);
+    // The next sample starts the area afresh, without a line from before the reset.
+    m.acceleration(4750,true,0,true,.5);
+    v=at(m,4750);
+    for(unsigned k=0;k<gm::Sectors;++k) assert(v.reach[k]==(k==18?float(.5):0));
 }
 
 static void turnPair(unsigned rpmAge,bool available,double rpmAtMinimum) {
