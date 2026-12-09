@@ -181,6 +181,23 @@ static uint64_t staleAt(const ReadingHold& hold,const snapshot& s,uint64_t now,u
     return stale;
 }
 
+// A slower series of unrelated replies must never extend the last
+// temperature reading after it has already expired.
+static void expiredDuringCadenceChange() {
+    ReadingHold hold;
+    reply(hold,most(1000),RPM,1000);
+    reply(hold,most(1020),OIL,95);
+    uint64_t valid=0;
+    staleAt(hold,most(1020),4021,&valid);
+    assert(!(valid & BIT(OIL)));
+    for(unsigned i=0;i<6;++i) {
+        snapshot s=most(4030+300*i);
+        reply(hold,s,i%2 ? BOOST : RPM,1);
+        staleAt(hold,s,s.time,&valid);
+        assert(!(valid & BIT(OIL)));
+    }
+}
+
 // Over MOST the Overview asks for engine speed every 40 ms and gets it about
 // every 400 ms. Once two reads give the period, the reading turns STALE only
 // when it is half a period plus 250 ms late, and a late or failed reply
@@ -288,6 +305,7 @@ int main() {
     slowAndPartialTires();
     slowCooling(false); slowCooling(true);
     measuredEngineSpeed();
+    expiredDuringCadenceChange();
     // A stalled first pair must never make fast readings look live for seconds.
     for (unsigned i=0;i<3;++i) {
         const unsigned fast[]={RPM, BOOST, PRESSURE};
