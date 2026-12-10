@@ -75,7 +75,7 @@ class FooterLayoutTest(unittest.TestCase):
         self.assertEqual(menu.get("parentId"), "100")
         row, alert = menu.findall("components/checkbox")
         self.assertEqual(row.get("text"), "RPM shift lights")
-        self.assertEqual(alert.get("text"), "Enable shift light flashing with alert system")
+        self.assertEqual(alert.get("text"), "Flash for red alerts")
         self.assertIsNotNone(self.app.find(f"models/raBoolModel[@id='{alert.get('model')}']"))
         self.assertIsNotNone(self.app.find(f"actions/raAction[@id='{alert.get('action')}']"))
         self.assertIsNotNone(row)
@@ -86,7 +86,7 @@ class FooterLayoutTest(unittest.TestCase):
     def test_tire_developer_and_shift_options_have_focused_help(self):
         controls = ("Tire profile", "Tire temperature", "Tire pressure", "Developers options",
                     "Show STALE", "Diagnostic connection", "Auto", "MOST only", "ENET only", "Shift lights",
-                    "RPM shift lights", "Enable shift light flashing with alert system")
+                    "RPM shift lights", "Flash for red alerts")
         previews = set()
         for name in controls:
             with self.subTest(name=name):

@@ -531,7 +531,7 @@ class SupraLink: public bmw::PluginApp {
                 markedImage(3+i,resource,homepeaks::tick(homepeaks::frame(watch.peak(highest),hot)));
             else image(3+i,resource);
         }
-        // A red warning on any tab takes over the shift lights until that tab is opened.
+        // When enabled, active or latched red alerts take priority over RPM.
         if(preferences.alertFlashEnabled() && watch.redAlert(now)) image(6,51600+(blinkOn(now)?13:15));
         else image(6,51600+(preferences.shiftLights()?(valid(RPM) && !stale(RPM)?lights(data.value[RPM],now):0):15));
     }
@@ -1216,6 +1216,7 @@ public:
 };
 extern "C" {
 extern const char supraLinkSnapshotABI[] = SUPRALINK_SNAPSHOT_ABI;
+extern const char supraLinkShiftLightsVersion[] = "SupraLink independent shift lights v1";
 extern const char supraLinkBoostArcVersion[] = "SupraLink live boost arc v1";
 PluginAppInfo pluginAppInfo={1,"SupraLink","owner-development",1,create_app<SupraLink>,destroy_app};
 }

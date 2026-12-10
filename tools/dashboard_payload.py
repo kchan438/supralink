@@ -105,6 +105,8 @@ def read_dashboard_payload(directory):
                b"WARMED UP %s\0", b"PSI\0", b"bar\0")
     if any(symbol not in dashboard for symbol in symbols):
         raise ValueError("Rebuild the SupraLink native dashboard before packaging")
+    if b"SupraLink independent shift lights v1\0" not in dashboard:
+        raise ValueError("Rebuild the SupraLink native dashboard with independent shift lights before packaging")
     if b"SupraLink live boost arc v1\0" not in dashboard:
         raise ValueError("Rebuild the SupraLink native dashboard with live boost arc before packaging")
 

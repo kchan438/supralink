@@ -52,6 +52,12 @@ class DashboardPackageTest(unittest.TestCase):
             b"SupraLink live boost arc v1", b"SupraLink old boost lookup"))
         self.assertBothReject("Rebuild the SupraLink native dashboard with live boost arc")
 
+    def test_shift_light_settings_require_matching_plugin(self):
+        dashboard = self.payload / "libSupraLink.so"
+        dashboard.write_bytes(dashboard.read_bytes().replace(
+            b"SupraLink independent shift lights v1", b"SupraLink independent shift lights v0"))
+        self.assertBothReject("Rebuild the SupraLink native dashboard with independent shift lights")
+
     def test_incomplete_image_database_is_rejected(self):
         archive = self.payload / "SupraLink_ALL_Images.zip"
         with ZipFile(archive) as images:

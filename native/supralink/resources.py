@@ -88,8 +88,8 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
     ET.SubElement(actions, "raAction", id="4413")
     ET.SubElement(models, "raBoolModel", id="4414")
     alerts = ET.SubElement(choices, "checkbox", id="4415", action="4413", model="4414",
-                           text="Enable shift light flashing with alert system")
-    add_help(app, alerts, 4430, ("Flash the strip for", "red alerts until you", "open the marked", "page."))
+                           text="Flash for red alerts")
+    add_help(app, alerts, 4430, ("Flash for red alerts", "while active or", "until a past alert", "has been viewed."))
     components = ET.SubElement(state,"components")
     def component(kind, cid, x,y,w,h, **attrs):
         item=ET.SubElement(components,kind,id=str(cid),**attrs)

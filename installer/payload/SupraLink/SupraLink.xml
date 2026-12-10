@@ -724,7 +724,7 @@
       <hmiState id="4410" parentId="100" text="Shift lights">
         <components>
           <checkbox id="300" action="40" model="3636" text="RPM shift lights" previewModel="4390" />
-          <checkbox id="4415" action="4413" model="4414" text="Enable shift light flashing with alert system" previewModel="4430" />
+          <checkbox id="4415" action="4413" model="4414" text="Flash for red alerts" previewModel="4430" />
         </components>
       </hmiState>
       <hmiState id="4391" text="RPM shift lights">
@@ -734,12 +734,12 @@
           <label id="4394" text="nears 6,500 RPM." />
         </components>
       </hmiState>
-      <hmiState id="4431" text="Enable shift light flashing with alert system">
+      <hmiState id="4431" text="Flash for red alerts">
         <components>
-          <label id="4432" text="Flash the strip for" />
-          <label id="4433" text="red alerts until you" />
-          <label id="4434" text="open the marked" />
-          <label id="4435" text="page." />
+          <label id="4432" text="Flash for red alerts" />
+          <label id="4433" text="while active or" />
+          <label id="4434" text="until a past alert" />
+          <label id="4435" text="has been viewed." />
         </components>
       </hmiState>
       <hmiState id="4260" parentId="100" text="Tire profile">
