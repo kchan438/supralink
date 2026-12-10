@@ -23,7 +23,7 @@ class FooterLayoutTest(unittest.TestCase):
         self.assertEqual(len(options), 1)
         self.assertIsNotNone(self.app.find(f"actions/raAction[@id='{options[0].get('action')}']"))
         self.assertEqual({item.get("text") for item in root.findall("optionComponents/*")},
-                         {"Tire profile", "Shift lights", "SupraLink on full screen", "Units",
+                         {"Tire profile", "Shift lights", "Sport displays+ on full screen", "Units",
                           "Color coding", "Peak markers",
                           "Developers options", "Warning limits", "Reset peak values"})
 

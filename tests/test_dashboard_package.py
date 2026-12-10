@@ -5,6 +5,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from xml.etree import ElementTree
 from zipfile import ZipFile
 
 
@@ -84,6 +85,43 @@ class DashboardPackageTest(unittest.TestCase):
                             if info.filename != frame:
                                 images.writestr(info.filename, source.read(info), compress_type=info.compress_type)
                     self.assertBothReject("Dashboard image database is missing " + frame)
+
+    def test_dashboard_opened_from_my_vehicle_has_sport_displays_title(self):
+        app = ElementTree.parse(self.payload / "SupraLink.xml").find("pluginApp")
+        action_id = app.find("entryButton").attrib["action"]
+        target = app.find(f"actions/hmiAction[@id='{action_id}']").attrib["target"]
+        dashboard = app.find(f"hmiStates/hmiState[@id='{target}']")
+        self.assertEqual(dashboard.attrib["text"], "Sport displays+")
+
+    def test_stale_menu_label_is_rejected(self):
+        layout = self.payload / "SupraLink.xml"
+        app = ElementTree.parse(layout)
+        app.find("pluginApp").set("text", "SupraLink")
+        app.write(layout, encoding="utf-8")
+        self.assertBothReject("Expected one Sport displays+ entry under My Vehicle")
+
+    def test_broken_entry_and_stale_dashboard_title_are_rejected(self):
+        path = self.payload / "SupraLink.xml"
+        original = path.read_bytes()
+        for selector, attribute, value in (
+                ("entryButton", "action", "99999"),
+                ("actions/hmiAction[@id='10']", "target", "3700"),
+                ("hmiStates/hmiState[@id='100']", "text", "SupraLink")):
+            with self.subTest(selector=selector):
+                layout = ElementTree.fromstring(original)
+                layout.find(f"pluginApp/{selector}").set(attribute, value)
+                path.write_bytes(ElementTree.tostring(layout, encoding="utf-8"))
+                self.assertBothReject("My Vehicle entry must open the Sport displays+ dashboard")
+
+    def test_fullscreen_label_on_the_wrong_option_is_rejected(self):
+        path = self.payload / "SupraLink.xml"
+        layout = ElementTree.parse(path)
+        options = layout.find("pluginApp/hmiStates/hmiState[@id='100']/optionComponents")
+        fullscreen = options.find("checkbox[@model='153']")
+        options.find("button").set("text", fullscreen.attrib["text"])
+        fullscreen.set("text", "SupraLink on full screen")
+        layout.write(path, encoding="utf-8")
+        self.assertBothReject("Expected the Sport displays+ fullscreen checkbox in dashboard Options")
 
     def test_manifest_must_use_supralinks_own_connector(self):
         # Connector 100 is BoostDeck's. SupraLink has its own so both can be installed.

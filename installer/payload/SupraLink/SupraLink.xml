@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <pluginApps>
-  <pluginApp applicationType="VehicleInformation" applicationWeight="210" text="SupraLink">
+  <pluginApp applicationType="VehicleInformation" applicationWeight="210" text="Sport displays+">
     <entryButton id="1" action="10" previewModel="154">
       <properties>
         <property id="23" value="2" />
@@ -197,11 +197,11 @@
       <focusEvent id="2504" target="354" />
     </events>
     <hmiStates>
-      <hmiState id="100" text="SupraLink" disableCursorLink="true">
+      <hmiState id="100" text="Sport displays+" disableCursorLink="true">
         <optionComponents>
           <button id="4262" action="4261" text="Tire profile" previewModel="4300" />
           <checkbox id="300" action="40" model="3636" text="Shift lights" previewModel="4390" />
-          <checkbox id="302" action="63" model="153" text="SupraLink on full screen" />
+          <checkbox id="302" action="63" model="153" text="Sport displays+ on full screen" />
           <button id="3711" action="3710" text="Units" />
           <button id="3987" action="3986" text="Color coding" previewModel="4200" />
           <checkbox id="3983" action="3984" model="3635" text="Peak markers" />

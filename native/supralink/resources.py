@@ -46,7 +46,7 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
     out.mkdir(parents=True, exist_ok=True)
     fonts = {s: ImageFont.truetype(font, s) for s in (13,16,18,20,24,30)}
     tree = ET.ElementTree(ET.Element("pluginApps"))
-    app = ET.SubElement(tree.getroot(), "pluginApp", applicationType="VehicleInformation", applicationWeight="210", text="SupraLink")
+    app = ET.SubElement(tree.getroot(), "pluginApp", applicationType="VehicleInformation", applicationWeight="210", text="Sport displays+")
     entry = ET.SubElement(app,"entryButton",id="1",action="10",previewModel="154")
     ET.SubElement(ET.SubElement(entry,"properties"),"property",id="23",value="2")
     actions = ET.SubElement(app,"actions")
@@ -56,7 +56,7 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
     models = ET.SubElement(app,"models")
     # The J29 theme draws an extended link from the native cursor. Keep the
     # tab focusable, and let the dashboard artwork indicate the active page.
-    state = ET.SubElement(ET.SubElement(app,"hmiStates"),"hmiState",id="100",text="SupraLink",
+    state = ET.SubElement(ET.SubElement(app,"hmiStates"),"hmiState",id="100",text=app.attrib["text"],
                           disableCursorLink="true")
     # Keep the original IDs and cutoffs for migrating existing installations.
     catalog = json.loads(profile_path.read_text(encoding="utf-8"))

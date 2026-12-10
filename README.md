@@ -9,6 +9,10 @@
 
 SupraLink is a native five-page telemetry dashboard for the Toyota GR Supra with an NBT Evo iDrive 6 head unit and 1280 × 480 display, tested on NBTevo_T24081I. It has its own plugin folder, `SupraLink`, and connector 130, so it installs next to BoostDeck and the other iDriveDeck apps instead of replacing one. Engine gauges default to MOST with Ethernet fallback. Choose Auto, MOST only or ENET only under **Options → Developers options → Diagnostic connection**. A separate factory Vehicle service supplies wheel pressure and temperature when diagnostic readings go stale. The pedal bars use local CDS signals.
 
+## Where to find SupraLink in iDrive 6
+
+After installation, select **My Vehicle → Sport displays+** to open the dashboard. SupraLink is the project name. **Sport displays+** is its vehicle-neutral menu label. Older dashboard releases appear under **My Vehicle → SupraLink**.
+
 ## Windows installer
 
 Download **SupraLink-Setup-Windows.exe** from [GitHub Releases](https://github.com/kchan438/supralink/releases). Run setup once, then open **SupraLink Installer** from Start. Choose a dashboard release and download it before going to the car. The app uses the Microsoft Edge WebView2 Evergreen Runtime on Windows x64 and ARM64. Follow the [installation guide](windows/README.md), including the [parked compatibility check](windows/README.md#check-compatibility-before-installing), before installing on the car.
