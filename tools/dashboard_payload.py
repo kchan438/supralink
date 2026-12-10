@@ -80,6 +80,20 @@ def validate_dashboard_menu(layout):
     if len(fullscreen) != 1 or fullscreen[0].get("text") != f"{title} on full screen":
         raise ValueError("Expected the Sport displays+ fullscreen checkbox in dashboard Options")
 
+    # The plugin handles focus on state 4410 and binds each setting by action and model ID.
+    group = dashboard.find("optionComponents/button[@text='Shift lights']")
+    menu = app.find("hmiStates/hmiState[@id='4410'][@parentId='100']")
+    routes = {route.get("id") for route in app.findall("actions/hmiAction[@target='4410'][@id]")}
+    if menu is None or group is None or group.get("action") not in routes:
+        raise ValueError("Expected the Shift lights submenu in dashboard Options")
+
+    for label, action, model in (("RPM shift lights", "40", "3636"), ("Flash for red alerts", "4413", "4414")):
+        rows = menu.findall(f"components/checkbox[@text='{label}']")
+        if (len(rows) != 1 or rows[0].get("action") != action or rows[0].get("model") != model
+                or app.find(f"actions/raAction[@id='{action}']") is None
+                or app.find(f"models/raBoolModel[@id='{model}']") is None):
+            raise ValueError(f"Expected the Shift lights checkbox '{label}' with its native action and model")
+
 
 def read_dashboard_payload(directory):
     if not directory.is_dir() or {path.name for path in directory.iterdir()} != set(DASHBOARD_FILES):
@@ -105,6 +119,8 @@ def read_dashboard_payload(directory):
                b"WARMED UP %s\0", b"PSI\0", b"bar\0")
     if any(symbol not in dashboard for symbol in symbols):
         raise ValueError("Rebuild the SupraLink native dashboard before packaging")
+    if b"SupraLink independent shift lights v2\0" not in dashboard:
+        raise ValueError("Rebuild the SupraLink native dashboard with independent shift lights before packaging")
     if b"SupraLink live boost arc v1\0" not in dashboard:
         raise ValueError("Rebuild the SupraLink native dashboard with live boost arc before packaging")
 

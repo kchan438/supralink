@@ -22,7 +22,19 @@ inline unsigned expiry(unsigned ch) { return ch==PRESSURE || ch==RPM ? 3000 : 20
 class Watch {
     uint64_t at[CHANNELS], sweepAt, marginAt;
     double value[CHANNELS], peakValue[PEAKS], retardValue[6], margin, marginPressure;
-    unsigned peakSet, retardSet, sweepBand, latched[TABS];
+    struct Warnings {
+        uint64_t red;
+        bool amber;
+        Warnings():red(0),amber(false) {}
+        void add(unsigned ch,unsigned band) {
+            if(band==4) red|=BIT(ch);
+            if(band==3) amber=true;
+        }
+        unsigned worst(uint64_t viewed=0) const { return (red & ~viewed)?4:amber?3:0; }
+    };
+    Warnings sweepWarnings;
+    uint64_t viewedRed[TABS];
+    unsigned peakSet, retardSet, latched[TABS];
     unsigned revisionCount;
 
     bool current(unsigned ch,uint64_t now) const {
@@ -37,8 +49,33 @@ class Watch {
         if(fresh & BIT(ch)) keep(p,value[ch]);
     }
     bool running(uint64_t now) const { return current(RPM,now) && value[RPM]>=RUNNING_RPM; }
-    static unsigned hot(unsigned band) { return band==4 ? 4 : 0; }
     static unsigned higher(unsigned a,unsigned b) { return a>b ? a : b; }
+
+    Warnings warnings(unsigned tab,uint64_t now) const {
+        const limits::Settings& lim=limits::current();
+        Warnings result;
+        switch(tab) {
+        case OVERVIEW_PAGE:
+            if(current(TRANS,now)) result.add(TRANS,limits::fluid(value[TRANS],lim.transHotC));
+            break;
+        case OIL_PAGE:
+            if(current(OIL,now)) result.add(OIL,limits::fluid(value[OIL],lim.oilHotC));
+            if(current(PRESSURE,now) && running(now)) {
+                const bool modelled=marginAt && now>=marginAt && now-marginAt<=expiry(PRESSURE);
+                result.add(PRESSURE,limits::oilPressure(value[PRESSURE],modelled,margin,0));
+            }
+            if(current(COOLANT,now)) result.add(COOLANT,limits::fluid(value[COOLANT],lim.coolantHotC));
+            if(current(RADIATOR,now)) result.add(RADIATOR,limits::radiator(value[RADIATOR]));
+            break;
+        case INTAKE_PAGE:
+            if(current(INTAKE,now)) result.add(INTAKE,limits::intake(value[INTAKE],0));
+            break;
+        case IGNITION_PAGE:
+            if(sweepAt && now>=sweepAt && now-sweepAt<=ALERT_MS) return sweepWarnings;
+            break;
+        }
+        return result;
+    }
 
 public:
     Watch():revisionCount(0) { reset(); }
@@ -48,7 +85,8 @@ public:
         __builtin_memset(latched,0,sizeof latched);
         sweepAt=marginAt=0;
         peakSet=retardSet=0;
-        sweepBand=0;
+        sweepWarnings=Warnings();
+        __builtin_memset(viewedRed,0,sizeof viewedRed);
         margin=marginPressure=0;
         ++revisionCount;
     }
@@ -58,6 +96,9 @@ public:
     void observe(const snapshot& s) {
         const uint64_t fresh=s.valid & s.updated;
         if(!s.time) return;
+        // An expired warning starts a new event even if its next sample is red again.
+        for(unsigned tab=0;tab<TABS;++tab)
+            if(viewedRed[tab]) viewedRed[tab]&=warnings(tab,s.time).red;
         for(unsigned ch=0;ch<CHANNELS;++ch)
             if(fresh & BIT(ch)) { at[ch]=s.time; value[ch]=s.value[ch]; }
         raise(OIL_MAX,OIL,fresh); raise(COOLANT_MAX,COOLANT,fresh); raise(TRANS_MAX,TRANS,fresh);
@@ -81,7 +122,7 @@ public:
         const ignition_comparison& g=s.ignition;
         if(g.time && g.time!=sweepAt && g.comparable && s.time>=g.time &&
            s.time-g.time<=IGNITION_MAX_AGE_MS) {
-            unsigned worst=0;
+            sweepWarnings=Warnings();
             sweepAt=g.time;
             for(unsigned i=0;i<6;++i) {
                 if(!(g.comparable & (1u<<i))) continue;
@@ -89,41 +130,17 @@ public:
                 if(!(retardSet & (1u<<i)) || d<retardValue[i]) {
                     retardValue[i]=d; retardSet|=1u<<i; ++revisionCount;
                 }
-                const unsigned band=limits::ignition(d);
-                if(band>=3) worst=higher(worst,band);
+                sweepWarnings.add(CYL1+i,limits::ignition(d));
             }
-            sweepBand=worst;
         }
-        for(unsigned tab=0;tab<TABS;++tab) latched[tab]=higher(latched[tab],band(tab,s.time));
+        for(unsigned tab=0;tab<TABS;++tab) {
+            const Warnings active=warnings(tab,s.time);
+            viewedRed[tab]&=active.red;
+            latched[tab]=higher(latched[tab],active.worst(viewedRed[tab]));
+        }
     }
 
-    // Current warning of a tab: 0, 3 amber or 4 red. The outside temperature
-    // only informs and cold fluids are no warning.
-    unsigned band(unsigned tab,uint64_t now) const {
-        const limits::Settings& lim=limits::current();
-        unsigned b=0;
-        switch(tab) {
-        case 0:
-            if(current(TRANS,now)) b=hot(limits::fluid(value[TRANS],lim.transHotC));
-            break;
-        case OIL_PAGE:
-            if(current(OIL,now)) b=hot(limits::fluid(value[OIL],lim.oilHotC));
-            if(current(PRESSURE,now) && running(now)) {
-                const bool modelled=marginAt && now>=marginAt && now-marginAt<=expiry(PRESSURE);
-                b=higher(b,limits::oilPressure(value[PRESSURE],modelled,margin,0));
-            }
-            if(current(COOLANT,now)) b=higher(b,hot(limits::fluid(value[COOLANT],lim.coolantHotC)));
-            if(current(RADIATOR,now)) b=higher(b,hot(limits::radiator(value[RADIATOR])));
-            break;
-        case INTAKE_PAGE:
-            if(current(INTAKE,now)) b=limits::intake(value[INTAKE],0);
-            break;
-        case IGNITION_PAGE:
-            if(sweepAt && now>=sweepAt && now-sweepAt<=ALERT_MS) b=sweepBand;
-            break;
-        }
-        return b;
-    }
+    unsigned band(unsigned tab,uint64_t now) const { return warnings(tab,now).worst(); }
     // Footer marker of a tab: the worst band since the tab was last on screen.
     // blink is set while the condition is still present, and for a red value
     // until the tab is opened: a short event such as one knocking cylinder
@@ -134,7 +151,12 @@ public:
         return tab<TABS ? higher(active,latched[tab]) : 0;
     }
     // The visible tab shows its own values.
-    void seen(unsigned tab) { if(tab<TABS) latched[tab]=0; }
+    void seen(unsigned tab,uint64_t now) {
+        if(tab<TABS) {
+            latched[tab]=0;
+            viewedRed[tab]=warnings(tab,now).red;
+        }
+    }
     // Red on any tab, now or since that tab was last opened.
     bool redAlert(uint64_t now) const {
         for(unsigned tab=0;tab<TABS;++tab) if(band(tab,now)==4 || latched[tab]==4) return true;

@@ -74,7 +74,7 @@ static void checkMarkers() {
     assert(watch.band(OIL_PAGE,3000)==0 && watch.redAlert(3000));
     assert(watch.marker(OIL_PAGE,3000,blink)==4 && blink);
     assert(watch.marker(OIL_PAGE,3000+60000,blink)==4 && blink && watch.redAlert(3000+60000));
-    watch.seen(OIL_PAGE);
+    watch.seen(OIL_PAGE,3000);
     assert(watch.marker(OIL_PAGE,3000,blink)==0 && !watch.redAlert(3000));
     // An old reading is no current warning, but it was latched.
     watch.observe(read(4000,INTAKE,60,1));
@@ -90,6 +90,40 @@ static void checkMarkers() {
     assert(watch.band(OVERVIEW_PAGE,5000)==4);
     // Tabs without limits have no marker.
     assert(watch.marker(G_METER_PAGE,5000,blink)==0);
+}
+
+static void checkViewedRedRecovery() {
+    drive::Watch watch;
+    bool blink=false;
+    watch.observe(read(1000,COOLANT,121));
+    watch.seen(OIL_PAGE,1000);
+    watch.observe(read(1100,BOOST,4));       // unrelated update after leaving Oil
+    watch.observe(read(1200,COOLANT,122));   // the same ongoing fault
+    assert(watch.redAlert(1200) && watch.marker(OIL_PAGE,1200,blink)==4 && blink);
+    watch.observe(read(1300,COOLANT,98));
+    assert(!watch.redAlert(1300) && watch.marker(OIL_PAGE,1300,blink)==0);
+
+    watch.observe(read(1400,COOLANT,121));   // a new excursion after recovery
+    watch.observe(read(1500,COOLANT,98));
+    assert(watch.redAlert(1500));
+    watch.seen(OIL_PAGE,1500);
+
+    watch.observe(read(1600,COOLANT,121));
+    watch.seen(OIL_PAGE,1600);
+    watch.observe(read(1700,OIL,135));       // another fault on the same page
+    watch.observe(read(1800,OIL,98));
+    watch.observe(read(1900,COOLANT,98));
+    assert(watch.redAlert(1900));
+    watch.seen(OIL_PAGE,1900);
+    assert(!watch.redAlert(1900));
+
+    watch.observe(read(2000,COOLANT,121));
+    watch.seen(OIL_PAGE,2000);
+    const uint64_t later=2000+drive::expiry(COOLANT)+1;
+    assert(!watch.redAlert(later));
+    watch.observe(read(later,COOLANT,121)); // a new fault after the previous reading expired
+    watch.observe(read(later+100,COOLANT,98));
+    assert(watch.redAlert(later+100));
 }
 
 static snapshot sweep(uint64_t t,uint64_t comparable,const double deviation[6],unsigned page=1) {
@@ -122,11 +156,21 @@ static void checkIgnition() {
     bool blink;
     assert(watch.marker(IGNITION_PAGE,2100+drive::ALERT_MS+1,blink)==4 && blink);
     assert(watch.redAlert(2100+drive::ALERT_MS+1));
-    watch.seen(IGNITION_PAGE);
+    watch.seen(IGNITION_PAGE,2100+drive::ALERT_MS+1);
     assert(!watch.redAlert(2100+drive::ALERT_MS+1));
     // The most negative value stays for the drive.
     watch.observe(sweep(9000,63,calm));
     assert(watch.retard(1)==-6.4);
+    // A different cylinder can start a new event even while the viewed one is still red.
+    watch.observe(sweep(9100,63,knock));
+    watch.seen(IGNITION_PAGE,9100);
+    watch.observe(sweep(9200,63,knock));
+    const double secondCylinder[6]={.2,-6.4,-6.1,0,.3,-.2};
+    watch.observe(sweep(9300,63,secondCylinder));
+    watch.observe(sweep(9400,63,calm));
+    assert(watch.redAlert(9400));
+    watch.seen(IGNITION_PAGE,9400);
+    assert(!watch.redAlert(9400));
     // An old comparison carried in a later snapshot is not a new sweep.
     snapshot old=sweep(9500,63,knock);
     old.ignition.time=9000-IGNITION_MAX_AGE_MS-1;
@@ -164,6 +208,7 @@ int main() {
     checkTemperaturePeaks();
     checkMargin();
     checkMarkers();
+    checkViewedRedRecovery();
     checkIgnition();
     checkBarPeaks();
     puts("PASS: drive peaks from every completed read, paired pressure margins, latched tab markers, confirmed ignition deviations and the bar peaks");
