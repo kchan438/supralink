@@ -9,6 +9,7 @@ python3 -B supralink/test_footer_layout.py
 python3 -B supralink/test_rhmi_art.py
 python3 -B supralink/test_tire_menu.py
 python3 -B supralink/test_limit_menu.py
+python3 -B supralink/test_shift_menu.py
 python3 -B supralink/test_bar_menu.py
 python3 -B supralink/test_value_menu.py
 python3 -B supralink/test_peak_menu.py
@@ -34,6 +35,8 @@ c++ -std=gnu++98 -O2 -Wall -Wextra -Werror -I"$base/assets/generated" supralink/
 "$out/test-tire-editor"
 c++ -std=gnu++98 -O2 -Wall -Wextra -Werror -I"$base/assets/generated" supralink/test_limit_settings.cpp -o "$out/test-limit-settings"
 "$out/test-limit-settings"
+c++ -std=gnu++98 -O2 -Wall -Wextra -Werror supralink/test_shift_points.cpp -o "$out/test-shift-points"
+"$out/test-shift-points"
 c++ -std=gnu++98 -O2 -Wall -Wextra -Werror supralink/test_bar_colors.cpp -o "$out/test-bar-colors"
 "$out/test-bar-colors"
 c++ -std=gnu++98 -O2 -Wall -Wextra -Werror supralink/test_value_display.cpp -o "$out/test-value-display"

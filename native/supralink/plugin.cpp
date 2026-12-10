@@ -16,6 +16,7 @@
 #include "dashboard_preferences.h"
 #include "tire_editor.h"
 #include "limit_settings.h"
+#include "shift_points.h"
 #include "bar_colors.h"
 #include "value_display.h"
 #include "peak_markers.h"
@@ -48,6 +49,7 @@ int fclose(void*),rename(const char*,const char*);
 namespace {
 const char profilePreference[]=SUPRALINK_APP_DIR "tire-profile";
 const char limitPreference[]=SUPRALINK_APP_DIR "warning-limits";
+const char shiftPreference[]=SUPRALINK_APP_DIR "shift-points";
 const char barPreference[]=SUPRALINK_APP_DIR "bar-colors";
 const char barTemporary[]=SUPRALINK_APP_DIR "bar-colors.tmp";
 const char valuePreference[]=SUPRALINK_APP_DIR "value-display";
@@ -113,6 +115,11 @@ class SupraLink: public bmw::PluginApp {
     warnings::Editor limitEditor;
     tires::RotaryInput limitKnob;
     unsigned focusedLimit;
+    // Options > Shift lights > Shift points.
+    shiftpoints::Settings shiftSettings;
+    shiftpoints::Editor shiftEditor;
+    tires::RotaryInput shiftKnob;
+    unsigned focusedShift;
     snapshot data;
     // A Home bar with its peak pointer (Options > Peak markers).
     homepeaks::Bar homeBar;
@@ -533,7 +540,7 @@ class SupraLink: public bmw::PluginApp {
         }
         // When enabled, active or latched red alerts take priority over RPM.
         if(preferences.alertFlashEnabled() && watch.redAlert(now)) image(6,51600+(blinkOn(now)?13:15));
-        else image(6,51600+(preferences.shiftLights()?(valid(RPM) && !stale(RPM)?lights(data.value[RPM],now):0):15));
+        else image(6,51600+(preferences.shiftLights()?(valid(RPM) && !stale(RPM)?shiftpoints::frame(shiftSettings,data.value[RPM],now):0):15));
     }
     void refresh(uint64_t now) {
         // Options takes focus without hiding the dashboard. Leave the factory menu
@@ -601,6 +608,7 @@ public:
          generation(0),images(),pedals(),acceleration(accelerationChanged,this),meterSince(0),cdsFault(0),retry(0),peak(),data(),boostArcNeedsPublish(true),dashboardVisible(false),pageFramePending(false),hideAt(0),dashboardFocused(false),dashboardFocusKnown(false),fullscreenVisible(false),fullscreenGeometry(false),returnToOptions(false),previous_text(),previous_band() {
         control[0]=control[1]=-1; topics.watch=&watch;
         focusedLimit=warnings::NoField;
+        shiftSettings=shiftpoints::defaults(); focusedShift=shiftpoints::NoField;
     }
     ~SupraLink() { onFinalize(); }
     bool onFinalize() {
@@ -1023,6 +1031,73 @@ public:
         limitText(1,ok?"Defaults restored":"Could not save setting");
         return ok;
     }
+    // Options > Shift lights > Shift points: the label shows the focused
+    // shift point, turning previews a new engine speed and a press saves it.
+    void shiftText(const char* text) { updateModel(4444u,bmw::BasicString<char>(text)); }
+    void shiftSummary(unsigned f,const char* note=0) {
+        char text[72];
+        if(note) snprintf(text,sizeof text,"%s",note);
+        else if(focusedShift==f) {
+            char point[48];
+            shiftpoints::describe(point,sizeof point,shiftEditor.preview(shiftSettings),f);
+            snprintf(text,sizeof text,shiftEditor.editing(f)?"%s - press to save":"%s",point);
+        } else if(focusedShift==shiftpoints::NoField) snprintf(text,sizeof text,"Turn to change, press to save");
+        else return;   // the other shift point has the focus and shows itself
+        shiftText(text);
+    }
+    void clearShiftPoints() {
+        shiftEditor.cancel();
+        focusedShift=shiftpoints::NoField;
+        shiftText("Turn to change, press to save");
+    }
+    bool shiftPointsVisibility(const bmw::Parcel& p) {
+        bool shown;
+        if(!p.readBool(shown)) return false;
+        if(!shown) clearShiftPoints();   // leaving Shift points drops its unsaved turn
+        return true;
+    }
+    // As with Warning limits, Back from Shift points reports no lost gauge
+    // focus, but Shift lights regains its focus before the press that Back
+    // delivers to the gauge it left: dropping the pending turn keeps that press
+    // from saving it.
+    bool shiftLightsFocus(const bmw::Parcel& p) {
+        bool gained;
+        if(!p.readBool(gained)) return false;
+        if(gained) { returnToOptions=true; clearShiftPoints(); }
+        return true;
+    }
+    template<unsigned Field> bool shiftFocus(const bmw::Parcel& p) {
+        bool gained;
+        if(!p.readBool(gained)) return false;
+        if(gained) focusedShift=Field;
+        else if(focusedShift==Field) focusedShift=shiftpoints::NoField;
+        if(!gained && shiftEditor.editing(Field)) shiftEditor.cancel();
+        shiftSummary(Field);
+        return true;
+    }
+    template<unsigned Field,bool Confirm> bool shiftGauge(const bmw::Parcel& p) {
+        int value,detents;
+        if(!p.readInt32(value) || !shiftKnob.observe(Field,value,detents)) return false;
+        focusedShift=Field;
+        if(Confirm) {
+            shiftpoints::Settings next=shiftSettings;
+            const bool ok=shiftEditor.confirm(shiftPreference,next,Field);
+            if(ok) shiftSettings=next;
+            shiftSummary(Field,ok?0:"Could not save setting");
+            return ok;
+        }
+        if(!shiftEditor.rotate(shiftSettings,Field,detents)) return false;
+        shiftSummary(Field);
+        return true;
+    }
+    bool restoreShiftPoints(const bmw::Parcel&) {
+        shiftEditor.cancel();
+        const shiftpoints::Settings defaults=shiftpoints::defaults();
+        const bool ok=shiftpoints::save(shiftPreference,defaults);
+        if(ok) shiftSettings=defaults;
+        shiftText(ok?"Defaults restored":"Could not save setting");
+        return ok;
+    }
     // A new drive: drop every held peak, the boost peak, the markers and the
     // G meter's reach area, extremes and sustained g.
     bool resetPeaks(const bmw::Parcel&) {
@@ -1041,6 +1116,8 @@ public:
         limitText(1,"Choose limits to change");
         limitText(2,"Turn to change, press to save");
         limitText(4,"Turn to change, press to save");
+        shiftSettings=shiftpoints::load(shiftPreference);
+        shiftText("Turn to change, press to save");
         preferences.load(prefs);
         shiftLightModels();
         peak.setMetric(barUnit());
@@ -1117,12 +1194,22 @@ public:
         addHandler(3902,11,h);
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::optionsGroupFocus<false> >;
         addHandler(4260,1,h);  // Tire profile
-        addHandler(4410,1,h);  // Shift lights
         addHandler(3700,1,h);  // Units
         addHandler(3985,1,h);  // Color coding
         addHandler(4270,1,h);  // Developers options
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::optionsGroupFocus<true> >;
         addHandler(3900,1,h);
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::shiftLightsFocus>;
+        addHandler(4410,1,h);  // Shift lights
+#define SHIFT_POINT(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::shiftGauge<i,false> >; addHandler(4452+i,h); \
+                       h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::shiftGauge<i,true> >; addHandler(4455+i,h); \
+                       h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::shiftFocus<i> >; addHandler(4445+i,1,h)
+        SHIFT_POINT(0); SHIFT_POINT(1); SHIFT_POINT(2);
+#undef SHIFT_POINT
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::shiftPointsVisibility>;
+        addHandler(4440,11,h);
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::restoreShiftPoints>;
+        addHandler(4458,h);
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::restoreLimits>;
         addHandler(3961,h);
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::resetPeaks>;

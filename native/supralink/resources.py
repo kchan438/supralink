@@ -12,6 +12,7 @@ from footer_layout import BUTTON_GAP, BUTTON_WIDTH, TAB_ACTIONS, button_left
 from readout_art import AMBER, BLUE, CAPTION, GREEN, LAYOUT, RED, WHITE, export_atlas
 from tire_menu import add_tire_menus
 from limit_menu import add_limit_menus
+from shift_menu import add_shift_points
 from color_menu import add_display_options
 from menu_help import add_help
 from value_menu import add_value_checkbox
@@ -84,12 +85,13 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
     menu = ET.SubElement(app.find("hmiStates"), "hmiState", id="4410", parentId="100", text="Shift lights")
     choices = ET.SubElement(menu, "components")
     shift = ET.SubElement(choices, "checkbox", id="300", action="40", model="3636", text="RPM shift lights")
-    add_help(app, shift, 4390, ("Show the RPM lights", "as engine speed", "nears 6,500 RPM."))
+    add_help(app, shift, 4390, ("Show the RPM lights", "as engine speed", "nears the RPM set", "in Shift points."))
     ET.SubElement(actions, "raAction", id="4413")
     ET.SubElement(models, "raBoolModel", id="4414")
     alerts = ET.SubElement(choices, "checkbox", id="4415", action="4413", model="4414",
                            text="Flash for red alerts")
     add_help(app, alerts, 4430, ("Flash for red alerts", "while active or", "until a past alert", "has been viewed."))
+    add_shift_points(app, menu)
     components = ET.SubElement(state,"components")
     def component(kind, cid, x,y,w,h, **attrs):
         item=ET.SubElement(components,kind,id=str(cid),**attrs)

@@ -39,10 +39,6 @@ int main(void) {
         assert(!parse_installer_gateway(invalid[i],strlen(invalid[i]),ip));
     /* An install without a gateway file falls back to the installer's default. */
     assert(parse_installer_gateway(SUPRALINK_DEFAULT_GATEWAY,strlen(SUPRALINK_DEFAULT_GATEWAY),ip));
-    assert(lights(1500,0)==0 && lights(4500,0)==0);
-    assert(lights(5000,0)==3 && lights(6250,0)==10);
-    assert(lights(6499,0)==11 && lights(6500,0)==14);
-    assert(lights(6500,250)==13 && lights(7000,500)==14);
     unsigned char tire[24]={0};
     tire[4]=0x11; tire[5]=9; tire[6]=46; tire[7]=75;
     struct wheel_values values={0};

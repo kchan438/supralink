@@ -27,6 +27,14 @@
       <raAction id="56" />
       <hmiAction id="4411" target="4410" />
       <raAction id="4413" />
+      <hmiAction id="4441" target="4440" />
+      <raAction id="4452" />
+      <raAction id="4455" />
+      <raAction id="4453" />
+      <raAction id="4456" />
+      <raAction id="4454" />
+      <raAction id="4457" />
+      <raAction id="4458" />
       <raAction id="63" />
       <raAction id="2480" />
       <raAction id="2481" />
@@ -102,6 +110,11 @@
       <raPreviewModel id="4390" modelType="StatePreview" previewState="4391" />
       <raBoolModel id="4414" />
       <raPreviewModel id="4430" modelType="StatePreview" previewState="4431" />
+      <raPreviewModel id="4460" modelType="StatePreview" previewState="4461" />
+      <raGaugeModel id="4448" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4449" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4450" increment="1" min="0" max="65534" value="32767" />
+      <raDataModel id="4444" modelType="Richtext" />
       <raImageModel id="77" />
       <raImageModel id="79" />
       <raImageModel id="80" />
@@ -724,6 +737,7 @@
       <hmiState id="4410" parentId="100" text="Shift lights">
         <components>
           <checkbox id="300" action="40" model="3636" text="RPM shift lights" previewModel="4390" />
+          <button id="4442" action="4441" text="Shift points" previewModel="4460" />
           <checkbox id="4415" action="4413" model="4414" text="Flash for red alerts" previewModel="4430" />
         </components>
       </hmiState>
@@ -731,7 +745,8 @@
         <components>
           <label id="4392" text="Show the RPM lights" />
           <label id="4393" text="as engine speed" />
-          <label id="4394" text="nears 6,500 RPM." />
+          <label id="4394" text="nears the RPM set" />
+          <label id="4395" text="in Shift points." />
         </components>
       </hmiState>
       <hmiState id="4431" text="Flash for red alerts">
@@ -740,6 +755,22 @@
           <label id="4433" text="while active or" />
           <label id="4434" text="until a past alert" />
           <label id="4435" text="has been viewed." />
+        </components>
+      </hmiState>
+      <hmiState id="4461" text="Shift points">
+        <components>
+          <label id="4462" text="Set where the lights" />
+          <label id="4463" text="start, turn all red" />
+          <label id="4464" text="and flash." />
+        </components>
+      </hmiState>
+      <hmiState id="4440" parentId="4410" text="Shift points">
+        <components>
+          <label id="4443" model="4444" />
+          <gauge id="4445" text="Lights from" model="4448" changeAction="4452" action="4455" />
+          <gauge id="4446" text="Red from" model="4449" changeAction="4453" action="4456" />
+          <gauge id="4447" text="Flash from" model="4450" changeAction="4454" action="4457" />
+          <button id="4451" action="4458" text="Restore defaults" />
         </components>
       </hmiState>
       <hmiState id="4260" parentId="100" text="Tire profile">

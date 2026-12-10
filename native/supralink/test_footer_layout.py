@@ -86,7 +86,7 @@ class FooterLayoutTest(unittest.TestCase):
     def test_tire_developer_and_shift_options_have_focused_help(self):
         controls = ("Tire profile", "Tire temperature", "Tire pressure", "Developers options",
                     "Show STALE", "Diagnostic connection", "Auto", "MOST only", "ENET only", "Shift lights",
-                    "RPM shift lights", "Flash for red alerts")
+                    "RPM shift lights", "Shift points", "Flash for red alerts")
         previews = set()
         for name in controls:
             with self.subTest(name=name):
