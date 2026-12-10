@@ -426,7 +426,7 @@ class SupraLink: public bmw::PluginApp {
     static bool blinkOn(uint64_t now) { return (now/500)%2==0; }
     void warningMarkers(uint64_t now) {
         const unsigned tab=unsigned(topics.page);
-        watch.seen(tab);
+        watch.seen(tab,now);
         for(unsigned i=0;i<topics::Screen::FOOTER_TABS;++i) {
             bool blink=false;
             const unsigned band=i==tab ? 0 : watch.marker(i,now,blink);
@@ -1216,7 +1216,7 @@ public:
 };
 extern "C" {
 extern const char supraLinkSnapshotABI[] = SUPRALINK_SNAPSHOT_ABI;
-extern const char supraLinkShiftLightsVersion[] = "SupraLink independent shift lights v1";
+extern const char supraLinkShiftLightsVersion[] = "SupraLink independent shift lights v2";
 extern const char supraLinkBoostArcVersion[] = "SupraLink live boost arc v1";
 PluginAppInfo pluginAppInfo={1,"SupraLink","owner-development",1,create_app<SupraLink>,destroy_app};
 }

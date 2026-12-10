@@ -55,8 +55,31 @@ class DashboardPackageTest(unittest.TestCase):
     def test_shift_light_settings_require_matching_plugin(self):
         dashboard = self.payload / "libSupraLink.so"
         dashboard.write_bytes(dashboard.read_bytes().replace(
-            b"SupraLink independent shift lights v1", b"SupraLink independent shift lights v0"))
+            b"SupraLink independent shift lights v2", b"SupraLink independent shift lights v1"))
         self.assertBothReject("Rebuild the SupraLink native dashboard with independent shift lights")
+
+    def test_shift_lights_require_a_reachable_submenu(self):
+        path = self.payload / "SupraLink.xml"
+        layout = ElementTree.parse(path)
+        options = layout.find("pluginApp/hmiStates/hmiState[@id='100']/optionComponents")
+        options.remove(options.find("button[@text='Shift lights']"))
+        ElementTree.SubElement(options, "checkbox", text="Shift lights", action="40", model="3636")
+        layout.write(path, encoding="utf-8")
+        self.assertBothReject("Expected the Shift lights submenu")
+
+    def test_shift_light_checkboxes_require_native_bindings(self):
+        path = self.payload / "SupraLink.xml"
+        original = path.read_bytes()
+        for selector, attribute, value in (
+                ("hmiStates/hmiState[@id='4410']/components/checkbox[@id='4415']", "action", "40"),
+                ("hmiStates/hmiState[@id='4410']/components/checkbox[@id='300']", "model", "4414"),
+                ("actions/raAction[@id='4413']", "id", "99999"),
+                ("models/raBoolModel[@id='4414']", "id", "99999")):
+            with self.subTest(selector=selector):
+                layout = ElementTree.fromstring(original)
+                layout.find(f"pluginApp/{selector}").set(attribute, value)
+                path.write_bytes(ElementTree.tostring(layout, encoding="utf-8"))
+                self.assertBothReject("Expected the Shift lights checkbox")
 
     def test_incomplete_image_database_is_rejected(self):
         archive = self.payload / "SupraLink_ALL_Images.zip"
