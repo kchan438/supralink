@@ -201,7 +201,7 @@
         <optionComponents>
           <button id="4262" action="4261" text="Tire profile" previewModel="4300" />
           <checkbox id="300" action="40" model="3636" text="Shift lights" previewModel="4390" />
-          <checkbox id="302" action="63" model="153" text="SupraLink on full screen" />
+          <checkbox id="302" action="63" model="153" text="Sport displays+ on full screen" />
           <button id="3711" action="3710" text="Units" />
           <button id="3987" action="3986" text="Color coding" previewModel="4200" />
           <checkbox id="3983" action="3984" model="3635" text="Peak markers" />

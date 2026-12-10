@@ -104,7 +104,7 @@ def read_dashboard_payload(directory):
             or apps[0].get("text") != "Sport displays+" or len(apps[0].findall("entryButton")) != 1):
         raise ValueError("Expected one Sport displays+ entry under My Vehicle")
     menu_labels = {widget.get("text") for widget in layout.iter()}
-    if not {"SupraLink on full screen", "Tire temperature", "Tire pressure", "Units", "Imperial", "Metric"} <= menu_labels:
+    if not {"Sport displays+ on full screen", "Tire temperature", "Tire pressure", "Units", "Imperial", "Metric"} <= menu_labels:
         raise ValueError("Rebuild the SupraLink dashboard and its tire and unit settings layout before packaging")
     image_db = files["SupraLink_ALL_Images.zip"]
     if len(image_db) >= 1000 * 1024:
