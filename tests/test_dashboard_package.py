@@ -5,6 +5,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from xml.etree import ElementTree
 from zipfile import ZipFile
 
 
@@ -84,6 +85,13 @@ class DashboardPackageTest(unittest.TestCase):
                             if info.filename != frame:
                                 images.writestr(info.filename, source.read(info), compress_type=info.compress_type)
                     self.assertBothReject("Dashboard image database is missing " + frame)
+
+    def test_dashboard_opened_from_my_vehicle_has_sport_displays_title(self):
+        app = ElementTree.parse(self.payload / "SupraLink.xml").find("pluginApp")
+        action_id = app.find("entryButton").attrib["action"]
+        target = app.find(f"actions/hmiAction[@id='{action_id}']").attrib["target"]
+        dashboard = app.find(f"hmiStates/hmiState[@id='{target}']")
+        self.assertEqual(dashboard.attrib["text"], "Sport displays+")
 
     def test_stale_menu_label_is_rejected(self):
         layout = self.payload / "SupraLink.xml"

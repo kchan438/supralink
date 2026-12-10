@@ -197,7 +197,7 @@
       <focusEvent id="2504" target="354" />
     </events>
     <hmiStates>
-      <hmiState id="100" text="SupraLink" disableCursorLink="true">
+      <hmiState id="100" text="Sport displays+" disableCursorLink="true">
         <optionComponents>
           <button id="4262" action="4261" text="Tire profile" previewModel="4300" />
           <checkbox id="300" action="40" model="3636" text="Shift lights" previewModel="4390" />
