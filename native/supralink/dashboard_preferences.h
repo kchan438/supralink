@@ -10,7 +10,7 @@ struct DashboardPreferences {
     unsigned bits;
     int legacyTravel[2];
 
-    DashboardPreferences():bits(ShiftLights),legacyTravel() {}
+    DashboardPreferences():bits(ShiftLights | AlertFlashDisabled),legacyTravel() {}
     bool shiftLights() const { return (bits & ShiftLights)!=0; }
     bool alertFlashEnabled() const { return (bits & AlertFlashDisabled)==0; }
     bool fullscreen() const { return (bits & Fullscreen)!=0; }

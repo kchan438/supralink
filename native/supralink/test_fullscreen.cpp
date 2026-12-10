@@ -175,12 +175,13 @@ static void checkFullscreenPreference() {
     DashboardPreferences prefs;
     // A new install enables shift lights. Save failure keeps both the current
     // checkbox state and its on-disk value, including when reopened.
-    assert(prefs.shiftLights());
+    prefs.load(file);
+    assert(prefs.shiftLights() && !prefs.alertFlashEnabled());
     assert(prefs.toggle(DashboardPreferences::ShiftLights,file,temporary));
     assert(!prefs.shiftLights());
     DashboardPreferences lightsOff;
     lightsOff.load(file);
-    assert(!lightsOff.shiftLights());
+    assert(!lightsOff.shiftLights() && !lightsOff.alertFlashEnabled());
     assert(!lightsOff.toggle(DashboardPreferences::ShiftLights,file,directory));
     assert(!lightsOff.shiftLights());
     prefs.load(file);
