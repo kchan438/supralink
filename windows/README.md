@@ -44,7 +44,7 @@ Rotate the controller to select a field and press to edit. Turn it to adjust by 
 
 The simulated transport tests exercised fallback and recovery. Vehicle behavior on T24081I still needs a parked check.
 
-Check **Options → Sport displays+ on full screen**. Uncheck it or press iDrive **Back** to return to the standard dashboard. Both views share the selected page, preferences and diagnostic worker. Full-screen display and controller behavior on T24081I require a parked hardware check.
+Select **Options → Sport displays+ on full screen** to use fullscreen. Older releases call this option **SupraLink on full screen**. From the dashboard, press iDrive **Back** to return to My Vehicle. The next launch uses the saved setting. Clear the checkbox to use standard view. Both views share the selected page, preferences and diagnostic worker. Full-screen display and controller behavior on T24081I require a parked hardware check.
 
 ## Recording firmware validation
 

@@ -60,6 +60,27 @@ def required_dashboard_images(layout):
     return names
 
 
+def validate_dashboard_menu(layout):
+    title = "Sport displays+"
+    apps = layout.findall("pluginApp")
+    if len(apps) != 1 or apps[0].get("applicationType") != "VehicleInformation" or apps[0].get("text") != title:
+        raise ValueError("Expected one Sport displays+ entry under My Vehicle")
+    app = apps[0]
+    entries = app.findall("entryButton")
+    if len(entries) != 1:
+        raise ValueError("Expected one Sport displays+ entry under My Vehicle")
+
+    action_id = entries[0].get("action")
+    targets = [action.get("target") for action in app.findall("actions/hmiAction") if action.get("id") == action_id]
+    dashboard = app.find("hmiStates/hmiState[@id='100']")
+    if not action_id or targets != ["100"] or dashboard is None or dashboard.get("text") != title:
+        raise ValueError("My Vehicle entry must open the Sport displays+ dashboard")
+
+    fullscreen = dashboard.findall("optionComponents/checkbox[@action='63'][@model='153']")
+    if len(fullscreen) != 1 or fullscreen[0].get("text") != f"{title} on full screen":
+        raise ValueError("Expected the Sport displays+ fullscreen checkbox in dashboard Options")
+
+
 def read_dashboard_payload(directory):
     if not directory.is_dir() or {path.name for path in directory.iterdir()} != set(DASHBOARD_FILES):
         raise ValueError(f"Expected the five native dashboard files in {directory}. Run tools/build-native.sh first.")
@@ -99,12 +120,9 @@ def read_dashboard_payload(directory):
             or manifest.findtext("config/parameters/ImageDBFile") != "{pluginDir}/SupraLink_ALL_Images.zip"):
         raise ValueError(f"Expected the SupraLink plugin manifest with connector {DASHBOARD_CONNECTOR}")
     layout = ElementTree.fromstring(files["SupraLink.xml"])
-    apps = layout.findall("pluginApp")
-    if (len(apps) != 1 or apps[0].get("applicationType") != "VehicleInformation"
-            or apps[0].get("text") != "Sport displays+" or len(apps[0].findall("entryButton")) != 1):
-        raise ValueError("Expected one Sport displays+ entry under My Vehicle")
+    validate_dashboard_menu(layout)
     menu_labels = {widget.get("text") for widget in layout.iter()}
-    if not {"Sport displays+ on full screen", "Tire temperature", "Tire pressure", "Units", "Imperial", "Metric"} <= menu_labels:
+    if not {"Tire temperature", "Tire pressure", "Units", "Imperial", "Metric"} <= menu_labels:
         raise ValueError("Rebuild the SupraLink dashboard and its tire and unit settings layout before packaging")
     image_db = files["SupraLink_ALL_Images.zip"]
     if len(image_db) >= 1000 * 1024:
