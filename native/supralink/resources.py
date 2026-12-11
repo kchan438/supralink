@@ -14,6 +14,7 @@ from tire_menu import add_tire_menus
 from limit_menu import add_limit_menus
 from shift_menu import add_shift_points
 from color_menu import add_display_options
+from option_order import order_options
 from menu_help import add_help
 from value_menu import add_value_checkbox
 W, H = 1172, 400
@@ -265,6 +266,7 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
     add_display_options(app)
     if len(components) > 60:
         raise ValueError(f"ID6 handles only 60 dashboard components, not {len(components)}")
+    order_options(app)
     ET.indent(tree)
     (out/"SupraLink.xml").write_bytes(ET.tostring(tree.getroot(), encoding="utf-8", xml_declaration=True))
     export_topics(out.parent/"topic_atlas.inc",font)
@@ -284,9 +286,11 @@ def add_developer_menu(app):
     stale = add_value_checkbox(app, children, "Show STALE")
     add_help(app, stale, 4340, ("Mark a held reading", "STALE until a fresh", "sample arrives or", "the reading expires."))
 
+    # The data source comes first, then the display settings.
     title = "Diagnostic connection"
     ET.SubElement(actions, "hmiAction", id="4151", target="4150")
-    connection = ET.SubElement(children, "button", id="4152", action="4151", text=title)
+    connection = ET.Element("button", id="4152", action="4151", text=title)
+    children.insert(0, connection)
     state = ET.SubElement(states, "hmiState", id="4150", parentId=developers.get("id"), text=title)
     add_help(app, connection, 4350, ("Select the link for", "vehicle readings."))
     items = ET.SubElement(state, "components")

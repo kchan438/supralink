@@ -217,15 +217,15 @@
     <hmiStates>
       <hmiState id="100" text="Sport displays+" disableCursorLink="true">
         <optionComponents>
-          <button id="4262" action="4261" text="Tire profile" previewModel="4300" />
-          <button id="4412" action="4411" text="Shift lights" previewModel="4420" />
           <checkbox id="302" action="63" model="153" text="Sport displays+ on full screen" />
           <button id="3711" action="3710" text="Units" />
           <button id="3987" action="3986" text="Color coding" previewModel="4200" />
           <checkbox id="3983" action="3984" model="3635" text="Peak markers" />
-          <button id="4272" action="4271" text="Developers options" previewModel="4330" />
-          <button id="3911" action="3910" text="Warning limits" />
           <button id="3912" action="3913" text="Reset peak values" />
+          <button id="3911" action="3910" text="Warning limits" />
+          <button id="4262" action="4261" text="Tire profile" previewModel="4300" />
+          <button id="4412" action="4411" text="Shift lights" previewModel="4420" />
+          <button id="4272" action="4271" text="Developers options" previewModel="4330" />
         </optionComponents>
         <components>
           <image id="217" model="77">
@@ -848,8 +848,8 @@
       </hmiState>
       <hmiState id="4270" parentId="100" text="Developers options">
         <components>
-          <checkbox id="3979" action="3981" model="3633" text="Show STALE" previewModel="4340" />
           <button id="4152" action="4151" text="Diagnostic connection" previewModel="4350" />
+          <checkbox id="3979" action="3981" model="3633" text="Show STALE" previewModel="4340" />
         </components>
       </hmiState>
       <hmiState id="4331" text="Developers options">

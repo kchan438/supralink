@@ -13,6 +13,7 @@ python3 -B supralink/test_shift_menu.py
 python3 -B supralink/test_bar_menu.py
 python3 -B supralink/test_value_menu.py
 python3 -B supralink/test_peak_menu.py
+python3 -B supralink/test_option_order.py
 python3 -B supralink/test_ignition_art.py
 python3 -B supralink/test_oil_cooling_art.py
 python3 -B supralink/test_g_meter_art.py

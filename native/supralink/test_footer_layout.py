@@ -54,8 +54,8 @@ class FooterLayoutTest(unittest.TestCase):
         opener = self.app.find(f"actions/hmiAction[@id='{group.get('action')}']")
         developers = self.app.find(f"hmiStates/hmiState[@id='{opener.get('target')}']")
         self.assertEqual(developers.get("parentId"), "100")
-        self.assertEqual([item.get("text") for item in developers.find("components")],
-                         ["Show STALE", "Diagnostic connection"])
+        self.assertEqual([item.get("text") for item in developers.find("components")][:2],
+                         ["Diagnostic connection", "Show STALE"])
         button = developers.find("components/button[@text='Diagnostic connection']")
         action = self.app.find(f"actions/hmiAction[@id='{button.get('action')}']")
         menu = self.app.find(f"hmiStates/hmiState[@id='{action.get('target')}']")
