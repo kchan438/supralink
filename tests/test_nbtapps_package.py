@@ -103,7 +103,7 @@ class Hooks(unittest.TestCase):
         folder = self.plugins / "SupraLink"
         folder.mkdir()
         settings = ["tire-profile", "supralink.prefs", "supralink.prefs.tmp", "warning-limits", "bar-colors",
-                    "value-display.tmp", "peak-markers", "gateway-ip.txt"]
+                    "value-display.tmp", "peak-markers", "shift-points", "gateway-ip.txt"]
         for name in [*settings, "libSupraLink.so", "notes"]:
             (folder / name).write_text("x", encoding="utf-8")
         self.assertEqual(self.run_hook("pre-remove.sh", "upgrade").returncode, 0)
