@@ -2,14 +2,13 @@ from hashlib import sha256
 from pathlib import Path
 import os
 import argparse
-import re
 import struct
 import shutil
 import subprocess
 import tempfile
 from zipfile import ZipFile, ZIP_DEFLATED
 
-from dashboard_payload import read_dashboard_payload
+from dashboard_payload import read_dashboard_payload, release_archive_stem, release_tag
 
 
 def check_exe(data, machine, embedded):
@@ -26,11 +25,10 @@ def check_exe(data, machine, embedded):
 root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
 parser.add_argument('--payload', type=Path, default=root/'build/native/SupraLink')
-parser.add_argument('--release', help='Release tag recorded in compatibility reports')
+parser.add_argument('--release', type=release_tag, help='Release number for filenames, ZIP folders and compatibility reports')
 parser.add_argument('--setup', action='store_true', help='Build per-user setup with NSIS 3.11 or newer')
 args = parser.parse_args()
-if args.release and not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._/-]{0,127}', args.release):
-    parser.error('--release must be a tag containing letters, digits, dots, underscores, slashes or hyphens')
+exe_name = f'SupraLinkInstaller-{args.release}.exe' if args.release else 'SupraLinkInstaller.exe'
 out = root/'build'
 out.mkdir(exist_ok=True)
 payload = {f'SupraLink/{name}': data for name, data in read_dashboard_payload(args.payload).items()}
@@ -41,6 +39,8 @@ payload_manifest = ''.join(f'{sha256(data).hexdigest()}  {name}\n' for name, dat
 build_id = args.release or 'local-' + sha256(payload_manifest.encode()).hexdigest()
 files = {p.relative_to(root/'windows').as_posix():p.read_bytes() for p in (root/'windows').rglob('*')
          if p.is_file() and p.name not in {'LICENSE-EntryNav-Apps', 'setup.nsi'}}
+launcher = 'Open SupraLink Installer.cmd'
+files[launcher] = files[launcher].replace(b'SupraLinkInstaller.exe', exe_name.encode('ascii'))
 go = os.environ.get('GO', 'go')
 env = dict(os.environ, CGO_ENABLED='0', GOPROXY='off', GOTOOLCHAIN='local', GOSUMDB='off', GOFLAGS='-mod=readonly')
 architectures = [('x64','amd64',0x8664), ('arm64','arm64',0xaa64)]
@@ -63,7 +63,7 @@ with tempfile.TemporaryDirectory() as tmp:
         files[f'{folder}/WebView2Loader.dll'] = loader
         exe = Path(tmp)/(folder+'.exe')
         subprocess.run([go,'build','-buildvcs=false','-trimpath','-ldflags',f'-H windowsgui -X main.dashboardRelease={build_id}','-o',exe,'.'],cwd=installer,env=dict(env,GOOS='windows',GOARCH=arch),check=True)
-        name = f'{folder}/SupraLinkInstaller.exe'
+        name = f'{folder}/{exe_name}'
         files[name] = exe.read_bytes()
 # The desktop app stages these files directly when preparing a release offline.
 for name, data in payload.items():
@@ -71,8 +71,9 @@ for name, data in payload.items():
         files['payload/' + name] = data
 files['SHA256SUMS.txt'] = ''.join(f'{sha256(data).hexdigest()}  {name}\n'
                                  for name, data in sorted(files.items())).encode()
-archive = out/'SupraLink-Installer-T24081I-Fullscreen-Windows.zip'
-prefix = 'SupraLink/'
+stem = release_archive_stem(args.release, 'Installer-Windows') if args.release else 'SupraLink-Installer-T24081I-Fullscreen-Windows'
+archive = out / (stem + '.zip')
+prefix = stem + '/' if args.release else 'SupraLink/'
 with tempfile.TemporaryDirectory(dir=out) as tmp:
     staging = Path(tmp)/archive.name
     with ZipFile(staging,'w',ZIP_DEFLATED) as z:
@@ -85,7 +86,7 @@ with tempfile.TemporaryDirectory(dir=out) as tmp:
             if z.read(prefix+name) != data:
                 raise ValueError(f'Windows installer ZIP readback failed for {name}')
         for folder,_,machine in architectures:
-            exe = z.read(prefix+folder+'/SupraLinkInstaller.exe')
+            exe = z.read(prefix+folder+'/'+exe_name)
             check_exe(exe,machine,payload)
             print(folder, 'PE and byte-for-byte verification of', len(payload), 'embedded files passed.')
     archive_sha = sha256(staging.read_bytes()).hexdigest()
@@ -96,7 +97,7 @@ print(archive_sha,archive.name)
 
 
 if args.setup:
-    setup_name = 'SupraLink-Setup-Windows.exe'
+    setup_name = f'SupraLink-{args.release}-Setup-Windows.exe' if args.release else 'SupraLink-Setup-Windows.exe'
     with tempfile.TemporaryDirectory(dir=out) as tmp:
         staging = Path(tmp)
         for name, contents in files.items():
@@ -106,7 +107,7 @@ if args.setup:
                 target.write_bytes(contents)
         define = '/D' if os.name == 'nt' else '-D'
         subprocess.run([os.environ.get('MAKENSIS', 'makensis'), f'{define}STAGING={staging}',
-                        f'{define}OUTPUT={staging/setup_name}', f'{define}VERSION={build_id}',
+                        f'{define}OUTPUT={staging/setup_name}', f'{define}VERSION={build_id}', f'{define}APP_EXE={exe_name}',
                         str(root/'windows/setup.nsi')], check=True)
         (staging/setup_name).replace(out/setup_name)
     print(sha256((out/setup_name).read_bytes()).hexdigest(), setup_name)

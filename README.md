@@ -39,9 +39,7 @@ The five pages appear in footer order below. All show simulated telemetry. Overv
 
 ## Windows installer
 
-Download **SupraLink-Setup-Windows.exe** from [GitHub Releases](https://github.com/kchan438/supralink/releases). Run setup once, then open **SupraLink Installer** from Start. Choose a dashboard release and download it before going to the car. The app uses the Microsoft Edge WebView2 Evergreen Runtime on Windows x64 and ARM64. Follow the [installation guide](windows/README.md), including the [parked compatibility check](windows/README.md#check-compatibility-before-installing), before installing on the car.
-
-For a dashboard-only release, run `python tools/package-dashboard.py --payload build/native/SupraLink` and attach `build/SupraLink-Dashboard.zip` to the GitHub release. The installed app discovers that asset and also supports the older Windows installer ZIPs. When updating the desktop app itself, use NSIS 3.11 or newer and run `python tools/package-windows.py --payload build/native/SupraLink --release TAG --setup`. Download the pinned Go modules on the build machine before the offline packaging step with `go -C installer mod download`.
+Download the setup EXE for your release from [GitHub Releases](https://github.com/kchan438/supralink/releases). Run setup once, then open **SupraLink Installer** from Start. Choose a dashboard release and download it before going to the car. The app uses the Microsoft Edge WebView2 Evergreen Runtime on Windows x64 and ARM64. Follow the [installation guide](windows/README.md), including the [parked compatibility check](windows/README.md#check-compatibility-before-installing), before installing on the car.
 
 ## NBTApps
 
@@ -54,6 +52,17 @@ SupraLink can also be installed from the [NBTApps](https://github.com/tom-pryor/
 - The local native build uses Ubuntu with Clang/LLD, Python with Pillow, a host C++ compiler and zlib development files. It runs the fullscreen renderer and footer focus tests against the freshly generated atlas. Windows packaging uses Go 1.27.3 or later in the 1.27 series with the modules from `installer/go.sum` cached locally. It verifies both Windows architectures and their embedded payloads before publishing the local ZIP.
 - To compile fresh vehicle binaries using the NC-218 Clang/LLD recipe, set `STAGED_ROOT` to the staged T24081I runtime, and set `IDRIVE_QNX_CLANG` and `IDRIVE_QNX_LD` to the ARM-capable Clang and LLD executables. The local recipe reads `local-inputs/libc-imports.S` and the five QNX startup objects in `local-inputs/crt/`. Run `bash tools/build-native.sh`, then `python3 tools/package-windows.py --payload build/native/SupraLink`. Framework libraries and QNX runtime inputs are local prerequisites.
 - The QNX SDP 6.5 build is also available in `native/supralink/build.sh`. Stage `SupraLink.xml` and `SupraLink_ALL_Images.zip` under the output directory's `SupraLink/` folder and set `SUPRALINK_VEHICLE_GATEWAY=installer` for a vehicle worker. The compiler takes generated headers from the output directory first and uses the checked-in headers under `assets/generated/` for the remaining artwork and profiles.
+
+### Packaging a numbered release
+
+For a dashboard-only release, run the first command and attach its ZIP to the matching GitHub release. To ship the desktop installer as well, use NSIS 3.11 or newer, cache the pinned Go modules with `go -C installer mod download`, and run both commands with the same tag and payload directory.
+
+```powershell
+python tools/package-dashboard.py --release v0.1.0-beta.6 --payload installer/payload/SupraLink
+python tools/package-windows.py --release v0.1.0-beta.6 --payload installer/payload/SupraLink --setup
+```
+
+Release tags can be up to 32 characters. Replace the example tag with the version being published. The commands write the release-numbered files to `build/`. Each ZIP extracts into its own named folder. Local development builds can omit the tag.
 
 ## Credits and licenses
 

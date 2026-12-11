@@ -1,5 +1,5 @@
 """Exercise the two release commands against isolated dashboard payloads."""
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import shutil
 import subprocess
 import sys
@@ -38,6 +38,43 @@ class DashboardPackageTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(message, result.stderr)
         self.assertFalse(list(self.output.glob("*.zip")))
+
+    def test_versioned_dashboard_archive_and_root(self):
+        tag = "v0.1.0-beta.6"
+        cmd = [sys.executable, str(self.tools / "package-dashboard.py"),
+               "--payload", str(self.payload), "--release", tag]
+        subprocess.run(cmd, check=True)
+        stem = f"SupraLink-{tag}-T24081I-Dashboard"
+        with ZipFile(self.output / (stem + ".zip")) as archive:
+            self.assertEqual(set(archive.namelist()),
+                             {f"{stem}/payload/SupraLink/{p.name}" for p in self.payload.iterdir()})
+
+    def test_portable_release_tag_length(self):
+        tag = "v1." + "1" * 29
+        stem = f"SupraLink-{tag}-T24081I-Installer-Windows"
+        # Explorer's Extract All adds a destination folder matching the ZIP stem.
+        downloads = PureWindowsPath("C:/Users/Example User/Downloads")
+        exe = downloads / stem / stem / "arm64" / f"SupraLinkInstaller-{tag}.exe"
+        self.assertLess(len(str(exe)), 260)
+        subprocess.run([sys.executable, str(self.tools / "package-dashboard.py"),
+                        "--payload", str(self.payload), "--release", tag], check=True)
+        for command in self.commands:
+            with self.subTest(command=command):
+                result = subprocess.run([sys.executable, str(self.tools / command),
+                                         "--release", tag + "1"], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("--release", result.stderr)
+
+    def test_unpublishable_git_tags_are_rejected(self):
+        for tag in ("v1..2", "v1.2.lock"):
+            with self.subTest(tag=tag):
+                result = subprocess.run(
+                    [sys.executable, str(self.tools / "package-dashboard.py"),
+                     "--payload", str(self.payload), "--release", tag],
+                    capture_output=True, text=True,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("--release", result.stderr)
 
     def test_wrong_target_library_is_rejected(self):
         # Change e_machine from ARM to x86-64 while keeping all feature markers.
