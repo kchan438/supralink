@@ -62,24 +62,24 @@ def required_dashboard_images(layout):
 
 
 def validate_dashboard_menu(layout):
-    title = "Sport displays+"
+    title = "SupraLink"
     apps = layout.findall("pluginApp")
     if len(apps) != 1 or apps[0].get("applicationType") != "VehicleInformation" or apps[0].get("text") != title:
-        raise ValueError("Expected one Sport displays+ entry under My Vehicle")
+        raise ValueError("Expected one SupraLink entry under My Vehicle")
     app = apps[0]
     entries = app.findall("entryButton")
     if len(entries) != 1:
-        raise ValueError("Expected one Sport displays+ entry under My Vehicle")
+        raise ValueError("Expected one SupraLink entry under My Vehicle")
 
     action_id = entries[0].get("action")
     targets = [action.get("target") for action in app.findall("actions/hmiAction") if action.get("id") == action_id]
     dashboard = app.find("hmiStates/hmiState[@id='100']")
     if not action_id or targets != ["100"] or dashboard is None or dashboard.get("text") != title:
-        raise ValueError("My Vehicle entry must open the Sport displays+ dashboard")
+        raise ValueError("My Vehicle entry must open the SupraLink dashboard")
 
     fullscreen = dashboard.findall("optionComponents/checkbox[@action='63'][@model='153']")
     if len(fullscreen) != 1 or fullscreen[0].get("text") != f"{title} on full screen":
-        raise ValueError("Expected the Sport displays+ fullscreen checkbox in dashboard Options")
+        raise ValueError("Expected the SupraLink fullscreen checkbox in dashboard Options")
 
     # The plugin handles focus on state 4410 and binds each setting by action and model ID.
     group = dashboard.find("optionComponents/button[@text='Shift lights']")

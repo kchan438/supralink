@@ -11,14 +11,14 @@
 &nbsp;&nbsp;|&nbsp;&nbsp;
 <a href="docs/INSTALL.md"><b>Installation guide</b></a>
 &nbsp;&nbsp;|&nbsp;&nbsp;
-<a href="#using-sport-displays">Using it</a>
+<a href="#using-supralink">Using it</a>
 &nbsp;&nbsp;|&nbsp;&nbsp;
 <a href="https://github.com/kchan438/supralink/issues">Report a problem</a>
 </p>
 
 </div>
 
-SupraLink adds **Sport displays+** to **My Vehicle** on the Toyota GR Supra's NBT Evo (iDrive 6) head unit. Its pages show what the engine computer, the tire sensors and the pedals report, drawn by the head unit itself. There is nothing to plug in while you drive, and no phone or tablet on the dash. SupraLink installs next to BoostDeck and the other iDriveDeck apps and leaves them as they are.
+Open **My Vehicle → SupraLink** on the Toyota GR Supra's NBT Evo (iDrive 6) head unit. Its pages show what the engine computer, the tire sensors and the pedals report, drawn by the head unit itself. There is nothing to plug in while you drive, and no phone or tablet on the dash. SupraLink installs next to BoostDeck and the other iDriveDeck apps and leaves them as they are.
 
 > [!WARNING]
 > SupraLink is an experimental pre-release and still far from complete. It changes the software of your head unit. Install, configure and test it only while parked, and keep the backup path the Windows installer shows you. You use SupraLink at your own risk. It is provided as is, without warranty: see the [MIT license](LICENSE).
@@ -103,15 +103,15 @@ There are two ways to install SupraLink. Pick one and stay with it: the Windows 
 2. At the car, park, wake iDrive, connect the ENET cable and enable temporary SSH.
 3. Choose **Check compatibility**, then **Install SupraLink**. Write down the backup path it shows.
 4. Restart iDrive: hold the volume knob until the screen goes dark, about 30 to 45 seconds, then release it.
-5. Open **My Vehicle → Sport displays+**.
+5. Open **My Vehicle → SupraLink**.
 
 **With NBTApps**, once SupraLink is listed: pair your phone with the head unit, install SupraLink from the community packages and wait for iDrive to restart.
 
 **[Read the full installation guide](docs/INSTALL.md)** before you go to the car. It covers what to prepare, each compatibility result, updating from older releases, removing SupraLink, going back to the previous version and what to do when something fails.
 
-## Using Sport displays+
+## Using SupraLink
 
-Open **My Vehicle → Sport displays+**. In v0.1.0-beta.7 and older, the entry is called **SupraLink**.
+Open **My Vehicle → SupraLink**.
 
 - **Change pages:** turn the controller, or tap an icon in the footer.
 - **Leave:** press **Back** to return to My Vehicle.
@@ -124,7 +124,7 @@ Open **My Vehicle → Sport displays+**. In v0.1.0-beta.7 and older, the entry i
 
 | Option | What it does | Default |
 | --- | --- | --- |
-| **Sport displays+ on full screen** | Opens the dashboard without the iDrive frame from the next launch on. | Off |
+| **SupraLink on full screen** | Opens the dashboard without the iDrive frame from the next launch on. | Off |
 | **Units** | Imperial (°F, PSI) or Metric (°C, bar) for every reading. | Imperial |
 | **Color coding → Colored values** | Colors readings by their warning limits. When off, the numbers are white, but bars and footer markers still warn. | On |
 | **Color coding → Bar colors** | **All zones** lights the cold, normal and hot zones with a tick at the value. **Active zone** lights only the zone that holds the value. **Fill** fills the bar in the color of its zone. | All zones |
@@ -145,7 +145,7 @@ SupraLink keeps these settings in its plugin folder. The Windows installer carri
 
 <table>
 <tr><th align="left" valign="top" width="24%">Tested in the car</th><td valign="top">v0.1.0-beta.7 on a parked T24081I Supra: all five pages, live readings over MOST and ENET, and installation with the Windows installer.</td></tr>
-<tr><th align="left" valign="top" width="24%">Coming in the next release</th><td valign="top">The <b>Sport displays+</b> name, <b>Flash for red alerts</b>, the G meter reach area, shift points, grouped Options and the Head unit stats page. These pass the automated tests and were checked in an iDrive 6 emulator, but not yet in a car.</td></tr>
+<tr><th align="left" valign="top" width="24%">Coming in the next release</th><td valign="top"><b>Flash for red alerts</b>, the G meter reach area, shift points, grouped Options and the Head unit stats page. These pass the automated tests and were checked in an iDrive 6 emulator, but not yet in a car.</td></tr>
 <tr><th align="left" valign="top" width="24%">Still to check in a car</th><td valign="top">Full-screen mode and the controller in it, and a first installation through NBTApps.</td></tr>
 <tr><th align="left" valign="top" width="24%">Known issues</th><td valign="top">Swiping the dashboard body does not change pages (<a href="https://github.com/kchan438/supralink/issues/25">#25</a>). Readings over MOST can go blank or STALE for a moment (<a href="https://github.com/kchan438/supralink/issues/41">#41</a>).</td></tr>
 <tr><th align="left" valign="top" width="24%">Planned</th><td valign="top">An Intake & Fuel page (<a href="https://github.com/kchan438/supralink/issues/36">#36</a>), settings that survive reinstalls and a USB export (<a href="https://github.com/kchan438/supralink/issues/45">#45</a>), MHD+ map controls (<a href="https://github.com/kchan438/supralink/issues/33">#33</a>) and a plain-language developer guide (<a href="https://github.com/kchan438/supralink/issues/47">#47</a>).</td></tr>
@@ -173,7 +173,7 @@ SupraLink only reads from the car's control units and never writes to them. The 
 <summary><b>Can I use it while driving?</b></summary>
 <br>
 
-Sport displays+ is meant for quick glances, like the factory sport displays. Change settings, edit limits and test new releases only while parked.
+SupraLink is meant for quick glances, like the factory sport displays. Change settings, edit limits and test new releases only while parked.
 </details>
 
 <details>

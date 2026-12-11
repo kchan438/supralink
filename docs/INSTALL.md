@@ -1,6 +1,6 @@
 # Installing SupraLink
 
-This guide takes you from a Supra without SupraLink to **Sport displays+** on the iDrive screen, and back again if you need to. Read it once at home before you go to the car.
+This guide explains how to install, open and remove **SupraLink**. Read it once at home before you go to the car.
 
 > [!WARNING]
 > SupraLink changes the software of your head unit. Do everything in this guide while parked, and do not switch off the car or iDrive while an installation is running. You use SupraLink at your own risk: see the [MIT license](../LICENSE).
@@ -120,11 +120,11 @@ Then [check that it works](#check-that-it-works).
 
 Do these checks while still parked:
 
-1. Open **My Vehicle → Sport displays+**. In v0.1.0-beta.7 and older, the entry is called **SupraLink**.
+1. Open **My Vehicle → SupraLink**.
 2. Turn the controller. The pages change in the order Home, Oil & Cooling, Intake, Cylinders and G Meter. **Back** returns to My Vehicle.
 3. Live values appear within a few seconds. Compare each tire with the factory tire screen once that has readings.
 4. Press the accelerator and the brake one at a time. Each moves its bar on Home, and each shows 0 % when released.
-5. Press **OPTION** and open a few settings. Try **Sport displays+ on full screen**, open the dashboard again, then switch it back if you prefer the standard view.
+5. Press **OPTION** and open a few settings. Try **SupraLink on full screen**, open the dashboard again, then switch it back if you prefer the standard view.
 6. If you use BoostDeck or other iDriveDeck apps, check that they still open.
 
 If something does not work, see [Troubleshooting](#troubleshooting). If it works on firmware other than T24081I, please [tell us](https://github.com/kchan438/supralink/issues) so others know.
@@ -150,7 +150,7 @@ If something does not work, see [Troubleshooting](#troubleshooting). If it works
    mv /var/opt/hmi/data/ID5/Plugins/SupraLink /var/opt/hmi/data/ID5/SupraLink-removed
    ```
 
-3. Restart iDrive as in [step 5](#5-restart-idrive). Sport displays+ is gone from My Vehicle.
+3. Restart iDrive as in [step 5](#5-restart-idrive). SupraLink is gone from My Vehicle.
 
 Moving the folder keeps it, settings included, so you can put it back later with the reverse `mv`. Once you are sure, delete it with `rm -r /var/opt/hmi/data/ID5/SupraLink-removed`.
 
@@ -182,7 +182,7 @@ If a backup folder has no `old-SupraLink`, that installation was the first one, 
 | *Could not reach the diagnostic gateway on port 6801* | Check the gateway address under **Connection settings**. The usual address is `169.254.21.3`. |
 | *SupraLink was installed with NBTApps* | Update or remove SupraLink in the NBTApps app. |
 | *The install lock already exists* | An earlier installation was interrupted or is still running. Close any other installer window and try again. If the message stays, [report it](#reporting-a-problem) with the full text and do not remove files by hand. |
-| Sport displays+ is missing after installing | Restart iDrive fully as in [step 5](#5-restart-idrive). In v0.1.0-beta.7 and older, look for **SupraLink** under My Vehicle. |
+| SupraLink is missing after installing | Restart iDrive fully as in [step 5](#5-restart-idrive). |
 | Readings stay at `--` | A dash for a few seconds after opening a page is normal. If readings stay blank, set **Options → Developers options → Diagnostic connection** to **Auto**. With **Show head unit stats** on, the Network card shows which route SupraLink uses. |
 | Readings go STALE or blank for a moment on MOST | Known issue, tracked in [#41](https://github.com/kchan438/supralink/issues/41). |
 | Swiping the dashboard does not change pages | Known issue, tracked in [#25](https://github.com/kchan438/supralink/issues/25). Use the controller or the footer icons. |

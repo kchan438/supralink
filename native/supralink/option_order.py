@@ -7,7 +7,7 @@ decide when a reading turns amber or red, from all readings to the tires and
 the engine speed. Developer settings come last.
 """
 
-OPTIONS = ("Sport displays+ on full screen", "Units", "Color coding", "Peak markers", "Reset peak values",
+OPTIONS = ("SupraLink on full screen", "Units", "Color coding", "Peak markers", "Reset peak values",
            "Warning limits", "Tire profile", "Shift lights",
            "Developers options")
 

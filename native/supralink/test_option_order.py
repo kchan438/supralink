@@ -23,7 +23,7 @@ class OptionOrderTest(unittest.TestCase):
     def test_options_go_from_the_view_to_limits_to_developer_settings(self):
         options = self.app.find("hmiStates/hmiState[@id='100']/optionComponents")
         self.assertEqual([row.get("text") for row in options], [
-            "Sport displays+ on full screen", "Units", "Color coding", "Peak markers", "Reset peak values",
+            "SupraLink on full screen", "Units", "Color coding", "Peak markers", "Reset peak values",
             "Warning limits", "Tire profile", "Shift lights", "Developers options"])
 
     def test_developers_options_start_with_the_data_source(self):
@@ -31,10 +31,10 @@ class OptionOrderTest(unittest.TestCase):
         self.assertEqual([row.get("text") for row in developers][:2], ["Diagnostic connection", "Show STALE"])
 
     def test_unlisted_row_fails_and_missing_row_is_skipped(self):
-        app, options = app_with("Developers options", "Units", "Sport displays+ on full screen")
+        app, options = app_with("Developers options", "Units", "SupraLink on full screen")
         order_options(app)
         self.assertEqual([row.get("text") for row in options],
-                         ["Sport displays+ on full screen", "Units", "Developers options"])
+                         ["SupraLink on full screen", "Units", "Developers options"])
         app, _ = app_with("Units", "Something new")
         with self.assertRaisesRegex(ValueError, "Something new"):
             order_options(app)
