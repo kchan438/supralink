@@ -9,6 +9,7 @@ This guide takes you from a Supra without SupraLink to **Sport displays+** on th
 
 - [Before you start](#before-you-start)
 - [Install with the Windows installer](#install-with-the-windows-installer)
+- [Install from a Mac](#install-from-a-mac)
 - [Install with NBTApps](#install-with-nbtapps)
 - [Check that it works](#check-that-it-works)
 - [Updating](#updating)
@@ -27,15 +28,15 @@ Check these points first:
 - [ ] You have chosen how to install. The table below helps.
 - [ ] If you installed a SupraLink release up to **v0.1.0-beta.6**, it sits in BoostDeck's folder. Use the Windows installer once to move it; the NBTApps package refuses to install until then.
 
-| | NBTApps | Windows installer |
-| --- | --- | --- |
-| **You need** | An Android 13 phone or newer with the NBTApps app, and the NBTApps Agent 1.6.0 or later on the head unit | A Windows PC (x64 or ARM64), an ENET cable and temporary SSH access to the head unit |
-| **Connection** | Wireless | ENET cable to the car's OBD port |
-| **Compatibility report** | No. The package only checks the display size and looks for an older SupraLink. | Yes, with the firmware, display and framework fingerprints |
-| **Updates and removal** | In the NBTApps app | Updates with the installer. Removal by hand, see below. |
-| **Available** | Submitted to the NBTApps catalogue as a pre-release and waiting for review | [GitHub Releases](https://github.com/kchan438/supralink/releases) |
+| | NBTApps | Windows installer | Mac installer |
+| --- | --- | --- | --- |
+| **You need** | An Android 13 phone or newer with the NBTApps app, and the NBTApps Agent 1.6.0 or later on the head unit | A Windows PC (x64 or ARM64), an ENET cable and temporary SSH access to the head unit | A Mac with Apple silicon or Intel, an ENET cable, a USB-C Ethernet adapter and temporary SSH access to the head unit |
+| **Connection** | Wireless | ENET cable to the car's OBD port | ENET cable to the car's OBD port |
+| **Compatibility report** | No. The package only checks the display size and looks for an older SupraLink. | Yes, with the firmware, display and framework fingerprints | Yes, the same as on Windows |
+| **Updates and removal** | In the NBTApps app | Updates with the installer. Removal by hand, see below. | As with the Windows installer |
+| **Available** | Submitted to the NBTApps catalogue as a pre-release and waiting for review | [GitHub Releases](https://github.com/kchan438/supralink/releases) | New. In releases that list **SupraLink-*version*-T24081I-Installer-macOS.zip** |
 
-Use one way for a car and stay with it. The Windows installer refuses to change a SupraLink that NBTApps installed.
+Use one way for a car and stay with it. The Windows and Mac installers refuse to change a SupraLink that NBTApps installed.
 
 ## Install with the Windows installer
 
@@ -94,6 +95,33 @@ The installer copies the dashboard into `/var/opt/hmi/data/ID5/Plugins/SupraLink
 3. Wait for the Supra startup animation and the iDrive menu.
 
 Then [check that it works](#check-that-it-works).
+
+## Install from a Mac
+
+The Mac installer is the same program as the Windows installer. It runs the same compatibility check and installation, but opens in your web browser instead of its own window. Everything this guide says about the Windows installer, from updating to removing SupraLink and troubleshooting, applies to it as well.
+
+> [!NOTE]
+> The Mac installer is new. It passes the automated tests on macOS, but nobody has installed SupraLink in a car from a Mac yet. It comes with releases that list **SupraLink-*version*-T24081I-Installer-macOS.zip**.
+
+### What you need on the Mac
+
+- A Mac with Apple silicon or an Intel processor.
+- An ENET cable, OBD-II to Ethernet, and a USB-C Ethernet adapter if your Mac has no Ethernet port. macOS gives the adapter a 169.254.x.x address by itself.
+- **Temporary SSH access** to the head unit, enabled as described in the [Windows section](#what-you-need). The Bavarian SSH Client used there is also available for macOS.
+
+### Prepare the Mac at home
+
+1. Download **SupraLink-*version*-T24081I-Installer-macOS.zip** from [Releases](https://github.com/kchan438/supralink/releases) and double-click it to extract it.
+2. macOS blocks programs from developers it cannot verify. Remove the download mark once: open Terminal, type `xattr -dr com.apple.quarantine ` with a space at the end, drag the extracted folder into the Terminal window and press Return.
+3. Double-click **Open SupraLink Installer.command** in the folder. A Terminal window opens, and the installer appears in your browser. It brings the release of the ZIP along as **Bundled dashboard**, so it needs no internet at the car.
+
+### At the car with the Mac
+
+1. Park, switch the ignition on and wake iDrive. Connect the ENET cable between the car's OBD port and the Mac, and enable temporary SSH on the head unit.
+2. Double-click **Open SupraLink Installer.command** and keep **Bundled dashboard** selected.
+3. Continue with [3. Check compatibility](#3-check-compatibility), [4. Install](#4-install) and [5. Restart iDrive](#5-restart-idrive). **Check this PC for a saved key** checks the SSH agent of your Mac.
+4. If macOS asks whether Terminal may find devices on your local network, choose **Allow** and check again. If you declined, turn on **Terminal** under **System Settings → Privacy & Security → Local Network**. If no head unit answers, turn Wi-Fi off and check again.
+5. When you are done, close the browser tab and press Control-C in the Terminal window.
 
 ## Install with NBTApps
 

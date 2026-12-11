@@ -87,15 +87,15 @@ All screenshots show simulated readings. Oil & Cooling, Intake and Cylinders com
 
 ## Install
 
-There are two ways to install SupraLink. Pick one and stay with it: the Windows installer leaves a copy that NBTApps installed alone.
+There are three ways to install SupraLink. Pick one and stay with it: the Windows and Mac installers leave a copy that NBTApps installed alone.
 
-| | NBTApps, from your phone | Windows installer, from a laptop |
-| --- | --- | --- |
-| **You need** | An Android 13 phone or newer with the [NBTApps](https://nbtapps.com) app, and the NBTApps Agent 1.6.0 or later on the head unit | A Windows PC (x64 or ARM64), an ENET cable and temporary SSH access to the head unit |
-| **Connection** | Wireless | ENET cable to the car's OBD port |
-| **Updates** | In the NBTApps app | Install a newer release over the old one. Your settings carry over. |
-| **Removing** | In the NBTApps app | Not in the installer yet. The guide shows how. |
-| **Available** | Submitted to the NBTApps catalogue as a pre-release and waiting for review | [GitHub Releases](https://github.com/kchan438/supralink/releases) |
+| | NBTApps, from your phone | Windows installer, from a laptop | Mac installer, from a MacBook |
+| --- | --- | --- | --- |
+| **You need** | An Android 13 phone or newer with the [NBTApps](https://nbtapps.com) app, and the NBTApps Agent 1.6.0 or later on the head unit | A Windows PC (x64 or ARM64), an ENET cable and temporary SSH access to the head unit | A Mac with Apple silicon or Intel, an ENET cable, a USB-C Ethernet adapter and temporary SSH access |
+| **Connection** | Wireless | ENET cable to the car's OBD port | ENET cable to the car's OBD port |
+| **Updates** | In the NBTApps app | Install a newer release over the old one. Your settings carry over. | As on Windows |
+| **Removing** | In the NBTApps app | Not in the installer yet. The guide shows how. | As on Windows |
+| **Available** | Submitted to the NBTApps catalogue as a pre-release and waiting for review | [GitHub Releases](https://github.com/kchan438/supralink/releases) | New. In releases that list **SupraLink-*version*-T24081I-Installer-macOS.zip** |
 
 **With the Windows installer**, in short:
 
@@ -104,6 +104,8 @@ There are two ways to install SupraLink. Pick one and stay with it: the Windows 
 3. Choose **Check compatibility**, then **Install SupraLink**. Write down the backup path it shows.
 4. Restart iDrive: hold the volume knob until the screen goes dark, about 30 to 45 seconds, then release it.
 5. Open **My Vehicle → Sport displays+**.
+
+**With the Mac installer**, the steps are the same. The installer opens in your web browser, and macOS needs one Terminal command before the first start. The guide's [Mac section](docs/INSTALL.md#install-from-a-mac) covers what differs.
 
 **With NBTApps**, once SupraLink is listed: pair your phone with the head unit, install SupraLink from the community packages and wait for iDrive to restart.
 
@@ -146,7 +148,7 @@ SupraLink keeps these settings in its plugin folder. The Windows installer carri
 <table>
 <tr><th align="left" valign="top" width="24%">Tested in the car</th><td valign="top">v0.1.0-beta.7 on a parked T24081I Supra: all five pages, live readings over MOST and ENET, and installation with the Windows installer.</td></tr>
 <tr><th align="left" valign="top" width="24%">Coming in the next release</th><td valign="top">The <b>Sport displays+</b> name, <b>Flash for red alerts</b>, the G meter reach area, shift points, grouped Options and the Head unit stats page. These pass the automated tests and were checked in an iDrive 6 emulator, but not yet in a car.</td></tr>
-<tr><th align="left" valign="top" width="24%">Still to check in a car</th><td valign="top">Full-screen mode and the controller in it, and a first installation through NBTApps.</td></tr>
+<tr><th align="left" valign="top" width="24%">Still to check in a car</th><td valign="top">Full-screen mode and the controller in it, a first installation through NBTApps and a first installation from a Mac.</td></tr>
 <tr><th align="left" valign="top" width="24%">Known issues</th><td valign="top">Swiping the dashboard body does not change pages (<a href="https://github.com/kchan438/supralink/issues/25">#25</a>). Readings over MOST can go blank or STALE for a moment (<a href="https://github.com/kchan438/supralink/issues/41">#41</a>).</td></tr>
 <tr><th align="left" valign="top" width="24%">Planned</th><td valign="top">An Intake & Fuel page (<a href="https://github.com/kchan438/supralink/issues/36">#36</a>), settings that survive reinstalls and a USB export (<a href="https://github.com/kchan438/supralink/issues/45">#45</a>), MHD+ map controls (<a href="https://github.com/kchan438/supralink/issues/33">#33</a>) and a plain-language developer guide (<a href="https://github.com/kchan438/supralink/issues/47">#47</a>).</td></tr>
 </table>
@@ -209,8 +211,9 @@ SupraLink was laid out for the Supra and reads the Supra's engine computer. Othe
 | Folder | What is in it |
 | --- | --- |
 | [`native/supralink`](native/supralink/README.md) | The plugin, the diagnostic worker, the artwork and menu generators, and their tests. Its README covers signals, timing, display behavior and fixtures. |
-| [`installer`](installer) | The Windows installer in Go, the dashboard payload it installs and the firmware compatibility registry |
+| [`installer`](installer) | The desktop installer in Go for Windows and macOS, the dashboard payload it installs and the firmware compatibility registry |
 | [`windows`](windows/README.md) | The setup script and the installer's own guide |
+| [`macos`](macos/README.md) | The launcher and the guide in the Mac ZIP |
 | [`nbtapps`](nbtapps/README.md) | The NBTApps package: manifest, install and remove scripts, catalogue listing and release steps |
 | [`tools`](tools) | Build, packaging and test scripts |
 | [`docs`](docs) and [`knowledge`](knowledge/README.md) | Notes on MOST, telemetry and the UI, design plans, previews and the evidence index |
@@ -226,6 +229,7 @@ SupraLink was laid out for the Supra and reads the Supra's engine computer. Othe
 
 - Dashboard-only release: `python tools/package-dashboard.py --payload build/native/SupraLink`, then attach `build/SupraLink-Dashboard.zip` to the GitHub release. The installed app finds that asset and still supports the older Windows installer ZIPs.
 - Windows desktop app: `python tools/package-windows.py --payload build/native/SupraLink --release TAG --setup` with NSIS 3.11 or newer and Go 1.27.3 or later in the 1.27 series. Download the pinned Go modules first with `go -C installer mod download`. The packager verifies both Windows architectures and their embedded payloads.
+- Mac desktop app: `python3 tools/package-macos.py --payload build/native/SupraLink --release TAG` on macOS, Linux or Windows with the same Go version. It builds and verifies the Apple silicon and Intel executables. On a macOS runner, the CI also starts them from the extracted ZIP, the Intel build through Rosetta when the runner has it.
 - NBTApps: `python3 tools/package-nbtapps.py --version VERSION --key KEY` builds the signed package and its catalogue record. [nbtapps/README.md](nbtapps/README.md) has the release steps.
 
 Please do not commit head unit firmware or files copied from a car. Tests use synthetic data only.

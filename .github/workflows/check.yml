@@ -52,3 +52,33 @@ jobs:
         run: python3 tools/package-nbtapps.py --version 0.0.0-ci --commit "$GITHUB_SHA"
       - name: Test installer and verify Windows x64 and ARM64 packages
         run: python3 tools/package-windows.py --payload installer/payload/SupraLink
+      - name: Verify the macOS package for Apple silicon and Intel
+        run: python3 tools/package-macos.py --payload installer/payload/SupraLink
+
+  installer-macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: installer/go.mod
+          cache-dependency-path: installer/go.sum
+      - run: go -C installer mod download
+      - name: Test installer on macOS and build the macOS package
+        run: python3 tools/package-macos.py --payload installer/payload/SupraLink
+      - name: Open the installer from the extracted macOS package
+        run: |
+          ditto -x -k build/SupraLink-Installer-T24081I-macOS.zip "$RUNNER_TEMP/mac"
+          dir="$RUNNER_TEMP/mac/SupraLink-Installer-T24081I-macOS"
+          test -x "$dir/Open SupraLink Installer.command"
+          sh -n "$dir/Open SupraLink Installer.command"
+          codesign --verify --verbose=2 "$dir/arm64/SupraLinkInstaller"
+          python3 tests/installer/check_local_app.py "$dir/arm64/SupraLinkInstaller"
+          if arch -x86_64 /usr/bin/true 2>/dev/null; then
+            python3 tests/installer/check_local_app.py arch -x86_64 "$dir/x86_64/SupraLinkInstaller"
+          else
+            echo "Rosetta is not installed on this runner, so the Intel build was not started."
+          fi
