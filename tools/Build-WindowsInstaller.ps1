@@ -22,7 +22,7 @@ try {
         $releaseArgs = @('--release', $Release)
         $zipName = "SupraLink-$Release-T24081I-Installer-Windows.zip"
     }
-    & $python tools/package-windows.py --payload build/native/BoostDeck @releaseArgs
+    & $python tools/package-windows.py --payload build/native/SupraLink @releaseArgs
     if ($LASTEXITCODE -ne 0) { throw "Installer packaging failed (exit $LASTEXITCODE)." }
     $archive = Get-Item -LiteralPath (Join-Path build $zipName)
     Write-Output $archive.FullName

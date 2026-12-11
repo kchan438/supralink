@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <pluginApps>
-  <pluginApp applicationType="VehicleInformation" applicationWeight="210" text="SupraLink">
+  <pluginApp applicationType="VehicleInformation" applicationWeight="210" text="Sport displays+">
     <entryButton id="1" action="10" previewModel="154">
       <properties>
         <property id="23" value="2" />
@@ -25,6 +25,8 @@
       <raAction id="54" />
       <raAction id="55" />
       <raAction id="56" />
+      <hmiAction id="4411" target="4410" />
+      <raAction id="4413" />
       <raAction id="63" />
       <raAction id="2480" />
       <raAction id="2481" />
@@ -96,7 +98,10 @@
     </actions>
     <models>
       <raBoolModel id="3636" />
+      <raPreviewModel id="4420" modelType="StatePreview" previewState="4421" />
       <raPreviewModel id="4390" modelType="StatePreview" previewState="4391" />
+      <raBoolModel id="4414" />
+      <raPreviewModel id="4430" modelType="StatePreview" previewState="4431" />
       <raImageModel id="77" />
       <raImageModel id="79" />
       <raImageModel id="80" />
@@ -197,11 +202,11 @@
       <focusEvent id="2504" target="354" />
     </events>
     <hmiStates>
-      <hmiState id="100" text="SupraLink" disableCursorLink="true">
+      <hmiState id="100" text="Sport displays+" disableCursorLink="true">
         <optionComponents>
           <button id="4262" action="4261" text="Tire profile" previewModel="4300" />
-          <checkbox id="300" action="40" model="3636" text="Shift lights" previewModel="4390" />
-          <checkbox id="302" action="63" model="153" text="SupraLink on full screen" />
+          <button id="4412" action="4411" text="Shift lights" previewModel="4420" />
+          <checkbox id="302" action="63" model="153" text="Sport displays+ on full screen" />
           <button id="3711" action="3710" text="Units" />
           <button id="3987" action="3986" text="Color coding" previewModel="4200" />
           <checkbox id="3983" action="3984" model="3635" text="Peak markers" />
@@ -710,11 +715,31 @@
           </button>
         </components>
       </hmiState>
-      <hmiState id="4391" text="Shift lights">
+      <hmiState id="4421" text="Shift lights">
+        <components>
+          <label id="4422" text="Choose when the" />
+          <label id="4423" text="shift lights flash." />
+        </components>
+      </hmiState>
+      <hmiState id="4410" parentId="100" text="Shift lights">
+        <components>
+          <checkbox id="300" action="40" model="3636" text="RPM shift lights" previewModel="4390" />
+          <checkbox id="4415" action="4413" model="4414" text="Flash for red alerts" previewModel="4430" />
+        </components>
+      </hmiState>
+      <hmiState id="4391" text="RPM shift lights">
         <components>
           <label id="4392" text="Show the RPM lights" />
           <label id="4393" text="as engine speed" />
           <label id="4394" text="nears 6,500 RPM." />
+        </components>
+      </hmiState>
+      <hmiState id="4431" text="Flash for red alerts">
+        <components>
+          <label id="4432" text="Flash for red alerts" />
+          <label id="4433" text="while active or" />
+          <label id="4434" text="until a past alert" />
+          <label id="4435" text="has been viewed." />
         </components>
       </hmiState>
       <hmiState id="4260" parentId="100" text="Tire profile">

@@ -24,14 +24,14 @@ def check_exe(data, machine, embedded):
 
 root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
-parser.add_argument('--payload', type=Path, default=root/'build/native/BoostDeck')
+parser.add_argument('--payload', type=Path, default=root/'build/native/SupraLink')
 parser.add_argument('--release', type=release_tag, help='Release number for filenames, ZIP folders and compatibility reports')
 parser.add_argument('--setup', action='store_true', help='Build per-user setup with NSIS 3.11 or newer')
 args = parser.parse_args()
 exe_name = f'SupraLinkInstaller-{args.release}.exe' if args.release else 'SupraLinkInstaller.exe'
 out = root/'build'
 out.mkdir(exist_ok=True)
-payload = {f'BoostDeck/{name}': data for name, data in read_dashboard_payload(args.payload).items()}
+payload = {f'SupraLink/{name}': data for name, data in read_dashboard_payload(args.payload).items()}
 payload['tools/gaugedeck-fileops'] = (root/'installer/payload/tools/gaugedeck-fileops').read_bytes()
 if not all(payload.values()):
     raise ValueError('Installer payload contains an empty file')
@@ -67,7 +67,7 @@ with tempfile.TemporaryDirectory() as tmp:
         files[name] = exe.read_bytes()
 # The desktop app stages these files directly when preparing a release offline.
 for name, data in payload.items():
-    if name.startswith('BoostDeck/'):
+    if name.startswith('SupraLink/'):
         files['payload/' + name] = data
 files['SHA256SUMS.txt'] = ''.join(f'{sha256(data).hexdigest()}  {name}\n'
                                  for name, data in sorted(files.items())).encode()
@@ -91,7 +91,7 @@ with tempfile.TemporaryDirectory(dir=out) as tmp:
             print(folder, 'PE and byte-for-byte verification of', len(payload), 'embedded files passed.')
     archive_sha = sha256(staging.read_bytes()).hexdigest()
     staging.replace(archive)
-for name in ['BoostDeck/boostdeck-collector-qnx','BoostDeck/libBoostDeck.so']:
+for name in ['SupraLink/supralink-collector-qnx','SupraLink/libSupraLink.so']:
     print(sha256(payload[name]).hexdigest(),name)
 print(archive_sha,archive.name)
 

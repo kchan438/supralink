@@ -20,6 +20,7 @@
 #include "value_display.h"
 #include "peak_markers.h"
 #include "home_peaks.h"
+#include "app_identity.h"
 
 namespace bmw {
 // F32 libCoreFramework.A stores the image path followed by its 24-byte buffer.
@@ -45,22 +46,22 @@ unsigned fread(void*,unsigned,unsigned,void*),fwrite(const void*,unsigned,unsign
 int fclose(void*),rename(const char*,const char*);
 }
 namespace {
-const char profilePreference[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/tire-profile";
-const char limitPreference[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/warning-limits";
-const char barPreference[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/bar-colors";
-const char barTemporary[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/bar-colors.tmp";
-const char valuePreference[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/value-display";
-const char valueTemporary[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/value-display.tmp";
-const char peakPreference[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/peak-markers";
-const char peakTemporary[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/peak-markers.tmp";
+const char profilePreference[]=SUPRALINK_APP_DIR "tire-profile";
+const char limitPreference[]=SUPRALINK_APP_DIR "warning-limits";
+const char barPreference[]=SUPRALINK_APP_DIR "bar-colors";
+const char barTemporary[]=SUPRALINK_APP_DIR "bar-colors.tmp";
+const char valuePreference[]=SUPRALINK_APP_DIR "value-display";
+const char valueTemporary[]=SUPRALINK_APP_DIR "value-display.tmp";
+const char peakPreference[]=SUPRALINK_APP_DIR "peak-markers";
+const char peakTemporary[]=SUPRALINK_APP_DIR "peak-markers.tmp";
 const unsigned poll_key=0x53554c4b;
 const unsigned sample_key=0x53554c53;
 const unsigned page_frame_key=0x53554c50;
 const unsigned acceleration_key=0x53554c47;
-char collectorPath[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/boostdeck-collector-qnx";
+char collectorPath[]=SUPRALINK_APP_DIR SUPRALINK_COLLECTOR;
 char collectorLibs[]="LD_LIBRARY_PATH=/lib:/usr/lib:/boot/lib:/opt/sys/lib";
-const char prefsTemporary[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/supralink.prefs.tmp";
-const char prefs[]="/var/opt/hmi/data/ID5/Plugins/BoostDeck/supralink.prefs";
+const char prefsTemporary[]=SUPRALINK_APP_DIR "supralink.prefs.tmp";
+const char prefs[]=SUPRALINK_APP_DIR "supralink.prefs";
 uint64_t milliseconds() {
     timespec32 t;
     if(clock_gettime(2,&t)) return 0;
@@ -425,7 +426,7 @@ class SupraLink: public bmw::PluginApp {
     static bool blinkOn(uint64_t now) { return (now/500)%2==0; }
     void warningMarkers(uint64_t now) {
         const unsigned tab=unsigned(topics.page);
-        watch.seen(tab);
+        watch.seen(tab,now);
         for(unsigned i=0;i<topics::Screen::FOOTER_TABS;++i) {
             bool blink=false;
             const unsigned band=i==tab ? 0 : watch.marker(i,now,blink);
@@ -530,8 +531,8 @@ class SupraLink: public bmw::PluginApp {
                 markedImage(3+i,resource,homepeaks::tick(homepeaks::frame(watch.peak(highest),hot)));
             else image(3+i,resource);
         }
-        // A red warning on any tab takes over the shift lights until that tab is opened.
-        if(watch.redAlert(now)) image(6,51600+(blinkOn(now)?13:15));
+        // When enabled, active or latched red alerts take priority over RPM.
+        if(preferences.alertFlashEnabled() && watch.redAlert(now)) image(6,51600+(blinkOn(now)?13:15));
         else image(6,51600+(preferences.shiftLights()?(valid(RPM) && !stale(RPM)?lights(data.value[RPM],now):0):15));
     }
     void refresh(uint64_t now) {
@@ -809,9 +810,13 @@ public:
         refresh(now);
         return true;
     }
-    bool toggleShiftLights(const bmw::Parcel&) {
-        const bool saved=preferences.toggle(DashboardPreferences::ShiftLights,prefs,prefsTemporary);
+    void shiftLightModels() {
         updateModel(3636u,preferences.shiftLights());
+        updateModel(4414u,preferences.alertFlashEnabled());
+    }
+    template<DashboardPreferences::Toggle Flag> bool toggleShiftLights(const bmw::Parcel&) {
+        const bool saved=preferences.toggle(Flag,prefs,prefsTemporary);
+        shiftLightModels();
         if(!saved) {
             trace_event("SupraLink could not save shift-light preference\n");
             return false;
@@ -1035,7 +1040,7 @@ public:
         limitText(2,"Turn to change, press to save");
         limitText(4,"Turn to change, press to save");
         preferences.load(prefs);
-        updateModel(3636u,preferences.shiftLights());
+        shiftLightModels();
         peak.setMetric(barUnit());
         updateModel(153u,preferences.fullscreen());
         typedef bmw::Delegate<bool,const EventMap&> MapHandler;
@@ -1045,8 +1050,10 @@ public:
         addHandlerWithMap(100,1,focusHandler);
         typedef bmw::Delegate<bool,const bmw::Parcel&> Handler;
         Handler h; h.m_obj=this;
-        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::toggleShiftLights>;
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::toggleShiftLights<DashboardPreferences::ShiftLights> >;
         addHandler(40,h);
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::toggleShiftLights<DashboardPreferences::AlertFlashDisabled> >;
+        addHandler(4413,h);
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::toggleFullscreen>;
         addHandler(63,h);
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::visibility>;
@@ -1108,6 +1115,7 @@ public:
         addHandler(3902,11,h);
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::optionsGroupFocus<false> >;
         addHandler(4260,1,h);  // Tire profile
+        addHandler(4410,1,h);  // Shift lights
         addHandler(3700,1,h);  // Units
         addHandler(3985,1,h);  // Color coding
         addHandler(4270,1,h);  // Developers options
@@ -1208,6 +1216,7 @@ public:
 };
 extern "C" {
 extern const char supraLinkSnapshotABI[] = SUPRALINK_SNAPSHOT_ABI;
+extern const char supraLinkShiftLightsVersion[] = "SupraLink independent shift lights v2";
 extern const char supraLinkBoostArcVersion[] = "SupraLink live boost arc v1";
-PluginAppInfo pluginAppInfo={1,"BoostDeck","owner-development",1,create_app<SupraLink>,destroy_app};
+PluginAppInfo pluginAppInfo={1,"SupraLink","owner-development",1,create_app<SupraLink>,destroy_app};
 }

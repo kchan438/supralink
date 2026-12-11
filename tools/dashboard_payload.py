@@ -23,9 +23,13 @@ def release_archive_stem(tag, component):
 
 
 DASHBOARD_FILES = (
-    "BoostDeck.manifest", "BoostDeck.xml", "BoostDeck_ALL_Images.zip",
-    "boostdeck-collector-qnx", "libBoostDeck.so",
+    "SupraLink.manifest", "SupraLink.xml", "SupraLink_ALL_Images.zip",
+    "supralink-collector-qnx", "libSupraLink.so",
 )
+# SupraLink's own connector. It must not be one the NBTApps catalogue lists as
+# taken (https://catalogue.nbtapps.com/v1/hmi-ids.json), so that SupraLink
+# installs next to BoostDeck (100) and the other add-on apps.
+DASHBOARD_CONNECTOR = "130"
 
 
 def check_arm_elf(data, file_type, name):
@@ -71,14 +75,50 @@ def required_dashboard_images(layout):
     return names
 
 
+def validate_dashboard_menu(layout):
+    title = "Sport displays+"
+    apps = layout.findall("pluginApp")
+    if len(apps) != 1 or apps[0].get("applicationType") != "VehicleInformation" or apps[0].get("text") != title:
+        raise ValueError("Expected one Sport displays+ entry under My Vehicle")
+    app = apps[0]
+    entries = app.findall("entryButton")
+    if len(entries) != 1:
+        raise ValueError("Expected one Sport displays+ entry under My Vehicle")
+
+    action_id = entries[0].get("action")
+    targets = [action.get("target") for action in app.findall("actions/hmiAction") if action.get("id") == action_id]
+    dashboard = app.find("hmiStates/hmiState[@id='100']")
+    if not action_id or targets != ["100"] or dashboard is None or dashboard.get("text") != title:
+        raise ValueError("My Vehicle entry must open the Sport displays+ dashboard")
+
+    fullscreen = dashboard.findall("optionComponents/checkbox[@action='63'][@model='153']")
+    if len(fullscreen) != 1 or fullscreen[0].get("text") != f"{title} on full screen":
+        raise ValueError("Expected the Sport displays+ fullscreen checkbox in dashboard Options")
+
+    # The plugin handles focus on state 4410 and binds each setting by action and model ID.
+    group = dashboard.find("optionComponents/button[@text='Shift lights']")
+    menu = app.find("hmiStates/hmiState[@id='4410'][@parentId='100']")
+    routes = {route.get("id") for route in app.findall("actions/hmiAction[@target='4410'][@id]")}
+    if menu is None or group is None or group.get("action") not in routes:
+        raise ValueError("Expected the Shift lights submenu in dashboard Options")
+
+    for label, action, model in (("RPM shift lights", "40", "3636"), ("Flash for red alerts", "4413", "4414")):
+        rows = menu.findall(f"components/checkbox[@text='{label}']")
+        if (len(rows) != 1 or rows[0].get("action") != action or rows[0].get("model") != model
+                or app.find(f"actions/raAction[@id='{action}']") is None
+                or app.find(f"models/raBoolModel[@id='{model}']") is None):
+            raise ValueError(f"Expected the Shift lights checkbox '{label}' with its native action and model")
+
+
 def read_dashboard_payload(directory):
     if not directory.is_dir() or {path.name for path in directory.iterdir()} != set(DASHBOARD_FILES):
         raise ValueError(f"Expected the five native dashboard files in {directory}. Run tools/build-native.sh first.")
     files = {name: (directory / name).read_bytes() for name in DASHBOARD_FILES}
-    collector = files["boostdeck-collector-qnx"]
-    check_arm_elf(collector, 2, "boostdeck-collector-qnx")
+    collector = files["supralink-collector-qnx"]
+    check_arm_elf(collector, 2, "supralink-collector-qnx")
     required = (b"/usr/lib/ldqnx.so.2\0", b"libsocket.so.3\0",
-                b"/var/opt/hmi/data/ID5/Plugins/BoostDeck/gateway-ip.txt\0",
+                b"/var/opt/hmi/data/ID5/Plugins/SupraLink/gateway-ip.txt\0",
+                b"/var/opt/hmi/data/ID5/gateway-ip.txt\0", b"169.254.21.3\0",
                 b"DSYSMOSTServer\0", b"transport: MOST", b"supralink\0",
                 b"supralink-tires\0", b"--factory-tires\0")
     if any(s not in collector for s in required) or b"ID6_FAKE_MOST" in collector:
@@ -86,25 +126,36 @@ def read_dashboard_payload(directory):
     if b"SupraLink G-meter polling collector v3" not in collector:
         raise ValueError("Rebuild the SupraLink native collector with G-meter polling before packaging")
 
-    dashboard = files["libBoostDeck.so"]
-    check_arm_elf(dashboard, 3, "libBoostDeck.so")
+    dashboard = files["libSupraLink.so"]
+    check_arm_elf(dashboard, 3, "libSupraLink.so")
     check_snapshot_pair(collector, dashboard)
     symbols = (b"--factory-tires\0", b"driving.acceleratorPedal\0",
                b"driving.brakeContact\0", b"driving.acceleration\0", b"screen_post_window",
                b"WARMED UP %s\0", b"PSI\0", b"bar\0")
     if any(symbol not in dashboard for symbol in symbols):
         raise ValueError("Rebuild the SupraLink native dashboard before packaging")
+    if b"SupraLink independent shift lights v2\0" not in dashboard:
+        raise ValueError("Rebuild the SupraLink native dashboard with independent shift lights before packaging")
     if b"SupraLink live boost arc v1\0" not in dashboard:
         raise ValueError("Rebuild the SupraLink native dashboard with live boost arc before packaging")
 
-    manifest = ElementTree.fromstring(files["BoostDeck.manifest"])
-    if manifest.tag != "plugin" or manifest.findtext("name") != "BoostDeck":
-        raise ValueError("Expected the BoostDeck plugin manifest")
-    layout = ElementTree.fromstring(files["BoostDeck.xml"])
+    if (b"/var/opt/hmi/data/ID5/Plugins/SupraLink/supralink-collector-qnx\0" not in dashboard
+            or b"/Plugins/BoostDeck/" in dashboard or b"/Plugins/BoostDeck/" in collector):
+        raise ValueError("Rebuild the SupraLink native files for their own SupraLink plugin folder")
+
+    manifest = ElementTree.fromstring(files["SupraLink.manifest"])
+    if (manifest.tag != "plugin" or manifest.findtext("name") != "SupraLink"
+            or manifest.findtext("file") != "{pluginDir}/SupraLink"
+            or manifest.findtext("config/dependencies/pluginAppConnector/id") != DASHBOARD_CONNECTOR
+            or manifest.findtext("config/parameters/DescFile") != "{pluginDir}/SupraLink.xml"
+            or manifest.findtext("config/parameters/ImageDBFile") != "{pluginDir}/SupraLink_ALL_Images.zip"):
+        raise ValueError(f"Expected the SupraLink plugin manifest with connector {DASHBOARD_CONNECTOR}")
+    layout = ElementTree.fromstring(files["SupraLink.xml"])
+    validate_dashboard_menu(layout)
     menu_labels = {widget.get("text") for widget in layout.iter()}
-    if not {"SupraLink on full screen", "Tire temperature", "Tire pressure", "Units", "Imperial", "Metric"} <= menu_labels:
+    if not {"Tire temperature", "Tire pressure", "Units", "Imperial", "Metric"} <= menu_labels:
         raise ValueError("Rebuild the SupraLink dashboard and its tire and unit settings layout before packaging")
-    image_db = files["BoostDeck_ALL_Images.zip"]
+    image_db = files["SupraLink_ALL_Images.zip"]
     if len(image_db) >= 1000 * 1024:
         raise ValueError(f"Dashboard image database must be below 1000 KiB (got {len(image_db)} bytes)")
     with ZipFile(BytesIO(image_db)) as images:

@@ -33,9 +33,9 @@ if [[ ! -r "$root/opt/hmi/ID5/lib/libAppFramework.A.so" ]]; then
   echo "Missing T24081I framework under $root. Set STAGED_ROOT in WSL to the staged firmware directory." >&2
   exit 1
 fi
-mkdir -p "$out"/{BoostDeck,obj}
+mkdir -p "$out"/{SupraLink,obj}
 cp "$base/assets/generated"/*.inc "$out/"
-cp "$base/installer/payload/BoostDeck"/{BoostDeck.xml,BoostDeck_ALL_Images.zip} "$out/BoostDeck/"
+cp "$base/installer/payload/SupraLink"/{SupraLink.xml,SupraLink_ALL_Images.zip} "$out/SupraLink/"
 python3 - "$src/supralink" "$out" <<'PY'
 from pathlib import Path
 from shlex import quote
@@ -60,6 +60,6 @@ for file in "$src/supralink/collector.c" "$src/supralink/factory_tire_worker.c" 
   "$cc" "${flags[@]}" -std=c99 -nostdinc -isystem "$("$cc" -print-resource-dir)/include" -I"$known/include" -I"$src/src" -DSUPRALINK_INSTALLER_GATEWAY -Wall -Wextra -Werror -c "$file" -o "$obj"
   objects+=("$obj")
 done
-"$ld" -m armelf --hash-style=sysv --image-base=0x100000 -z max-page-size=4096 --gc-sections -e _start --dynamic-linker /usr/lib/ldqnx.so.2 --allow-shlib-undefined -o "$out/BoostDeck/boostdeck-collector-qnx" "$crt/crt1.o" "$crt/crti.o" "$crt/crtbegin.o" "${objects[@]}" "$root/lib/libsocket.so.3" "$out/obj/libc-import.so" "$crt/crtend.o" "$crt/crtn.o"
-readelf -d "$out/BoostDeck/boostdeck-collector-qnx" | grep NEEDED
-readelf -d "$out/BoostDeck/libBoostDeck.so" | grep NEEDED
+"$ld" -m armelf --hash-style=sysv --image-base=0x100000 -z max-page-size=4096 --gc-sections -e _start --dynamic-linker /usr/lib/ldqnx.so.2 --allow-shlib-undefined -o "$out/SupraLink/supralink-collector-qnx" "$crt/crt1.o" "$crt/crti.o" "$crt/crtbegin.o" "${objects[@]}" "$root/lib/libsocket.so.3" "$out/obj/libc-import.so" "$crt/crtend.o" "$crt/crtn.o"
+readelf -d "$out/SupraLink/supralink-collector-qnx" | grep NEEDED
+readelf -d "$out/SupraLink/libSupraLink.so" | grep NEEDED
