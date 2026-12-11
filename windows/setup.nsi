@@ -41,18 +41,26 @@ Section
   ${EndIf}
   SetOutPath "$INSTDIR"
   ${If} ${IsNativeARM64}
-    File "${STAGING}\arm64\${APP_EXE}"
     File "${STAGING}\arm64\WebView2Loader.dll"
   ${Else}
-    File "${STAGING}\x64\${APP_EXE}"
     File "${STAGING}\x64\WebView2Loader.dll"
   ${EndIf}
   SetOutPath "$INSTDIR\Licenses"
   File "${STAGING}\Licenses\*"
   SetOutPath "$INSTDIR"
+  ; Publish the new executable only after all shared files are ready.
+  ${If} ${IsNativeARM64}
+    File "${STAGING}\arm64\${APP_EXE}"
+  ${Else}
+    File "${STAGING}\x64\${APP_EXE}"
+  ${EndIf}
   ClearErrors
   CreateShortCut "${SHORTCUT}" "$INSTDIR\${APP_EXE}"
   IfErrors 0 shortcut_ready
+    ; A same-version repair must keep the registered executable.
+    ${If} $2 != "${APP_EXE}"
+      Delete "$INSTDIR\${APP_EXE}"
+    ${EndIf}
     Abort "Could not create the SupraLink Start menu shortcut."
   shortcut_ready:
 

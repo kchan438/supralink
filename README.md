@@ -30,7 +30,7 @@ python tools/package-dashboard.py --release v0.1.0-beta.6 --payload installer/pa
 python tools/package-windows.py --release v0.1.0-beta.6 --payload installer/payload/BoostDeck --setup
 ```
 
-Replace the example tag with the version being published. The commands write the release-numbered files to `build/`. Each ZIP extracts into its own named folder. Local development builds can omit the tag.
+Release tags can be up to 32 characters. Replace the example tag with the version being published. The commands write the release-numbered files to `build/`. Each ZIP extracts into its own named folder. Local development builds can omit the tag.
 
 ## Credits and licenses
 

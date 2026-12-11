@@ -1,5 +1,5 @@
 """Exercise the two release commands against isolated dashboard payloads."""
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import shutil
 import subprocess
 import sys
@@ -47,6 +47,22 @@ class DashboardPackageTest(unittest.TestCase):
         with ZipFile(self.output / (stem + ".zip")) as archive:
             self.assertEqual(set(archive.namelist()),
                              {f"{stem}/payload/BoostDeck/{p.name}" for p in self.payload.iterdir()})
+
+    def test_portable_release_tag_length(self):
+        tag = "v1." + "1" * 29
+        stem = f"SupraLink-{tag}-T24081I-Installer-Windows"
+        # Explorer's Extract All adds a destination folder matching the ZIP stem.
+        downloads = PureWindowsPath("C:/Users/Example User/Downloads")
+        exe = downloads / stem / stem / "arm64" / f"SupraLinkInstaller-{tag}.exe"
+        self.assertLess(len(str(exe)), 260)
+        subprocess.run([sys.executable, str(self.tools / "package-dashboard.py"),
+                        "--payload", str(self.payload), "--release", tag], check=True)
+        for command in self.commands:
+            with self.subTest(command=command):
+                result = subprocess.run([sys.executable, str(self.tools / command),
+                                         "--release", tag + "1"], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("--release", result.stderr)
 
     def test_unpublishable_git_tags_are_rejected(self):
         for tag in ("v1..2", "v1.2.lock"):
