@@ -1,5 +1,7 @@
 # SupraLink
 
+**[Download the SupraLink Windows installer from GitHub Releases](https://github.com/kchan438/supralink/releases)**
+
 > [!WARNING]
 > **SupraLink is experimental, under active development, and still far from complete.** It’s designed specifically for the Toyota GR Supra and is confirmed working on **NBTevo_T24081I**. If you can install iDriveDeck on your head unit, you can likely install SupraLink too. Other Supra firmware versions still need verification. The installer and the NBTApps package install SupraLink on any NBT Evo iDrive 6 software with a 1280 × 480 display.
 >
