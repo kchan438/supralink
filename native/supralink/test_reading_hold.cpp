@@ -226,23 +226,52 @@ static void requestedPace() {
 
 static void checkRailPair() {
     ReadingHold hold;
-    snapshot s=packet(1000,INTAKE_PAGE);
+    double delta=0;
+    snapshot s=most(1000,INTAKE_PAGE);
     reply(hold,s,RAIL_ACTUAL,1450);
-    s=packet(1200,INTAKE_PAGE);
+    s=most(1200,INTAKE_PAGE);
     reply(hold,s,RAIL_TARGET,1600);
     uint64_t stale=hold.display(s,1200);
-    assert(hold.railPair(stale,s));
-    s=packet(2000,INTAKE_PAGE);
-    reply(hold,s,RAIL_ACTUAL,1450);
+    assert(hold.railDifference(s,stale,1200,delta) && delta==-150);
+    s=most(2000,INTAKE_PAGE);
+    reply(hold,s,RAIL_ACTUAL,1550);
     stale=hold.display(s,2000);
-    assert(!hold.railPair(stale,s)); // same values, but completion times separated by 800 ms
-    s=packet(2100,INTAKE_PAGE);
-    reply(hold,s,RAIL_TARGET,1600);
+    assert(!stale && s.value[RAIL_ACTUAL]==1550);
+    assert(hold.railDifference(s,stale,2000,delta) && delta==-150);
+    s=most(2100,INTAKE_PAGE);
+    reply(hold,s,RAIL_TARGET,1550);
     stale=hold.display(s,2100);
-    assert(hold.railPair(stale,s));
-    s=packet(2200,INTAKE_PAGE,1);
-    stale=hold.display(s,2200);
-    assert(!hold.railPair(stale,s));
+    assert(hold.railDifference(s,stale,2100,delta) && delta==0);
+
+    // Both channels keep updating, but remain too far apart for a new pair.
+    reply(hold,most(3000,INTAKE_PAGE),RAIL_ACTUAL,2000);
+    reply(hold,most(3900,INTAKE_PAGE),RAIL_TARGET,2400);
+    stale=hold.display(s,4500);
+    assert(!stale && hold.railDifference(s,stale,4500,delta) && delta==0);
+    stale=hold.display(s,4501);
+    assert(!stale && !hold.railDifference(s,stale,4501,delta));
+
+    s=most(4600,INTAKE_PAGE);
+    reply(hold,s,RAIL_ACTUAL,2300);
+    stale=hold.display(s,4600);
+    assert(hold.railDifference(s,stale,4600,delta) && delta==-100);
+    assert(!hold.railDifference(s,BIT(RAIL_TARGET),4600,delta));
+    s=most(4650,INTAKE_PAGE);
+    s.updated=BIT(RAIL_TARGET); // explicit failed read
+    hold.observe(s);
+    stale=hold.display(s,4650);
+    assert(!hold.railDifference(s,stale,4650,delta));
+    s=most(5500,INTAKE_PAGE);
+    reply(hold,s,RAIL_TARGET,2350);
+    stale=hold.display(s,5500);
+    assert(!stale && !hold.railDifference(s,stale,5500,delta));
+    reply(hold,s,RAIL_ACTUAL,2300);
+    stale=hold.display(s,5500);
+    assert(hold.railDifference(s,stale,5500,delta) && delta==-50);
+    s=most(5600,INTAKE_PAGE,1);
+    hold.observe(s);
+    stale=hold.display(s,5600);
+    assert(!hold.railDifference(s,stale,5600,delta));
 }
 
 int main() {

@@ -39,7 +39,7 @@ struct Screen {
     unsigned long lastHash, meterHash;
     bool hasFrame, force;
     bool bar;            // pressure in bar instead of PSI (set by the plugin before draw())
-    bool pairedRail, paintedRailPair;
+    Reading railDifference, paintedRailDifference;
     double boostPeakPsi, paintedBoostPeakPsi;
     int paintedUnits;    // units of the last painted frame; a change forces a repaint
     uint64_t staleChannels, paintedStale;
@@ -51,7 +51,7 @@ struct Screen {
     enum { FOOTER_TABS=G_METER_PAGE+1, FOOTER_LEFT=(WIDTH-(FOOTER_TABS*64+(FOOTER_TABS-1)*32))/2, BUTTON_PITCH=96 };
     unsigned char markers[FOOTER_TABS], paintedMarkers[FOOTER_TABS];
     Screen():page(0),direction(0),backgroundPage(0),began(0),painted(),lastHash(0),meterHash(0),hasFrame(false),force(true),
-             bar(false),pairedRail(false),paintedRailPair(false),boostPeakPsi(0),paintedBoostPeakPsi(0),paintedUnits(-1),staleChannels(0),paintedStale(0),watch(0),paintedRevision(0) {
+             bar(false),boostPeakPsi(0),paintedBoostPeakPsi(0),paintedUnits(-1),staleChannels(0),paintedStale(0),watch(0),paintedRevision(0) {
         memset(next,0,PIXELS); memset(back,0,PIXELS);
         memset(markers,0,sizeof markers); memset(paintedMarkers,0,sizeof paintedMarkers);
     }
@@ -638,7 +638,9 @@ struct Screen {
         for(unsigned ch=0;page && !changed && ch<CHANNELS;++ch)
             if((relevant & BIT(ch)) && data.value[ch]!=painted.value[ch]) changed=true;
         uint64_t comparable=page==IGNITION_PAGE && !(staleChannels&(uint64_t(63)<<CYL1)) ? comparable_cylinders(&data,now) : 0;
-        if(page==INTAKE_PAGE && (pairedRail!=paintedRailPair || boostPeakPsi!=paintedBoostPeakPsi)) changed=true;
+        if(page==INTAKE_PAGE && (railDifference.ok!=paintedRailDifference.ok ||
+           (railDifference.ok && railDifference.value!=paintedRailDifference.value) ||
+           boostPeakPsi!=paintedBoostPeakPsi)) changed=true;
         if(page==IGNITION_PAGE) {
             if(comparable!=painted.ignition.comparable ||
                (comparable && data.ignition.median!=painted.ignition.median)) changed=true;
@@ -671,7 +673,7 @@ struct Screen {
             if(bar) pressureScale();
             paintedUnits=units;
             paintedStale=stale;
-            paintedRailPair=pairedRail;
+            paintedRailDifference=railDifference;
             paintedBoostPeakPsi=boostPeakPsi;
             if(page==G_METER_PAGE) {
                 static const gm::View missing={};
@@ -679,8 +681,7 @@ struct Screen {
             } else if(page) {
                 Values values(data,comparable,stale);
                 if(page==INTAKE_PAGE) {
-                    if(pairedRail && values.r[RAIL_PRESSURE].ok && values.r[RAIL_REQUEST].ok)
-                        values.r[RAIL_ERROR]=Reading(values.r[RAIL_PRESSURE].value-values.r[RAIL_REQUEST].value,true);
+                    values.r[RAIL_ERROR]=railDifference;
                     if(watch && watch->has(drive::LOW_FUEL_MIN))
                         values.r[LOW_SIDE_MIN]=Reading(watch->peak(drive::LOW_FUEL_MIN),true);
                     if(boostPeakPsi) values.r[PEAK_BOOST]=Reading(boostPeakPsi,true);

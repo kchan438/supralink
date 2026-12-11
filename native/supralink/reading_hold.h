@@ -12,7 +12,9 @@
 // would turn STALE (and the temperatures expire to "--") between two replies,
 // and each flip repaints a whole page.
 class ReadingHold {
-    enum { MaxPeriodMs=60000 };
+    enum { MaxPeriodMs=60000, RailPairSkewMs=750, RailPairLifetimeMs=2500 };
+    uint64_t railPairOldest;
+    double railDeltaPsi;
     uint64_t at[CHANNELS], failed, lastPacket, chain;
     double value[CHANNELS];
     unsigned page, visit, link, source;
@@ -51,7 +53,7 @@ public:
 
     void clear() {
         __builtin_memset(at,0,sizeof at);
-        failed=lastPacket=chain=0;
+        failed=lastPacket=chain=railPairOldest=0;
         page=visit=link=source=0;
     }
 
@@ -86,13 +88,26 @@ public:
             at[ch]=s.time;
             value[ch]=s.value[ch];
         }
+        const uint64_t rail=BIT(RAIL_ACTUAL)|BIT(RAIL_TARGET);
+        if(!(attempts & rail)) return;
+        if((chain & rail)!=rail) {
+            railPairOldest=0;
+            return;
+        }
+        // Keep a completed comparison while the next individual read is in flight.
+        const uint64_t oldest=at[RAIL_ACTUAL]<at[RAIL_TARGET] ? at[RAIL_ACTUAL] : at[RAIL_TARGET];
+        if(s.time-oldest<=RailPairSkewMs) {
+            railPairOldest=oldest;
+            railDeltaPsi=value[RAIL_ACTUAL]-value[RAIL_TARGET];
+        }
     }
 
-    bool railPair(uint64_t stale,const snapshot& sample) const {
-        const uint64_t pair=BIT(RAIL_ACTUAL)|BIT(RAIL_TARGET);
-        if((sample.valid & ~stale & pair)!=pair) return false;
-        const uint64_t a=at[RAIL_ACTUAL], b=at[RAIL_TARGET];
-        return a && b && (a>b ? a-b : b-a)<=750;
+    bool railDifference(const snapshot& sample,uint64_t stale,uint64_t now,double& psi) const {
+        const uint64_t rail=BIT(RAIL_ACTUAL)|BIT(RAIL_TARGET);
+        if((sample.valid & ~stale & rail)!=rail || !railPairOldest ||
+           now<railPairOldest || now-railPairOldest>RailPairLifetimeMs) return false;
+        psi=railDeltaPsi;
+        return true;
     }
 
     // Apply after per-wheel source selection. Wheel eligibility and expiry are

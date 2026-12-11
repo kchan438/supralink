@@ -674,7 +674,7 @@ static void check_intake_fuel() {
     watch.observe(s);
     put(&s,LOW_FUEL,72);
     screen.boostPeakPsi=16.8;
-    screen.pairedRail=true;
+    screen.railDifference=Reading(-150,true);
     assert(screen.render(s,true,1020));
     const Slot* rail=screen.slot(INTAKE_FUEL_BAR,RAIL_PRESSURE);
     assert(rail);
@@ -683,7 +683,9 @@ static void check_intake_fuel() {
     screen.boostPeakPsi=0; // Overview peak reset with otherwise identical telemetry
     assert(screen.render(s,true,1020));
     assert(!screen.render(s,true,1020));
-    screen.pairedRail=false;
+    screen.railDifference=Reading(-125,true);
+    assert(screen.render(s,true,1021)); // a new matched difference alone repaints the footer
+    screen.railDifference=Reading();
     assert(screen.render(s,true,1021)); // same values, but timestamps no longer pair
     screen.staleChannels=BIT(RAIL_TARGET);
     assert(screen.render(s,true,1022));

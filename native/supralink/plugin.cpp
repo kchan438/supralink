@@ -451,7 +451,7 @@ class SupraLink: public bmw::PluginApp {
         image(FooterImage,topics.footerImage());
         select_tire_source(&data,&primary,&factory,now);
         topics.staleChannels=hold.display(data,now);
-        topics.pairedRail=hold.railPair(topics.staleChannels,data);
+        topics.railDifference.ok=hold.railDifference(data,topics.staleChannels,now,topics.railDifference.value);
         topics.boostPeakPsi=peak.value;
         topics.bar=barUnit();
         if(valid(BOOST)) {
