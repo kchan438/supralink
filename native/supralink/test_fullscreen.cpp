@@ -394,6 +394,10 @@ int main() {
     touch(100,5,500,240); touch(102,5,630,245); assert(v.swipePage(0)==0);
     touch(100,5,500,240); touch(102,5,370,245); assert(v.swipePage(3)==4);
     touch(100,5,500,240); touch(102,5,370,245); assert(v.swipePage(4)==4); // G Meter is last
+    // With Head unit stats shown the plugin passes the longer page list.
+    touch(100,5,500,240); touch(102,5,370,245); assert(v.swipePage(4,5)==5);
+    touch(100,5,500,240); touch(102,5,370,245); assert(v.swipePage(5,5)==5);
+    touch(100,5,500,240); touch(102,5,630,245); assert(v.swipePage(5,5)==4);
     touch(100,5,500,240); touch(102,5,630,245); assert(v.swipePage(4)==3);
     touch(100,5,500,240); touch(102,5,505,242); assert(v.swipePage(2)==2);
     touch(100,5,500,240); touch(102,5,550,330); assert(v.swipePage(2)==2);

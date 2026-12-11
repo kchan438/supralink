@@ -170,7 +170,8 @@ public:
     View():lib(0),context(0),window(0),event(0),contacts(0),finger(-1),startX(0),startY(0),startPage(0),dirty(false),pointerHeld(false),seenTouch(false) {}
     bool active() const { return window!=0; }
     bool visible() const { return display.shown(); }
-    int swipePage(int page) {
+    // last: the final page of the list, Head unit stats when Options shows it.
+    int swipePage(int page,int last=G_METER_PAGE) {
         // Only our visible window's queue. Leave time for telemetry on busy frames.
         for(int i=0;event && i<32;++i) {
             int type,id,point[2];
@@ -205,7 +206,7 @@ public:
                 int dx=point[0]-startX, dy=point[1]-startY;
                 int distance=dx<0?-dx:dx, vertical=dy<0?-dy:dy;
                 if(distance>=40 && distance>vertical*2) {
-                    if(dx<0 && page<G_METER_PAGE) ++page;
+                    if(dx<0 && page<last) ++page;
                     if(dx>0 && page>0) --page;
                 }
             }

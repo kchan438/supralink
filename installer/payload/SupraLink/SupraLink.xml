@@ -27,12 +27,21 @@
       <raAction id="56" />
       <hmiAction id="4411" target="4410" />
       <raAction id="4413" />
+      <hmiAction id="4441" target="4440" />
+      <raAction id="4452" />
+      <raAction id="4455" />
+      <raAction id="4453" />
+      <raAction id="4456" />
+      <raAction id="4454" />
+      <raAction id="4457" />
+      <raAction id="4458" />
       <raAction id="63" />
       <raAction id="2480" />
       <raAction id="2481" />
       <raAction id="2482" />
       <raAction id="2483" />
       <raAction id="2484" />
+      <raAction id="2485" />
       <raAction id="4020" />
       <raAction id="4040" />
       <raAction id="4021" />
@@ -95,6 +104,8 @@
       <raAction id="3977" />
       <raAction id="3978" />
       <raAction id="3984" />
+      <raAction id="4472" />
+      <raAction id="57" />
     </actions>
     <models>
       <raBoolModel id="3636" />
@@ -102,6 +113,11 @@
       <raPreviewModel id="4390" modelType="StatePreview" previewState="4391" />
       <raBoolModel id="4414" />
       <raPreviewModel id="4430" modelType="StatePreview" previewState="4431" />
+      <raPreviewModel id="4460" modelType="StatePreview" previewState="4461" />
+      <raGaugeModel id="4448" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4449" increment="1" min="0" max="65534" value="32767" />
+      <raGaugeModel id="4450" increment="1" min="0" max="65534" value="32767" />
+      <raDataModel id="4444" modelType="Richtext" />
       <raImageModel id="77" />
       <raImageModel id="79" />
       <raImageModel id="80" />
@@ -192,6 +208,8 @@
       <raPreviewModel id="4240" modelType="StatePreview" previewState="4241" />
       <raPreviewModel id="4250" modelType="StatePreview" previewState="4251" />
       <raBoolModel id="3635" />
+      <raBoolModel id="4471" />
+      <raPreviewModel id="4480" modelType="StatePreview" previewState="4481" />
     </models>
     <events>
       <focusEvent id="4401" targetModel="4400" />
@@ -200,19 +218,20 @@
       <focusEvent id="2502" target="352" />
       <focusEvent id="2503" target="353" />
       <focusEvent id="2504" target="354" />
+      <focusEvent id="2505" target="355" />
     </events>
     <hmiStates>
       <hmiState id="100" text="SupraLink" disableCursorLink="true">
         <optionComponents>
-          <button id="4262" action="4261" text="Tire profile" previewModel="4300" />
-          <button id="4412" action="4411" text="Shift lights" previewModel="4420" />
           <checkbox id="302" action="63" model="153" text="SupraLink on full screen" />
           <button id="3711" action="3710" text="Units" />
           <button id="3987" action="3986" text="Color coding" previewModel="4200" />
           <checkbox id="3983" action="3984" model="3635" text="Peak markers" />
-          <button id="4272" action="4271" text="Developers options" previewModel="4330" />
-          <button id="3911" action="3910" text="Warning limits" />
           <button id="3912" action="3913" text="Reset peak values" />
+          <button id="3911" action="3910" text="Warning limits" />
+          <button id="4262" action="4261" text="Tire profile" previewModel="4300" />
+          <button id="4412" action="4411" text="Shift lights" previewModel="4420" />
+          <button id="4272" action="4271" text="Developers options" previewModel="4330" />
         </optionComponents>
         <components>
           <image id="217" model="77">
@@ -610,6 +629,16 @@
               <property id="25" value="1" />
             </properties>
           </button>
+          <button id="355" action="57" selectAction="2485" text=" ">
+            <properties>
+              <property id="20" value="802" />
+              <property id="21" value="413" />
+              <property id="9" value="96" />
+              <property id="10" value="46" />
+              <property id="25" value="1" />
+              <property id="3" value="false" />
+            </properties>
+          </button>
           <button id="320" action="47" text=" ">
             <properties>
               <property id="20" value="24" />
@@ -724,6 +753,7 @@
       <hmiState id="4410" parentId="100" text="Shift lights">
         <components>
           <checkbox id="300" action="40" model="3636" text="RPM shift lights" previewModel="4390" />
+          <button id="4442" action="4441" text="Shift points" previewModel="4460" />
           <checkbox id="4415" action="4413" model="4414" text="Flash for red alerts" previewModel="4430" />
         </components>
       </hmiState>
@@ -731,7 +761,8 @@
         <components>
           <label id="4392" text="Show the RPM lights" />
           <label id="4393" text="as engine speed" />
-          <label id="4394" text="nears 6,500 RPM." />
+          <label id="4394" text="nears the RPM set" />
+          <label id="4395" text="in Shift points." />
         </components>
       </hmiState>
       <hmiState id="4431" text="Flash for red alerts">
@@ -740,6 +771,22 @@
           <label id="4433" text="while active or" />
           <label id="4434" text="until a past alert" />
           <label id="4435" text="has been viewed." />
+        </components>
+      </hmiState>
+      <hmiState id="4461" text="Shift points">
+        <components>
+          <label id="4462" text="Set where the lights" />
+          <label id="4463" text="start, turn all red" />
+          <label id="4464" text="and flash." />
+        </components>
+      </hmiState>
+      <hmiState id="4440" parentId="4410" text="Shift points">
+        <components>
+          <label id="4443" model="4444" />
+          <gauge id="4445" text="Lights from" model="4448" changeAction="4452" action="4455" />
+          <gauge id="4446" text="Red from" model="4449" changeAction="4453" action="4456" />
+          <gauge id="4447" text="Flash from" model="4450" changeAction="4454" action="4457" />
+          <button id="4451" action="4458" text="Restore defaults" />
         </components>
       </hmiState>
       <hmiState id="4260" parentId="100" text="Tire profile">
@@ -817,14 +864,16 @@
       </hmiState>
       <hmiState id="4270" parentId="100" text="Developers options">
         <components>
-          <checkbox id="3979" action="3981" model="3633" text="Show STALE" previewModel="4340" />
           <button id="4152" action="4151" text="Diagnostic connection" previewModel="4350" />
+          <checkbox id="3979" action="3981" model="3633" text="Show STALE" previewModel="4340" />
+          <checkbox id="4470" action="4472" model="4471" text="Show head unit stats" previewModel="4480" />
         </components>
       </hmiState>
       <hmiState id="4331" text="Developers options">
         <components>
-          <label id="4332" text="Set the data source" />
-          <label id="4333" text="and stale indicator." />
+          <label id="4332" text="Set the data source," />
+          <label id="4333" text="stale indicator and" />
+          <label id="4334" text="head unit stats." />
         </components>
       </hmiState>
       <hmiState id="4341" text="Show STALE">
@@ -948,6 +997,14 @@
           <label id="4252" text="Light the active" />
           <label id="4253" text="zone and dim the" />
           <label id="4254" text="other zones." />
+        </components>
+      </hmiState>
+      <hmiState id="4481" text="Show head unit stats">
+        <components>
+          <label id="4482" text="Add a page with" />
+          <label id="4483" text="CPU, memory, storage" />
+          <label id="4484" text="and network figures" />
+          <label id="4485" text="of the head unit." />
         </components>
       </hmiState>
     </hmiStates>

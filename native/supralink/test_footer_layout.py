@@ -54,8 +54,8 @@ class FooterLayoutTest(unittest.TestCase):
         opener = self.app.find(f"actions/hmiAction[@id='{group.get('action')}']")
         developers = self.app.find(f"hmiStates/hmiState[@id='{opener.get('target')}']")
         self.assertEqual(developers.get("parentId"), "100")
-        self.assertEqual([item.get("text") for item in developers.find("components")],
-                         ["Show STALE", "Diagnostic connection"])
+        self.assertEqual([item.get("text") for item in developers.find("components")][:2],
+                         ["Diagnostic connection", "Show STALE"])
         button = developers.find("components/button[@text='Diagnostic connection']")
         action = self.app.find(f"actions/hmiAction[@id='{button.get('action')}']")
         menu = self.app.find(f"hmiStates/hmiState[@id='{action.get('target')}']")
@@ -85,8 +85,8 @@ class FooterLayoutTest(unittest.TestCase):
 
     def test_tire_developer_and_shift_options_have_focused_help(self):
         controls = ("Tire profile", "Tire temperature", "Tire pressure", "Developers options",
-                    "Show STALE", "Diagnostic connection", "Auto", "MOST only", "ENET only", "Shift lights",
-                    "RPM shift lights", "Flash for red alerts")
+                    "Show STALE", "Show head unit stats", "Diagnostic connection", "Auto", "MOST only", "ENET only", "Shift lights",
+                    "RPM shift lights", "Shift points", "Flash for red alerts")
         previews = set()
         for name in controls:
             with self.subTest(name=name):
@@ -114,7 +114,7 @@ class FooterLayoutTest(unittest.TestCase):
 
     def test_rotation_dispatches_selection_separately_from_a_press(self):
         actions = {a.get("id") for a in self.app.findall("actions/raAction")}
-        for page in range(5):
+        for page in range(6):
             with self.subTest(page=page):
                 button = self.app.find(f"hmiStates/hmiState[@id='100']/components/button[@id='{350 + page}']")
                 selection = button.get("selectAction")
@@ -126,18 +126,25 @@ class FooterLayoutTest(unittest.TestCase):
         buttons = self.app.findall("hmiStates/hmiState[@id='100']/components/button")
         targets = [button for button in buttons if button.find(
             "properties/property[@id='2'][@value='false']") is None]
-        self.assertEqual([int(button.get("id")) for button in targets], list(range(350, 355)))
+        self.assertEqual([int(button.get("id")) for button in targets], list(range(350, 356)))
         for i, button in enumerate(targets):
             with self.subTest(page=i):
                 props = {int(prop.get("id")): prop.get("value")
                          for prop in button.findall("properties/property")}
-                self.assertEqual(int(button.get("action")), (48, 49, 51, 52, 54)[i])
+                self.assertEqual(int(button.get("action")), (48, 49, 51, 52, 54, 57)[i])
                 self.assertEqual(props[25], "1")
                 rect = tuple(int(props[key]) for key in (20, 21, 9, 10))
-                self.assertEqual(rect, (370 + 96*i, 413, 96, 46))
+                # Head unit stats starts hidden in its six-tab slot; plugin.cpp
+                # shows it and moves the five tabs when the option is on.
+                if i < 5:
+                    self.assertEqual(rect, (370 + 96*i, 413, 96, 46))
+                    self.assertNotIn(3, props)
+                else:
+                    self.assertEqual(rect, (322 + 96*i, 413, 96, 46))
+                    self.assertEqual(props[3], "false")
 
     def test_focus_events_target_each_page_button(self):
-        for page, action in enumerate((48,49,51,52,54)):
+        for page, action in enumerate((48,49,51,52,54,57)):
             with self.subTest(page=page):
                 event = self.app.find(f"events/focusEvent[@id='{2500 + page}']")
                 self.assertIsNotNone(event)

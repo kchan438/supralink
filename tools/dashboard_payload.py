@@ -50,6 +50,7 @@ def required_dashboard_images(layout):
         (51400, 44), (51600, 16),  # temperature bars and shift lights
         (51450, 44), (51500, 44),  # temperature bars for the other Bar colors modes
         (51900, 5), (52000, 5),    # tire colors and selected footer tab
+        (52010, 6),                # footer tabs with Head unit stats shown
         (53000, 299), (53300, 299),  # pedal bars
     )
     ids = {5100, 5101}            # imperial and metric Overview faces
@@ -93,6 +94,14 @@ def validate_dashboard_menu(layout):
                 or app.find(f"actions/raAction[@id='{action}']") is None
                 or app.find(f"models/raBoolModel[@id='{model}']") is None):
             raise ValueError(f"Expected the Shift lights checkbox '{label}' with its native action and model")
+
+    # head_unit_stats.h: the option in Developers options, and the hidden sixth tab it shows.
+    stats = app.findall("hmiStates/hmiState[@id='4270'][@parentId='100']/components/checkbox[@text='Show head unit stats']")
+    tab = dashboard.find("components/button[@id='355']")
+    if (len(stats) != 1 or stats[0].get("action") != "4472" or stats[0].get("model") != "4471"
+            or app.find("actions/raAction[@id='4472']") is None or app.find("models/raBoolModel[@id='4471']") is None
+            or tab is None or tab.get("action") != "57" or app.find("actions/raAction[@id='57']") is None):
+        raise ValueError("Expected the Show head unit stats checkbox and the Head unit stats tab")
 
 
 def read_dashboard_payload(directory):

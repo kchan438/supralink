@@ -179,9 +179,4 @@ static inline int wheel(const unsigned char *d,unsigned n,struct wheel_values *v
     if(values->has_temperature) values->celsius=(int)d[7]-50;
     return values->has_pressure || values->has_temperature ? (int)corner : -1;
 }
-static inline int lights(double rpm,uint64_t now) {
-    if(rpm>=6500) return (now/250)%2 ? 13 : 14;
-    if(rpm<=4500) return 0;
-    return (int)((rpm-4500)*12/2000);
-}
 #endif

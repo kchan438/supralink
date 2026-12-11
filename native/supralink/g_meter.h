@@ -5,7 +5,8 @@
 namespace gm {
 
 enum Direction { Left, Right, Brake, Accel };
-enum { GapMs=250, HoldMs=1000, PairMs=50, TrailMs=1800, TrailCapacity=32 };
+// Sectors: the reach area keeps the highest g in each 5 degree direction.
+enum { GapMs=250, HoldMs=1000, PairMs=50, Sectors=72, QuarterSectors=Sectors/4 };
 
 struct Value {
     bool valid;
@@ -20,10 +21,56 @@ struct Point {
 struct View {
     Value lateral,longitudinal,pressure,rpm,lastPressure,lastRpm;
     int lastSide;
-    Point peak[4],trail[TrailCapacity];
-    unsigned trailCount;
-    Value held[4];
+    // held: the 1 s sustained g per direction. extreme: the highest lateral
+    // and longitudinal g of the drive, combined: the highest total g.
+    Value held[4],extreme[4],combined;
+    // The highest total g reached in each sector, 0 where none was. Sector k
+    // spans k*5 to (k+1)*5 degrees from Right towards Accel.
+    float reach[Sectors];
 };
+
+// The length of (x,y) without a libm import: Newton steps on the square of
+// the vector scaled to its larger component, whose root lies in [1,1.42].
+inline double length(double x,double y) {
+    const double ax=x<0?-x:x, ay=y<0?-y:y, largest=ax>ay?ax:ay;
+    if(!(largest>0)) return 0;
+    const double u=ax/largest, v=ay/largest, square=u*u+v*v;
+    double root=1.2;
+    for(unsigned i=0;i<5;++i) root=(root+square/root)*.5;
+    return largest*root;
+}
+// cos((j+.5)*5 degrees): the sector centres of one quarter turn. The sine is
+// the same table read backwards.
+static const double SectorCentre[QuarterSectors]={
+    .99904822,.99144486,.97629601,.95371695,.92387953,.88701083,.84339145,.79335334,.73727734,
+    .67559021,.60876143,.53729961,.46174861,.38268343,.30070580,.21643961,.13052619,.04361939};
+// tan(j*5 degrees) for j=1..17: the sector edges of one quarter turn.
+static const double SectorEdge[QuarterSectors-1]={
+    .08748866,.17632698,.26794919,.36397023,.46630766,.57735027,.70020754,.83909963,1,
+    1.19175359,1.42814801,1.73205081,2.14450692,2.74747742,3.73205081,5.67128182,11.4300523};
+// The sector of a non-zero vector: turn it into the first quarter, then count
+// the edges at or below its angle.
+inline unsigned sector(double x,double y) {
+    unsigned quarter=0;
+    double u=x,v=y;
+    if(u<=0 && v>0) { quarter=1; u=y; v=-x; }
+    else if(u<0 && v<=0) { quarter=2; u=-x; v=-y; }
+    else if(u>=0 && v<0) { quarter=3; u=-y; v=x; }
+    unsigned j=0;
+    while(j<QuarterSectors-1 && v>=u*SectorEdge[j]) ++j;
+    return quarter*QuarterSectors+j;
+}
+// The unit vector through the centre of sector k.
+inline void direction(unsigned k,double& x,double& y) {
+    const unsigned j=k%QuarterSectors;
+    const double c=SectorCentre[j], s=SectorCentre[QuarterSectors-1-j];
+    switch((k/QuarterSectors)%4) {
+    case 0: x=c; y=s; break;
+    case 1: x=-s; y=c; break;
+    case 2: x=-c; y=-s; break;
+    default: x=s; y=-c; break;
+    }
+}
 
 struct TimedValue {
     uint64_t time;
@@ -89,11 +136,11 @@ private:
         bool qualified;
         Coverage running,confirmed;
     } turn;
-    struct TrailSample { uint64_t time; Point point; };
-    TrailSample trail[TrailCapacity];
-    unsigned trailHead,trailCount;
-    Point peaks[4];
-    Value held[4],lastPressure,lastRpm;
+    float reach[Sectors];
+    Value held[4],extreme[4],combined,lastPressure,lastRpm;
+    // The last valid sample, for sweeping the sectors between it and the next.
+    Point previous;
+    uint64_t previousTime;
     int lastSide;
     TimedValue lat,lon,psi,rpm;
     AxisHistory latHistory,lonHistory;
@@ -171,13 +218,35 @@ private:
         event(i)=e; ++eventCount;
         flush(e.time);
     }
+    static void raise(Value& v,double n) { if(n>0 && (!v.valid || n>v.value)) v.set(n); }
+    void extend(unsigned k,double g) { if(g>reach[k]) reach[k]=float(g); }
+    // Between two samples the g moved along a line. Each sector the line
+    // crosses on the way from p to q reaches the point where the line meets
+    // the sector's centre ray, so a quick swing leaves no notch in the area.
+    void sweep(const Point& p,double qx,double qy) {
+        const unsigned from=sector(p.lat,p.lon), to=sector(qx,qy);
+        const double ex=qx-p.lat, ey=qy-p.lon;
+        const int step=p.lat*qy-p.lon*qx>0?1:Sectors-1;
+        for(unsigned k=(from+step)%Sectors, n=0;k!=to && n<Sectors/2;k=(k+step)%Sectors, ++n) {
+            double dx,dy;
+            direction(k,dx,dy);
+            const double denominator=dx*ey-dy*ex;
+            if(denominator>-1e-9 && denominator<1e-9) continue;
+            const double r=(p.lat*ey-p.lon*ex)/denominator, along=(p.lat*dy-p.lon*dx)/denominator;
+            if(r>0 && along>=0 && along<=1) extend(k,r);
+        }
+    }
     void recordPoint(uint64_t t,double x,double y) {
-        const unsigned q=(x>=0?1u:0u)+(y>=0?2u:0u);
-        Point& peak=peaks[q];
-        if((x!=0 || y!=0) && (!peak.valid || x*x+y*y>peak.lat*peak.lat+peak.lon*peak.lon)) peak.set(x,y);
-        if(trailCount==TrailCapacity) { trailHead=(trailHead+1)%TrailCapacity; --trailCount; }
-        TrailSample& s=trail[(trailHead+trailCount++)%TrailCapacity];
-        s.time=t; s.point.set(x,y);
+        raise(extreme[Left],-x); raise(extreme[Right],x);
+        raise(extreme[Brake],-y); raise(extreme[Accel],y);
+        const double g=length(x,y);
+        if(g>0) {
+            raise(combined,g);
+            extend(sector(x,y),g);
+            if(previous.valid && t-previousTime<=GapMs && (previous.lat!=0 || previous.lon!=0))
+                sweep(previous,x,y);
+        }
+        previous.set(x,y); previousTime=t;
     }
 
 public:
@@ -187,17 +256,22 @@ public:
         flush(0,true);
         turn=Turn(); haveEngine=haveG=processed=false;
         psi=TimedValue(); rpm=TimedValue(); lat=TimedValue(); lon=TimedValue();
-        trailHead=trailCount=0; latHistory.clear(); lonHistory.clear();
+        previous=Point(); latHistory.clear(); lonHistory.clear();
+    }
+    // A new drive: the reach area, the extremes and the sustained g start over.
+    void resetPeaks() {
+        __builtin_memset(reach,0,sizeof reach);
+        for(unsigned i=0;i<4;++i) { held[i]=Value(); extreme[i]=Value(); }
+        combined=Value(); previous=Point();
     }
     void acceleration(uint64_t t,bool xValid,double x,bool yValid,double y) {
         if(haveG && t<lat.time) return;
-        if(haveG && t-lat.time>GapMs) trailCount=0;
         haveG=true;
         xValid=xValid && __builtin_isfinite(x); yValid=yValid && __builtin_isfinite(y);
         lat.update(t,xValid,x); lon.update(t,yValid,y);
         if(xValid) latHistory.observe(t,x,held[Left],held[Right]); else latHistory.clear();
         if(yValid) lonHistory.observe(t,y,held[Brake],held[Accel]); else lonHistory.clear();
-        if(xValid && yValid) recordPoint(t,x,y); else trailCount=0;
+        if(xValid && yValid) recordPoint(t,x,y); else previous=Point();
         Event e={t,0,x,0,true,xValid,false}; queue(e);
     }
     void engine(uint64_t t,bool rpmUpdated,bool rpmValid,double speed,
@@ -219,13 +293,9 @@ public:
         if(psi.fresh(now,GapMs)) out.pressure=psi.reading;
         if(rpm.fresh(now,GapMs)) out.rpm=rpm.reading;
         out.lastSide=lastSide; out.lastPressure=lastPressure; out.lastRpm=lastRpm;
-        for(unsigned i=0;i<4;++i) { out.peak[i]=peaks[i]; out.held[i]=held[i]; }
-        if(out.lateral.valid && out.longitudinal.valid) {
-            for(unsigned i=0;i<trailCount;++i) {
-                const TrailSample& s=trail[(trailHead+i)%TrailCapacity];
-                if(now>=s.time && now-s.time<=TrailMs) out.trail[out.trailCount++]=s.point;
-            }
-        }
+        for(unsigned i=0;i<4;++i) { out.held[i]=held[i]; out.extreme[i]=extreme[i]; }
+        out.combined=combined;
+        __builtin_memcpy(out.reach,reach,sizeof reach);
     }
 };
 }
