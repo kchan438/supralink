@@ -46,7 +46,7 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
     out.mkdir(parents=True, exist_ok=True)
     fonts = {s: ImageFont.truetype(font, s) for s in (13,16,18,20,24,30)}
     tree = ET.ElementTree(ET.Element("pluginApps"))
-    app = ET.SubElement(tree.getroot(), "pluginApp", applicationType="VehicleInformation", applicationWeight="210", text="Sport displays+")
+    app = ET.SubElement(tree.getroot(), "pluginApp", applicationType="VehicleInformation", applicationWeight="210", text="SupraLink")
     entry = ET.SubElement(app,"entryButton",id="1",action="10",previewModel="154")
     ET.SubElement(ET.SubElement(entry,"properties"),"property",id="23",value="2")
     actions = ET.SubElement(app,"actions")
