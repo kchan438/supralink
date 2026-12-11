@@ -13,6 +13,30 @@ SupraLink is a native five-page telemetry dashboard for the Toyota GR Supra with
 
 After installation, select **My Vehicle → Sport displays+** to open the dashboard. SupraLink is the project name. **Sport displays+** is its vehicle-neutral menu label. Older dashboard releases appear under **My Vehicle → SupraLink**.
 
+## Dashboard screenshots
+
+The five pages appear in footer order below. All show simulated telemetry. Overview was captured in the iDrive emulator. The four detail pages were captured from SupraLink's fullscreen renderer.
+
+### Overview
+
+![Boost dial, pedal bars, air-fuel ratio, oil pressure, temperatures and readings for all four tires](docs/screenshots/overview.png)
+
+### Oil & Cooling
+
+![Oil pressure and its margin above the calculated minimum, alongside coolant temperature, radiator fan request and turbo pump speed](docs/screenshots/oil-and-cooling.png)
+
+### Intake
+
+![Intake air at 148 °F and outside air at 72 °F, with a 76 °F difference and 14.2 PSI of manifold pressure](docs/screenshots/intake.png)
+
+### Ignition
+
+![Ignition angles for all six cylinders, with each cylinder's deviation from the median and overall engine timing](docs/screenshots/ignition.png)
+
+### G-meter
+
+![Lateral and longitudinal acceleration on a G-meter plot, alongside oil pressure and engine speed for the last completed turn](docs/screenshots/g-meter.png)
+
 ## Windows installer
 
 Download **SupraLink-Setup-Windows.exe** from [GitHub Releases](https://github.com/kchan438/supralink/releases). Run setup once, then open **SupraLink Installer** from Start. Choose a dashboard release and download it before going to the car. The app uses the Microsoft Edge WebView2 Evergreen Runtime on Windows x64 and ARM64. Follow the [installation guide](windows/README.md), including the [parked compatibility check](windows/README.md#check-compatibility-before-installing), before installing on the car.
