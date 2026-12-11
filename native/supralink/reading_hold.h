@@ -24,7 +24,11 @@ class ReadingHold {
     // switch between HSFZ and MOST changes the timing completely.
     unsigned period[LAST_PAGE+1][CHANNELS], periodSource;
 
-    unsigned requestedPeriod(const scalar& r) const {
+    unsigned freshnessPeriod(const scalar& r) const {
+        // Rail reads can arrive in bursts. Keep the original freshness window
+        // between successful reads; an explicit failure still marks the input stale.
+        if(page==INTAKE_PAGE && (r.channel==RAIL_ACTUAL || r.channel==RAIL_TARGET))
+            return source ? 1500 : 500;
         return page_interval(page,&r,0)*transport_interval_scale(page,r.channel,source!=0);
     }
     static bool fast(unsigned ch) { return ch==RPM || ch==BOOST || ch==PRESSURE; }
@@ -38,7 +42,7 @@ class ReadingHold {
     // at most. A run of slower replies can still raise the estimate.
     void learn(const scalar& r,uint64_t gap) {
         unsigned& p=period[page][r.channel];
-        const unsigned ceiling=p ? 2*p : expiry(r,requestedPeriod(r));
+        const unsigned ceiling=p ? 2*p : expiry(r,freshnessPeriod(r));
         if(gap<1) gap=1;
         if(gap>MaxPeriodMs) gap=MaxPeriodMs;
         if(gap>ceiling) gap=ceiling;
@@ -119,8 +123,8 @@ public:
             const scalar& r=channels[i];
             const unsigned ch=r.channel;
             const uint64_t bit=BIT(ch);
-            // The poll period the collector uses for this page and link.
-            const unsigned asked=requestedPeriod(r);
+            // The minimum period used for freshness on this page and link.
+            const unsigned asked=freshnessPeriod(r);
             const unsigned measured=page<=LAST_PAGE ? period[page][ch] : 0;
             const unsigned interval=measured>asked ? measured : asked;
             // Allow half a poll period for scheduling, with 250 ms of jitter

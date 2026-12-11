@@ -15,6 +15,10 @@ int main(void) {
     double decoded;
     for(unsigned i=0;i<sizeof channels/sizeof channels[0];++i) {
         const struct scalar *r=channels+i;
+        if(r->channel==RAIL_ACTUAL || r->channel==RAIL_TARGET) {
+            for(int most=0;most<=1;++most)
+                assert(page_interval(INTAKE_PAGE,r,0)*transport_interval_scale(INTAKE_PAGE,r->channel,most)==250);
+        }
         if(r->channel==TURBO_PUMP_ACTUAL || r->channel==TURBO_PUMP_CURRENT) {
             block[5]=0; block[2]=255;
             assert(!scalar_value(r,block,12,&decoded));

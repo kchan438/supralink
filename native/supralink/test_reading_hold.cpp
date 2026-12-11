@@ -274,8 +274,21 @@ static void checkRailPair() {
     assert(!hold.railDifference(s,stale,5600,delta));
 }
 
+static void railPollingGap() {
+    ReadingHold railHold;
+    double delta=0;
+    for(unsigned t=1000;t<=2000;t+=250) {
+        reply(railHold,most(t,INTAKE_PAGE),RAIL_ACTUAL,1450);
+        reply(railHold,most(t+30,INTAKE_PAGE),RAIL_TARGET,1600);
+    }
+    snapshot rail=most(2030,INTAKE_PAGE);
+    uint64_t stale=railHold.display(rail,2900);
+    assert(railHold.railDifference(rail,stale,2900,delta) && delta==-150);
+}
+
 int main() {
     checkRailPair();
+    railPollingGap();
     checkOil(0); checkOil(1);
     lifecycle();
     slowAndPartialTires();

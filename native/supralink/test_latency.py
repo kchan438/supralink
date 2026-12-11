@@ -17,6 +17,7 @@ from test_replay import EXCHANGE_OFFSET, IGNITION_OFFSET, CYLINDER_GROUP, EXCHAN
 SIGNALS = {
     "boost": (0, "224205"), "rpm": (1, "224807"), "pedal": (2, "225545"),
     "oil": (18, "224436"), "manifold": (24, "224a2d"),
+    "rail_actual": (39, "225658"), "rail_target": (40, "2256c1"),
     **{f"ign{i}": (25 + i, req) for i, req in enumerate(
         ("224a49", "224a4a", "224a4c", "224a4d", "224a4e", "224a4f",
          "225624", "2259fa", "2259fd"))},
@@ -358,10 +359,13 @@ if __name__ == "__main__":
                     limit = 60 if separate_reads or args.reply_ms > 10 else 40
                     overview = dict.fromkeys(("boost", "rpm", "oil"), limit)
                 oil_rpm_limit = 55 if separate_reads and args.reply_ms > 10 else 40
+                # Separate rail reads share the link with reserved manifold turns.
+                # Allow one extra 250 ms period at p95 on that path.
+                rail_limit = 500 if separate_reads else 350
                 for page, limits in ((0, overview),
                                      (1, {"rpm": oil_rpm_limit, "oil": 90}),
                                      (4, {"rpm": oil_rpm_limit, "oil": 90}),
-                                     (2, {"manifold": 45}),
+                                     (2, {"manifold": 45, "rail_actual": rail_limit, "rail_target": rail_limit}),
                                      (3, {f"ign{i}": 240 for i in range(9)})):
                     results, acknowledged = measure(child, page, limits)
                     print(f"page {page} p95 change intervals (ms): {results}", flush=True)

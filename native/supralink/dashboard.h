@@ -103,7 +103,10 @@ static inline unsigned page_interval(unsigned page, const struct scalar *r,int g
  * hold most of that link, so there they wait four times as long and engine
  * speed and oil pressure keep about half of the link. */
 static inline unsigned transport_interval_scale(unsigned page,unsigned ch,int on_most) {
-    if(on_most && page==INTAKE_PAGE) return 3;
+    if(on_most && page==INTAKE_PAGE) {
+        if(ch==RAIL_ACTUAL || ch==RAIL_TARGET) return 1;
+        return 3;
+    }
     return on_most && page==OIL_PAGE && (COOLING_BITS & BIT(ch)) ? 4 : 1;
 }
 /* supra-can origin/main 351aeee: config/pids.json, diagnostic_readings.json.
@@ -138,8 +141,8 @@ static const struct scalar channels[] = {
     /* Definitions and widths also used by supra-can. These are read-only candidates
      * on the head-unit transports; a rejected or implausible read stays unavailable. */
     {PRE_THROTTLE,0x12,0x22,0x59d4,2,2000},
-    {RAIL_ACTUAL,0x12,0x22,0x5658,2,500},
-    {RAIL_TARGET,0x12,0x22,0x56c1,2,500},
+    {RAIL_ACTUAL,0x12,0x22,0x5658,2,250},
+    {RAIL_TARGET,0x12,0x22,0x56c1,2,250},
     {LOW_FUEL,0x12,0x22,0x5463,2,750},
     {FUEL_TEMP,0x12,0x22,0x4ad5,1,2500}
 };
