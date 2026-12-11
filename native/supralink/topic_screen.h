@@ -8,6 +8,7 @@ extern "C" int snprintf(char*,__SIZE_TYPE__,const char*,...);
 #include "bar_colors.h"
 #include "value_display.h"
 #include "peak_markers.h"
+#include "head_unit_stats.h"
 namespace topics {
 enum { WIDTH=1172, HEIGHT=400, PIXELS=WIDTH*HEIGHT };
 enum PageMotion { Slide, Immediate };
@@ -41,11 +42,18 @@ struct Screen {
     // band to draw above each footer tab now, 0 for none.
     const drive::Watch* watch;
     unsigned paintedRevision;
-    // Footer tabs: footer_layout.py places the buttons BUTTON_PITCH apart.
+    // Footer tabs: footer_layout.py places the buttons BUTTON_PITCH apart,
+    // centred: FOOTER_TABS of them, or one more with Head unit stats shown.
     enum { FOOTER_TABS=G_METER_PAGE+1, FOOTER_LEFT=(WIDTH-(FOOTER_TABS*64+(FOOTER_TABS-1)*32))/2, BUTTON_PITCH=96 };
-    unsigned char markers[FOOTER_TABS], paintedMarkers[FOOTER_TABS];
+    unsigned char markers[hustats::MAX_TABS], paintedMarkers[hustats::MAX_TABS];
+    int tabs, paintedTabs;
+    // Head unit stats (set by the plugin): what the page shows.
+    const hustats::View* stats;
+    unsigned long statsHash;
+    int footerLeft() const { return (WIDTH-(tabs*64+(tabs-1)*32))/2; }
     Screen():page(0),direction(0),backgroundPage(0),began(0),painted(),lastHash(0),meterHash(0),hasFrame(false),force(true),
-             bar(false),paintedUnits(-1),staleChannels(0),paintedStale(0),watch(0),paintedRevision(0) {
+             bar(false),paintedUnits(-1),staleChannels(0),paintedStale(0),watch(0),paintedRevision(0),
+             tabs(FOOTER_TABS),paintedTabs(FOOTER_TABS),stats(0),statsHash(0) {
         memset(next,0,PIXELS); memset(back,0,PIXELS);
         memset(markers,0,sizeof markers); memset(paintedMarkers,0,sizeof paintedMarkers);
     }
@@ -544,8 +552,8 @@ struct Screen {
     }
     // Footer warning markers: a short bar above each footer tab.
     void paintMarkers() {
-        for(int i=0;i<FOOTER_TABS;++i)
-            if(markers[i]) pill(FOOTER_LEFT+BUTTON_PITCH*i+8,HEIGHT-5,48,4,ink(markers[i]));
+        for(int i=0;i<tabs && i<hustats::MAX_TABS;++i)
+            if(markers[i]) pill(footerLeft()+BUTTON_PITCH*i+8,HEIGHT-5,48,4,ink(markers[i]));
     }
     // Held readings that carry the STALE tag: none with Options > Developers options > Show STALE off.
     uint64_t shownStale() const { return valuedisplay::showStale()?staleChannels:0; }
@@ -554,6 +562,8 @@ struct Screen {
         return 66;
     }
     void paintMeter(const gm::View&);
+    void paintStats(const hustats::View&);
+    void statsBar(int row,unsigned char filled,unsigned char band);
     int measure(const char* s,int size) const {
         int width=0;
         for(;*s;++s) width+=(font[glyph(*s)].width*size+32)/64;
@@ -582,7 +592,13 @@ struct Screen {
         if(page && (units!=paintedUnits || stale!=paintedStale)) changed=true;
         const unsigned revision=watch?watch->revision():0;
         if(page>=OIL_PAGE && page<=IGNITION_PAGE && revision!=paintedRevision) changed=true;
-        for(int i=0;i<FOOTER_TABS;++i) if(markers[i]!=paintedMarkers[i]) changed=true;
+        if(page==hustats::STATS_PAGE) {
+            const unsigned long hash=stats?crc32(0,(const unsigned char*)stats,sizeof *stats):0;
+            if(hash!=statsHash) changed=true;
+            statsHash=hash;
+        }
+        for(int i=0;i<hustats::MAX_TABS;++i) if(markers[i]!=paintedMarkers[i]) changed=true;
+        if(tabs!=paintedTabs) changed=true;
         if(!force && !direction && !changed) return false;
         if(backgroundPage!=page) {
             // Read the latest selected page once even if several detents arrived
@@ -599,6 +615,8 @@ struct Screen {
             if(page==G_METER_PAGE) {
                 static const gm::View missing={};
                 paintMeter(meter?*meter:missing);
+            } else if(page==hustats::STATS_PAGE) {
+                if(stats) paintStats(*stats);
             } else if(page) {
                 Values values(data,comparable,stale);
                 for(unsigned i=0;i<sizeof slots/sizeof slots[0];++i)
@@ -607,6 +625,7 @@ struct Screen {
             }
             paintMarkers();
             memcpy(paintedMarkers,markers,sizeof markers);
+            paintedTabs=tabs;
             paintedRevision=revision;
             painted=data;
             painted.ignition.comparable=comparable;
@@ -656,8 +675,10 @@ struct Screen {
 // Native rotary, touch and swipe callbacks all select a complete dashboard page.
 struct DashboardScreen : Screen {
     void select(int target,uint64_t now) { Screen::select(target,now,Immediate); }
-    unsigned footerImage() const { return 52000u+page; }
+    // 52010 on: the footers of the six-tab list with Head unit stats.
+    unsigned footerImage() const { return (tabs>FOOTER_TABS?52010u:52000u)+page; }
 };
 }
 #include "g_meter_screen.h"
+#include "stats_screen.h"
 #endif

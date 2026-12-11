@@ -531,6 +531,75 @@ static void check_peaks_and_markers() {
     assert(count_band(display,0,0,w,topics::HEIGHT-10,4)==before);
     assert(!count_band(display,worst->x,worst->y+34,120,22,0));
 }
+// Head unit stats, the optional sixth tab: the page paints the View the
+// plugin builds from a sample and repaints only when that View changes. The
+// six-tab footer and its markers follow the tab count.
+static void check_stats_page() {
+    static topics::DashboardScreen display;
+    static hustats::View view;
+    const snapshot empty={};
+    hustats::Sample sample;
+    memset(&sample,0,sizeof sample);
+    sample.valid=hustats::CPU|hustats::MEMORY_FREE|hustats::MEMORY_TOTAL|hustats::UPTIME|hustats::DISK|
+                 hustats::VOLUME|hustats::INTERFACES|hustats::ROUTES|hustats::ENET;
+    sample.cpuTenths=400;
+    sample.memoryTotal=2048ull<<20; sample.memoryFree=1700ull<<20;
+    sample.uptime=754000;
+    sample.diskTotal=480ull<<20; sample.diskAvailable=213ull<<20;
+    strcpy(sample.volume,"/fs/sda0"); strcpy(sample.volumeType,"qnx4");
+    sample.addressCount=1;
+    strcpy(sample.addresses[0].name,"en5");
+    const unsigned char ip[4]={169,254,21,10};
+    memcpy(sample.addresses[0].ip,ip,4);
+    sample.addresses[0].prefix=16; sample.addresses[0].flags=hustats::IFF_UP|hustats::IFF_RUNNING;
+    strcpy(sample.enet,"169.254.21.3");
+    sample.usage[hustats::COLLECTOR].running=sample.usage[hustats::COLLECTOR].cpu=sample.usage[hustats::COLLECTOR].space=true;
+    sample.usage[hustats::COLLECTOR].cpuTenths=11; sample.usage[hustats::COLLECTOR].bytes=1363968;
+    sample.usage[hustats::HMI].running=sample.usage[hustats::HMI].cpu=sample.usage[hustats::HMI].space=true;
+    sample.usage[hustats::HMI].cpuTenths=86; sample.usage[hustats::HMI].bytes=238ull<<20;
+    hustats::Context context;
+    context.sampled=true; context.age=400; context.link=hustats::LINK_MOST; context.mode="Auto";
+    context.baseline=true; context.baselineTenths=99; context.baselinePage="G Meter";
+    hustats::build(sample,context,view);
+
+    display.tabs=hustats::tabs(true);
+    display.stats=&view;
+    display.select(hustats::STATS_PAGE,1000);
+    assert(display.footerImage()==52015u);
+    assert(display.render(empty,false,1000));
+    assert(!display.render(empty,false,1001));          // same View: no new frame
+    using namespace topics::statspage;
+    // Values in the value columns, the CPU bar in the normal band.
+    assert(count_band(display,ValueX,SystemTop,ValueW,RowPitch-6,0)>100);
+    assert(count_band(display,CpuX,WorkerTop,CpuW,WorkerPitch-6,0)>40);
+    assert(count_band(display,NetX,NetTop,NetW,NetPitch-6,0)>100);
+    assert(count_band(display,BarX,SystemTop+6,BarW*2/10,BarH,1)>100);
+    assert(!count_band(display,BarX,SystemTop+6,BarW,BarH,3));
+    capture("host-stats.png",display.encode(),display);
+    // A busy sample repaints with the bar in the warning band.
+    sample.cpuTenths=950;
+    hustats::build(sample,context,view);
+    assert(display.render(empty,false,1100));
+    assert(count_band(display,BarX,SystemTop+6,BarW,BarH,3)>BarW*BarH/2);
+
+    // Footer markers sit above the six centred tabs.
+    const int w=topics::WIDTH;
+    assert(display.footerLeft()==topics::Screen::FOOTER_LEFT-topics::Screen::BUTTON_PITCH/2);
+    const unsigned six=w*(topics::HEIGHT-3)+display.footerLeft()+topics::Screen::BUTTON_PITCH*2+8+24;
+    display.markers[2]=4;
+    assert(display.render(empty,false,1200) && display.next[six]==display.ink(4));
+    // Turned off on the page: the plugin selects the page before it.
+    display.tabs=hustats::tabs(false);
+    display.select(hustats::keep(hustats::STATS_PAGE,false),1300);
+    assert(display.page==G_METER_PAGE && display.footerImage()==52000u+G_METER_PAGE);
+    assert(display.render(empty,false,1300));
+    const unsigned five=w*(topics::HEIGHT-3)+topics::Screen::FOOTER_LEFT+topics::Screen::BUTTON_PITCH*2+8+24;
+    assert(display.next[five]==display.ink(4) && display.next[six]!=display.ink(4));
+    // The tab count alone repaints the footer markers.
+    display.tabs=hustats::tabs(true);
+    assert(display.render(empty,false,1400) && display.next[six]==display.ink(4));
+    assert(display.footerImage()==52010u+G_METER_PAGE);
+}
 // Options > Peak markers: a pointer at the drive peak of every bar, gone with
 // the option off while the drive peak values stay. Oil pressure marks the
 // pressure of the lowest margin; the lower intake bar carries its pointer below.
@@ -700,6 +769,7 @@ int main() {
     check_bar_colors();
     check_value_display();
     check_peaks_and_markers();
+    check_stats_page();
     check_peak_markers();
     check_peaks_clear_of_stale();
     check_ignition_table();

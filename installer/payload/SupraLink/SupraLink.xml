@@ -41,6 +41,7 @@
       <raAction id="2482" />
       <raAction id="2483" />
       <raAction id="2484" />
+      <raAction id="2485" />
       <raAction id="4020" />
       <raAction id="4040" />
       <raAction id="4021" />
@@ -103,6 +104,8 @@
       <raAction id="3977" />
       <raAction id="3978" />
       <raAction id="3984" />
+      <raAction id="4472" />
+      <raAction id="57" />
     </actions>
     <models>
       <raBoolModel id="3636" />
@@ -205,6 +208,8 @@
       <raPreviewModel id="4240" modelType="StatePreview" previewState="4241" />
       <raPreviewModel id="4250" modelType="StatePreview" previewState="4251" />
       <raBoolModel id="3635" />
+      <raBoolModel id="4471" />
+      <raPreviewModel id="4480" modelType="StatePreview" previewState="4481" />
     </models>
     <events>
       <focusEvent id="4401" targetModel="4400" />
@@ -213,6 +218,7 @@
       <focusEvent id="2502" target="352" />
       <focusEvent id="2503" target="353" />
       <focusEvent id="2504" target="354" />
+      <focusEvent id="2505" target="355" />
     </events>
     <hmiStates>
       <hmiState id="100" text="Sport displays+" disableCursorLink="true">
@@ -623,6 +629,16 @@
               <property id="25" value="1" />
             </properties>
           </button>
+          <button id="355" action="57" selectAction="2485" text=" ">
+            <properties>
+              <property id="20" value="802" />
+              <property id="21" value="413" />
+              <property id="9" value="96" />
+              <property id="10" value="46" />
+              <property id="25" value="1" />
+              <property id="3" value="false" />
+            </properties>
+          </button>
           <button id="320" action="47" text=" ">
             <properties>
               <property id="20" value="24" />
@@ -850,12 +866,14 @@
         <components>
           <button id="4152" action="4151" text="Diagnostic connection" previewModel="4350" />
           <checkbox id="3979" action="3981" model="3633" text="Show STALE" previewModel="4340" />
+          <checkbox id="4470" action="4472" model="4471" text="Show head unit stats" previewModel="4480" />
         </components>
       </hmiState>
       <hmiState id="4331" text="Developers options">
         <components>
-          <label id="4332" text="Set the data source" />
-          <label id="4333" text="and stale indicator." />
+          <label id="4332" text="Set the data source," />
+          <label id="4333" text="stale indicator and" />
+          <label id="4334" text="head unit stats." />
         </components>
       </hmiState>
       <hmiState id="4341" text="Show STALE">
@@ -979,6 +997,14 @@
           <label id="4252" text="Light the active" />
           <label id="4253" text="zone and dim the" />
           <label id="4254" text="other zones." />
+        </components>
+      </hmiState>
+      <hmiState id="4481" text="Show head unit stats">
+        <components>
+          <label id="4482" text="Add a page with" />
+          <label id="4483" text="CPU, memory, storage" />
+          <label id="4484" text="and network figures" />
+          <label id="4485" text="of the head unit." />
         </components>
       </hmiState>
     </hmiStates>

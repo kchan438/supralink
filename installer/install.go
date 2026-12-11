@@ -378,7 +378,7 @@ var apps = []plugin{
 
 // SupraLink keeps these files in its plugin folder. An upgrade carries them
 // over from the previous SupraLink, including one in the legacy BoostDeck slot.
-var supraLinkSettings = []string{"tire-profile", "supralink.prefs", "warning-limits", "bar-colors", "value-display", "peak-markers", "shift-points"}
+var supraLinkSettings = []string{"tire-profile", "supralink.prefs", "warning-limits", "bar-colors", "value-display", "peak-markers", "shift-points", "head-unit-stats"}
 
 func checkAppLayouts(screen panel, selection []plugin) error {
 	for _, app := range selection {

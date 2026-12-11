@@ -103,10 +103,10 @@ class DashboardPackageTest(unittest.TestCase):
         archive = self.payload / "SupraLink_ALL_Images.zip"
         original = self.payload.parent / "original-images.zip"
         archive.rename(original)
-        # The metric face, bar modes, peak marker and fifth footer are selected by native
-        # code. Each variant omits exactly one PNG.
+        # The metric face, bar modes, peak marker, fifth footer and the last
+        # six-tab footer are selected by native code. Each variant omits one PNG.
         with ZipFile(original) as source:
-            for frame in ("5101.png", "51493.png", "51543.png", "51891.png", "52004.png"):
+            for frame in ("5101.png", "51493.png", "51543.png", "51891.png", "52004.png", "52015.png"):
                 with self.subTest(frame=frame):
                     self.assertIn(frame, source.namelist())
                     with ZipFile(archive, "w") as images:
@@ -151,6 +151,19 @@ class DashboardPackageTest(unittest.TestCase):
         fullscreen.set("text", "SupraLink on full screen")
         layout.write(path, encoding="utf-8")
         self.assertBothReject("Expected the Sport displays+ fullscreen checkbox in dashboard Options")
+
+    def test_head_unit_stats_needs_its_option_and_tab(self):
+        path = self.payload / "SupraLink.xml"
+        original = path.read_bytes()
+        for selector, attribute, value in (
+                ("hmiStates/hmiState[@id='4270']/components/checkbox[@id='4470']", "action", "63"),
+                ("hmiStates/hmiState[@id='100']/components/button[@id='355']", "action", "54"),
+                ("actions/raAction[@id='57']", "id", "58")):
+            with self.subTest(selector=selector):
+                layout = ElementTree.fromstring(original)
+                layout.find(f"pluginApp/{selector}").set(attribute, value)
+                path.write_bytes(ElementTree.tostring(layout, encoding="utf-8"))
+                self.assertBothReject("Expected the Show head unit stats checkbox and the Head unit stats tab")
 
     def test_manifest_must_use_supralinks_own_connector(self):
         # Connector 100 is BoostDeck's. SupraLink has its own so both can be installed.

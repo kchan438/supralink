@@ -18,7 +18,7 @@ fi
 cc=${IDRIVE_QNX_CLANG:-clang}
 ld=${IDRIVE_QNX_LD:-ld.lld}
 flags=(--target=armv7-none-eabi -mfloat-abi=softfp -mfpu=vfpv3-d16 -mno-unaligned-access -fno-vectorize -fno-slp-vectorize -O2 -fno-stack-protector -ffreestanding -fPIC)
-for symbol in _init_libc __get_errno_ptr clock_gettime usleep snprintf setenv getppid open mkstemp fsync unlink pipe read write close poll dlopen dlclose dlsym pthread_create pthread_join _exit fopen fclose rename fread fwrite spawn kill waitpid strcmp memset memcpy free; do
+for symbol in _init_libc __get_errno_ptr clock_gettime usleep snprintf setenv getppid open mkstemp fsync unlink pipe read write close poll dlopen dlclose dlsym pthread_create pthread_join _exit fopen fclose rename fread fwrite spawn kill waitpid strcmp memset memcpy free ClockId stat statvfs realpath getpid _syspage_ptr; do
     printf 'void %s(void){}\n' "$symbol"
 done > "$tmp/libc.c"
 "$cc" "${flags[@]}" -c "$tmp/libc.c" -o "$tmp/import.o"

@@ -46,6 +46,7 @@ void *fopen(const char*,const char*);
 unsigned fread(void*,unsigned,unsigned,void*),fwrite(const void*,unsigned,unsigned,void*);
 int fclose(void*),rename(const char*,const char*);
 }
+#include "stats_sampler.h"
 namespace {
 const char profilePreference[]=SUPRALINK_APP_DIR "tire-profile";
 const char limitPreference[]=SUPRALINK_APP_DIR "warning-limits";
@@ -56,6 +57,8 @@ const char valuePreference[]=SUPRALINK_APP_DIR "value-display";
 const char valueTemporary[]=SUPRALINK_APP_DIR "value-display.tmp";
 const char peakPreference[]=SUPRALINK_APP_DIR "peak-markers";
 const char peakTemporary[]=SUPRALINK_APP_DIR "peak-markers.tmp";
+const char statsPreference[]=SUPRALINK_APP_DIR "head-unit-stats";
+const char statsTemporary[]=SUPRALINK_APP_DIR "head-unit-stats.tmp";
 const unsigned poll_key=0x53554c4b;
 const unsigned sample_key=0x53554c53;
 const unsigned page_frame_key=0x53554c50;
@@ -131,8 +134,19 @@ class SupraLink: public bmw::PluginApp {
     bool dashboardVisible, pageFramePending;
     uint64_t hideAt;
     expanded::FooterFocus footerFocus;
-    bool dashboardFocused, dashboardFocusKnown, fullscreenVisible, fullscreenGeometry;
+    bool dashboardFocused, dashboardFocusKnown, fullscreenVisible;
+    // The button bounds applied: 1 fullscreen, 2 six tabs (Head unit stats).
+    unsigned footerLayout;
     bool returnToOptions;
+    // Head unit stats: the sampler thread, its latest sample, the page's text
+    // and the HMI's CPU use on the dashboard page shown before it.
+    hustats::Sampler statsSampler;
+    hustats::Baseline hmiBaseline;
+    hustats::Sample statsSample;
+    hustats::View statsView;
+    unsigned statsSerial, statsOpenSerial;
+    uint64_t statsBuiltAt;
+    bool statsOpen;
     void invalidateFrame() {
         memset(previous_band,0xff,sizeof previous_band);
         memset(images,0,sizeof images);
@@ -142,19 +156,25 @@ class SupraLink: public bmw::PluginApp {
     }
     void syncFullscreenMode() {
         const bool active=fullscreen.visible();
-        if(dashboardVisible && dashboardFocused && fullscreenGeometry!=active) {
+        const bool six=topics.tabs>topics::Screen::FOOTER_TABS;
+        const unsigned layout=(active?1u:0u)|(six?2u:0u);
+        if(dashboardVisible && dashboardFocused && footerLayout!=layout) {
             // The dashboard also displays the standard RHMI layers after a
             // Screen failure. Keep the input bounds aligned to that surface.
             for(unsigned i=0;i<sizeof expanded::buttonBounds/sizeof *expanded::buttonBounds;++i) {
-                const expanded::ButtonBounds& button=expanded::buttonBounds[i];
-                const unsigned* bounds=active?button.fullscreen:button.standard;
+                const expanded::ButtonBounds* button=&expanded::buttonBounds[i];
+                // With Head unit stats the footer holds six centred tabs.
+                for(unsigned k=0;six && k<sizeof expanded::statsFooterBounds/sizeof *expanded::statsFooterBounds;++k)
+                    if(expanded::statsFooterBounds[k].id==button->id) button=&expanded::statsFooterBounds[k];
+                const unsigned* bounds=active?button->fullscreen:button->standard;
                 for(unsigned j=0;j<sizeof expanded::boundsProperties/sizeof *expanded::boundsProperties;++j) {
                     bmw::Parcel value;
                     value.writeUInt32(bounds[j]);
-                    setProperty(button.id,expanded::boundsProperties[j],value);
+                    setProperty(button->id,expanded::boundsProperties[j],value);
                 }
             }
-            fullscreenGeometry=active;
+            setProperty(350u+hustats::STATS_PAGE,3,bmw::Parcel(six));
+            footerLayout=layout;
         }
         if(fullscreenVisible==active) return;
         fullscreenVisible=active;
@@ -251,7 +271,72 @@ class SupraLink: public bmw::PluginApp {
         if(dashboardVisible) refresh(milliseconds());
         return true;
     }
+    // Options > Developers options > Show head unit stats: checkbox 4470.
+    void statsModels() { updateModel(4471u,hustats::shown()); }
+    bool toggleHeadUnitStats(const bmw::Parcel&) {
+        const unsigned next=hustats::shown()?0:1;
+        if(!hustats::save(statsPreference,statsTemporary,next)) {
+            trace_event("SupraLink could not save head unit stats\n");
+            statsModels();
+            return false;
+        }
+        hustats::current()=next;
+        statsModels();
+        // The footer and its buttons follow on the next refresh with focus;
+        // a selection the list no longer holds becomes the preceding page.
+        topics.tabs=hustats::tabs(hustats::shown());
+        hmiBaseline.restart();
+        const int page=hustats::keep(topics.page,hustats::shown());
+        if(page!=topics.page) { select(page); focusPage(); }
+        topics.force=true;
+        if(dashboardVisible) refresh(milliseconds());
+        return true;
+    }
+    static const char* pageName(int page) {
+        static const char* const names[]={"Home","Oil & Cooling","Intake","Cylinders","G Meter"};
+        return page>=0 && page<=LAST_PAGE ? names[page] : "";
+    }
+    // A fresh start of the page: no figures until the sampler has some.
+    void openStats(uint64_t now) {
+        statsOpen=true;
+        statsOpenSerial=statsSerial=statsSampler.serial();
+        statsBuiltAt=0;
+        buildStats(now);
+    }
+    void buildStats(uint64_t now) {
+        hustats::Context c;
+        c.sampled=statsSerial!=statsOpenSerial;
+        c.age=c.sampled && now>statsSample.time?now-statsSample.time:0;
+        c.link=child<0?hustats::LINK_STOPPED:
+               !primary.time || !factory_fresh(primary.time,now,DIAGNOSTIC_TTL_MS)?hustats::LINK_WAITING:
+               (primary.recent_tires & SNAPSHOT_DME_MOST)?hustats::LINK_MOST:hustats::LINK_ENET;
+        static const char* const modes[]={"Auto","MOST only","ENET only"};
+        c.mode=modes[preferences.connection()<=DashboardPreferences::EnetOnly?preferences.connection():0];
+        c.baseline=hmiBaseline.measuredPage>=0;
+        c.baselineTenths=hmiBaseline.tenths;
+        c.baselinePage=pageName(hmiBaseline.measuredPage);
+        hustats::build(statsSample,c,statsView);
+        statsBuiltAt=now;
+    }
+    // Run the sampler while Head unit stats is on screen. On the other pages
+    // measure the HMI's CPU use for the page's estimate; with the option off
+    // nothing runs.
+    void serviceStats(uint64_t now) {
+        const bool stats=hustats::shown();
+        const bool onPage=stats && dashboardVisible && topics.page==hustats::STATS_PAGE;
+        statsSampler.service(onPage,child,tireChild,now);
+        uint64_t hmiCpu;
+        if(!stats || !dashboardVisible || !dashboardFocused || onPage) hmiBaseline.restart();
+        else if(hmiBaseline.due(topics.page,now) && hustats::nanoseconds(hustats::CLOCK_PROCESS_CPUTIME_ID,hmiCpu))
+            hmiBaseline.observe(topics.page,now,hmiCpu,hustats::onlineCpus());
+        if(!onPage) { statsOpen=false; return; }
+        if(!statsOpen) openStats(now);
+        if(statsSampler.latest(statsSample,statsSerial) || now-statsBuiltAt>=1000) buildStats(now);
+    }
     void sendPage() {
+        // Head unit stats is no collector page: the collector keeps the
+        // previous page's readings and the stats page sends no request.
+        if(topics.page>LAST_PAGE) return;
         // One outstanding byte, acknowledged in the next collector snapshot.
         // Keep the read end open locally so a child exit cannot raise SIGPIPE.
         unsigned char page=(unsigned char)topics.page;
@@ -434,7 +519,7 @@ class SupraLink: public bmw::PluginApp {
     void warningMarkers(uint64_t now) {
         const unsigned tab=unsigned(topics.page);
         watch.seen(tab,now);
-        for(unsigned i=0;i<topics::Screen::FOOTER_TABS;++i) {
+        for(unsigned i=0;i<unsigned(topics.tabs);++i) {
             bool blink=false;
             const unsigned band=i==tab ? 0 : watch.marker(i,now,blink);
             topics.markers[i]=(unsigned char)(band && (!blink || blinkOn(now)) ? band : 0);
@@ -605,8 +690,9 @@ public:
               const bmw::Bundle& cfg,const bmw::Bundle& res)
        : PluginApp(d,n,a,b,v,cfg,res),child(-1),input(-1),watcher(0),streamGeneration(0),watching(false),sentPage(0),sentGeneration(0),load(),sentFullLoad(false),newGVisit(false),tireSettings(),focusedTireField(tires::NoField),tireState(0),used(0),pending(),primary(),
          tireChild(-1),tireInput(-1),tireUsed(0),tireRetry(0),tireCompleteAt(0),tirePending(),factory(),visible(false),preferences(),
-         generation(0),images(),pedals(),acceleration(accelerationChanged,this),meterSince(0),cdsFault(0),retry(0),peak(),data(),boostArcNeedsPublish(true),dashboardVisible(false),pageFramePending(false),hideAt(0),dashboardFocused(false),dashboardFocusKnown(false),fullscreenVisible(false),fullscreenGeometry(false),returnToOptions(false),previous_text(),previous_band() {
-        control[0]=control[1]=-1; topics.watch=&watch;
+         generation(0),images(),pedals(),acceleration(accelerationChanged,this),meterSince(0),cdsFault(0),retry(0),peak(),data(),boostArcNeedsPublish(true),dashboardVisible(false),pageFramePending(false),hideAt(0),dashboardFocused(false),dashboardFocusKnown(false),fullscreenVisible(false),footerLayout(0),returnToOptions(false),
+         statsSample(),statsView(),statsSerial(0),statsOpenSerial(0),statsBuiltAt(0),statsOpen(false),previous_text(),previous_band() {
+        control[0]=control[1]=-1; topics.watch=&watch; topics.stats=&statsView;
         focusedLimit=warnings::NoField;
         shiftSettings=shiftpoints::defaults(); focusedShift=shiftpoints::NoField;
     }
@@ -616,6 +702,7 @@ public:
         // A request already on the wire finishes on its own; only its result is dropped.
         pageFramePending=false; fullscreen.close(); dashboardVisible=false; dashboardFocused=false; dashboardFocusKnown=false; hideAt=0;
         returnToOptions=false;
+        statsSampler.finalize();
         visible=false; ++generation; stopChild(); stopTires(); reap();
 
         return true;
@@ -660,7 +747,12 @@ public:
         footerFocus.visibility(dashboardVisible && focused);
         if(dashboardVisible) {
             updateFullscreenWindow();
-            if(focused) refresh(milliseconds());
+            if(focused) {
+                refresh(milliseconds());
+                // A page list changed in Options can leave the cursor on a
+                // hidden tab; return it to the selected one.
+                if(footerFocus.needsFocus(topics.page)) focusPage();
+            }
         }
         return true;
     }
@@ -673,6 +765,7 @@ public:
         if(shown && !wasShown) {
             invalidateFrame();
             if(footerFocus.needsFocus(topics.page)) focusPage();
+            statsOpen=false;
         }
         if(!shown) { dashboardFocusKnown=false; dashboardFocused=false; returnToOptions=false; }
         updateFullscreenWindow();
@@ -689,6 +782,7 @@ public:
                 start(now);
             }
             if(!wasShown && topics.page==G_METER_PAGE) sendPage();
+            serviceStats(now);
             refresh(now);
         } else {
             hold.clear();
@@ -720,6 +814,7 @@ public:
             acceleration.disconnect(*this); meter.interrupt();
         }
         topics.select(page,now);
+        if(page==hustats::STATS_PAGE) openStats(now);
         newGVisit=page==G_METER_PAGE;
         if(newGVisit && dashboardVisible) {
             meterSince=now; acceleration.connect(*this,now);
@@ -740,12 +835,14 @@ public:
         trace_event("SupraLink page changed\n");
     }
     template<unsigned Page> bool focus(const bmw::Parcel& p) {
+        if(int(Page)>=topics.tabs) return true;  // a tab the list does not hold
         bool gained=false;
         if(p.readBool(gained) && footerFocus.focusChanged(Page,gained)) queuePageFrame();
         return true;
     }
     template<unsigned Page> bool rotarySelect(const bmw::Parcel&) {
         // RHMI invokes selectAction on a detent, without a gained/lost flag.
+        if(int(Page)>=topics.tabs) return true;
         if(footerFocus.selects(Page)) select(Page);
         return true;
     }
@@ -797,6 +894,14 @@ public:
             if(const unsigned bit=unitBit(unsigned(topics.page))) {
                 preferences.bits^=1u<<bit; save(); topics.force=true; refresh(now);
             }
+            return true;
+        }
+        if(A==17) {
+            // The Head unit stats tab, while Options shows it.
+            if(!hustats::shown()) return true;
+            footerFocus.takeFocus();
+            select(hustats::STATS_PAGE);
+            focusPage();
             return true;
         }
         if(A>=8) {
@@ -1113,6 +1218,8 @@ public:
         barcolors::current()=barcolors::load(barPreference);
         valuedisplay::current()=valuedisplay::load(valuePreference);
         peakmarkers::current()=peakmarkers::load(peakPreference);
+        hustats::current()=hustats::load(statsPreference);
+        topics.tabs=hustats::tabs(hustats::shown());
         limitText(1,"Choose limits to change");
         limitText(2,"Turn to change, press to save");
         limitText(4,"Turn to change, press to save");
@@ -1140,7 +1247,7 @@ public:
 #define REGISTER(bit) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::action<bit> >; addHandler(40+bit,h)
         REGISTER(1); REGISTER(2); REGISTER(3); REGISTER(4); REGISTER(5); REGISTER(6); REGISTER(7);
         REGISTER(8); REGISTER(9); REGISTER(10); REGISTER(11); REGISTER(12); REGISTER(13); REGISTER(14);
-        REGISTER(15); REGISTER(16);
+        REGISTER(15); REGISTER(16); REGISTER(17);
 #undef REGISTER
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::connectionMenuShown>;
         addHandler(4150,11,h);
@@ -1166,6 +1273,9 @@ public:
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::togglePeakMarkers>;
         addHandler(3984,h);
         peakModels();
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::toggleHeadUnitStats>;
+        addHandler(4472,h);
+        statsModels();
         // Units submenu visibility (both dashboards) -> refresh the radio indicator.
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::unitsMenuShown>;
         addHandler(3700,11,h);
@@ -1218,10 +1328,10 @@ public:
         TIRE_CHOICE(0); TIRE_CHOICE(1); TIRE_CHOICE(2); TIRE_CHOICE(3); TIRE_CHOICE(4);
 #undef TIRE_CHOICE
 #define FOCUS(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::focus<i> >; addHandler(350+i,1,h)
-        FOCUS(0); FOCUS(1); FOCUS(2); FOCUS(3); FOCUS(4);
+        FOCUS(0); FOCUS(1); FOCUS(2); FOCUS(3); FOCUS(4); FOCUS(5);
 #undef FOCUS
 #define ROTARY(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::rotarySelect<i> >; addHandler(2480+i,h)
-        ROTARY(0); ROTARY(1); ROTARY(2); ROTARY(3); ROTARY(4);
+        ROTARY(0); ROTARY(1); ROTARY(2); ROTARY(3); ROTARY(4); ROTARY(5);
 #undef ROTARY
         ++generation; schedule(); return true;
     }
@@ -1257,7 +1367,7 @@ public:
             if(dashboardVisible && topics.page==G_METER_PAGE) acceleration.connect(*this,now);
             start(now);
         }
-        if(!ready) schedule();
+        if(!ready) { schedule(); serviceStats(now); }
         for(unsigned i=0;visible && input>=0 && i<16;++i) {
             pollfd f={input,1,0};
             if(poll(&f,1,0)<=0) break;
@@ -1283,7 +1393,7 @@ public:
         }
         if(visible) {
             if(!ready && fullscreen.active()) {
-                int page=fullscreen.swipePage(topics.page);
+                int page=fullscreen.swipePage(topics.page,hustats::lastPage(hustats::shown()));
                 if(page!=topics.page) {
                     select(page);
                     focusPage();

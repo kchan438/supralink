@@ -17,6 +17,7 @@ from color_menu import add_display_options
 from option_order import order_options
 from menu_help import add_help
 from value_menu import add_value_checkbox
+from stats_menu import FOOTER_IMAGES, add_stats_option, add_stats_tab
 W, H = 1172, 400
 BG, PANEL, EDGE, TRACK = "#000000", "#010303", "#175363", "#0D252D"
 
@@ -229,6 +230,8 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
     with ZipFile(out/"SupraLink_ALL_Images.zip","a",ZIP_DEFLATED) as z:
         for i in range(len(TAB_ACTIONS)):
             z.write(ART/f"footer-{i}.png",f"{52000+i}.png")
+        for i in range(len(TAB_ACTIONS)+1):
+            z.write(ART/f"footer6-{i}.png",f"{FOOTER_IMAGES+i}.png")
     ET.SubElement(models,"raImageModel",id="151")
     component("image",281,0,400,W,46,model="151")
     for i, action in enumerate(TAB_ACTIONS):
@@ -238,6 +241,7 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
         props=component("button",350+i,left,400,BUTTON_WIDTH+BUTTON_GAP,46,
                         action=str(action),selectAction=str(action),text=" ")
         ET.SubElement(props,"property",id="25",value="1")
+    add_stats_tab(component, W)
     # Buttons provide native controller/touch actions above the display layers.
     for j,(act,box) in enumerate([(47,(0,20,407,370)),(41,(480,208,214,90)),(42,(480,302,214,90)),
                                   (43,(701,20,471,52)),(44,(701,76,471,52)),(45,(701,132,471,52)),(46,(701,190,471,202))]):
@@ -264,6 +268,7 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
     add_developer_menu(app)
     add_limit_menus(app)
     add_display_options(app)
+    add_stats_option(app)
     if len(components) > 60:
         raise ValueError(f"ID6 handles only 60 dashboard components, not {len(components)}")
     order_options(app)
@@ -281,7 +286,7 @@ def add_developer_menu(app):
     developers = ET.SubElement(states, "hmiState", id="4270", parentId="100", text="Developers options")
     ET.SubElement(actions, "hmiAction", id="4271", target=developers.get("id"))
     children = ET.SubElement(developers, "components")
-    add_help(app, group, 4330, ("Set the data source", "and stale indicator."))
+    add_help(app, group, 4330, ("Set the data source,", "stale indicator and", "head unit stats."))
 
     stale = add_value_checkbox(app, children, "Show STALE")
     add_help(app, stale, 4340, ("Mark a held reading", "STALE until a fresh", "sample arrives or", "the reading expires."))

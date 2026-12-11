@@ -9,7 +9,7 @@
 [ "$NBT_ACTION" = remove ] || exit 0
 folder=${NBT_VAR_PLUGINS_DIR:-/var/opt/hmi/data/ID5/Plugins}/SupraLink
 [ -d "$folder" ] && [ ! -L "$folder" ] || exit 0
-for name in tire-profile supralink.prefs warning-limits bar-colors value-display peak-markers shift-points gateway-ip.txt; do
+for name in tire-profile supralink.prefs warning-limits bar-colors value-display peak-markers shift-points head-unit-stats gateway-ip.txt; do
     rm -f "$folder/$name" "$folder/$name.tmp"
 done
 exit 0

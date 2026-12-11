@@ -18,6 +18,9 @@ python3 -B supralink/test_ignition_art.py
 python3 -B supralink/test_oil_cooling_art.py
 python3 -B supralink/test_g_meter_art.py
 python3 -B supralink/test_footer_icons.py
+python3 -B supralink/test_stats_art.py
+python3 -B supralink/test_stats_menu.py
+python3 -B supralink/test_stats_footer.py
 flags=(-O2 -std=c99 -Wall -Wextra -Werror)
 cc "${flags[@]}" -pthread -DMOST_HOST -Isrc -Itests supralink/collector.c supralink/factory_tire_worker.c src/gauge_core.c src/diag_link.c src/most/*.c tests/fake_most_env.c tests/fake_dsi.c tests/fake_dme.c -lm -o "$out/host-worker"
 cc "${flags[@]}" supralink/test_factory_tires.c -o "$out/test-factory-tires"
@@ -58,6 +61,8 @@ c++ -std=gnu++98 -O2 -Wall -Wextra -Werror supralink/test_reading_hold.cpp -o "$
 "$out/test-reading-hold"
 c++ -std=gnu++98 -O2 -Wall -Wextra -Werror supralink/test_worker_process.cpp -o "$out/test-worker-process"
 "$out/test-worker-process"
+c++ -std=gnu++98 -O2 -Wall -Wextra -Werror supralink/test_head_unit_stats.cpp -o "$out/test-head-unit-stats"
+"$out/test-head-unit-stats"
 c++ -std=gnu++98 -O2 -Wall -Wextra -Werror -I"$base/assets/generated" supralink/test_topics.cpp -lz -o "$out/test-topics"
 (cd "$out" && ./test-topics)
 python3 -B supralink/fullscreen_art.py "$base/installer/payload/SupraLink" "$out/fullscreen_atlas.inc"

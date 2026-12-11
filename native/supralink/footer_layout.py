@@ -1,4 +1,5 @@
 """Horizontal footer geometry in pixels relative to the dashboard content."""
+CONTENT_WIDTH = 1172   # topics::WIDTH, the dashboard page
 BUTTON_WIDTH = 64
 BUTTON_GAP = 32
 ICON_SIZE = 28
@@ -6,6 +7,9 @@ ICON_SIZE = 28
 # Action 50 opened the former Coolant page,
 # which is now the right half of Oil & Cooling.
 TAB_ACTIONS = (48, 49, 51, 52, 54)
+# Options > Developers options > Show head unit stats appends a sixth tab (stats_menu.py).
+STATS_ACTION = 57
+FOOTER_ACTIONS = TAB_ACTIONS + (STATS_ACTION,)
 
 
 def button_left(index, count, content_width):
