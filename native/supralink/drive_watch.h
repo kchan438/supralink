@@ -11,7 +11,7 @@
 namespace drive {
 // Peak markers use successfully updated readings, including turbo pump speed and fan request.
 enum Peak { OIL_MAX, COOLANT_MAX, TRANS_MAX, INTAKE_MAX, RADIATOR_MAX, MARGIN_MIN,
-            RPM_MAX, OUTSIDE_MAX, MANIFOLD_MAX, PUMP_MAX, FAN_REQUEST_MAX, PEAKS };
+            RPM_MAX, OUTSIDE_MAX, MANIFOLD_MAX, PUMP_MAX, FAN_REQUEST_MAX, PRE_THROTTLE_MAX, FUEL_TEMP_MAX, FUEL_FLOW_MAX, PEAKS };
 // Footer tabs with limits: Home (gearbox), Oil & Cooling, Intake, Cylinders.
 enum { TABS=4 };
 enum { RUNNING_RPM=500, PAIR_MS=400, ALERT_MS=3000 };
@@ -106,6 +106,9 @@ public:
         raise(RPM_MAX,RPM,fresh); raise(OUTSIDE_MAX,OUTSIDE,fresh);
         raise(MANIFOLD_MAX,MANIFOLD,fresh); raise(PUMP_MAX,TURBO_PUMP_ACTUAL,fresh);
         raise(FAN_REQUEST_MAX,RADIATOR_FAN_REQUEST,fresh);
+        raise(PRE_THROTTLE_MAX,PRE_THROTTLE,fresh);
+        raise(FUEL_TEMP_MAX,FUEL_TEMP,fresh);
+        raise(FUEL_FLOW_MAX,FUEL_FLOW,fresh);
         // One margin from a pressure and an engine speed read together. The
         // model needs a running engine; at rest the pressure is simply zero.
         if((fresh & (BIT(PRESSURE)|BIT(RPM))) && current(PRESSURE,s.time) && running(s.time) &&

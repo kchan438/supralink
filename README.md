@@ -17,7 +17,7 @@ After installation, select **My Vehicle → SupraLink** to open the dashboard.
 
 ## Dashboard screenshots
 
-The five pages appear in footer order below. All show simulated telemetry. Overview was captured in the iDrive emulator. The four detail pages were captured from SupraLink's fullscreen renderer.
+The five pages appear in footer order below. All show simulated telemetry. Overview and Intake & Fuel were captured in the iDrive emulator. The other three pages were captured from SupraLink's fullscreen renderer.
 
 ### Overview
 
@@ -27,9 +27,9 @@ The five pages appear in footer order below. All show simulated telemetry. Overv
 
 ![Oil pressure and its margin above the calculated minimum, alongside coolant temperature, radiator fan request and turbo pump speed](docs/screenshots/oil-and-cooling.png)
 
-### Intake
+### Intake & Fuel
 
-![Intake air at 148 °F and outside air at 72 °F, with a 76 °F difference and 14.2 PSI of manifold pressure](docs/screenshots/intake.png)
+![Intake air at 86 °F and pre-throttle air at 95 °F, with rail pressure at 1,450 PSI against a 1,600 PSI target and measured lambda at 1.00](docs/screenshots/intake.png)
 
 ### Ignition
 

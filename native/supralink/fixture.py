@@ -28,6 +28,11 @@ DME.update({
     "225624": ("0f", "fc"),
     "2259fa": ("0e", "06"),
     "2259fd": ("10", "04"),
+    "2259d4": ("34cb", "36a0"),  # synthetic pre-throttle temperature
+    "225658": ("1387", "2800"),
+    "2256c1": ("158c", "2900"),
+    "224ad5": ("80", "8a"),
+    "224521": ("007b", "0201"),
 })
 
 def payload(target, req, phase):
@@ -40,6 +45,8 @@ def payload(target, req, phase):
             if phase==5: answer[3+17]=1
             return bytes(answer)
         return payload(target,req,0)
+    if target==0x12 and req=="22565856c1":
+        return b"\x62"+payload(target,"225658",phase)[1:]+payload(target,"2256c1",phase)[1:]
     if target==0x12 and req in DME:
         prefix=("41" if req.startswith("01") else "62")+req[2:]
         return bytes.fromhex(prefix+DME[req][phase])

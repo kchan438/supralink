@@ -2,6 +2,7 @@
 #include "dashboard.h"
 #include "factory_tires.h"
 #include "cds_pedals.h"
+#include "cds_fuel.h"
 #include "full_load.h"
 #include "cds_acceleration.h"
 #include "g_meter.h"
@@ -101,6 +102,7 @@ class SupraLink: public bmw::PluginApp {
     DashboardPreferences preferences;
     unsigned generation, images[FooterImage+1];
     CdsPedals pedals;
+    CdsFuel fuel;
     CdsAcceleration acceleration;
     gm::Model meter;
     uint64_t meterSince;
@@ -452,6 +454,12 @@ class SupraLink: public bmw::PluginApp {
         image(FooterImage,topics.footerImage());
         select_tire_source(&data,&primary,&factory,now);
         topics.staleChannels=hold.display(data,now);
+        topics.railDifference.ok=hold.railDifference(data,topics.staleChannels,now,topics.railDifference.value);
+        if(topics.page==INTAKE_PAGE) {
+            const double litres=fuel.litres(now);
+            topics.tankLitres=topics::Reading(litres,litres>=0);
+        }
+        topics.boostPeakPsi=peak.value;
         topics.bar=barUnit();
         if(valid(BOOST)) {
             snprintf(s,sizeof s,barUnit()?"%.2f":"%.1f",pressure(data.value[BOOST]));
@@ -598,13 +606,13 @@ public:
               const bmw::Bundle& cfg,const bmw::Bundle& res)
        : PluginApp(d,n,a,b,v,cfg,res),child(-1),input(-1),watcher(0),streamGeneration(0),watching(false),sentPage(0),sentGeneration(0),load(),sentFullLoad(false),newGVisit(false),tireSettings(),focusedTireField(tires::NoField),tireState(0),used(0),pending(),primary(),
          tireChild(-1),tireInput(-1),tireUsed(0),tireRetry(0),tireCompleteAt(0),tirePending(),factory(),visible(false),preferences(),
-         generation(0),images(),pedals(),acceleration(accelerationChanged,this),meterSince(0),cdsFault(0),retry(0),peak(),data(),boostArcNeedsPublish(true),dashboardVisible(false),pageFramePending(false),hideAt(0),dashboardFocused(false),dashboardFocusKnown(false),fullscreenVisible(false),fullscreenGeometry(false),returnToOptions(false),previous_text(),previous_band() {
+         generation(0),images(),pedals(),fuel(milliseconds),acceleration(accelerationChanged,this),meterSince(0),cdsFault(0),retry(0),peak(),data(),boostArcNeedsPublish(true),dashboardVisible(false),pageFramePending(false),hideAt(0),dashboardFocused(false),dashboardFocusKnown(false),fullscreenVisible(false),fullscreenGeometry(false),returnToOptions(false),previous_text(),previous_band() {
         control[0]=control[1]=-1; topics.watch=&watch;
         focusedLimit=warnings::NoField;
     }
     ~SupraLink() { onFinalize(); }
     bool onFinalize() {
-        pedals.disconnect(*this); acceleration.disconnect(*this);
+        pedals.disconnect(*this); fuel.disconnect(*this); acceleration.disconnect(*this);
         // A request already on the wire finishes on its own; only its result is dropped.
         pageFramePending=false; fullscreen.close(); dashboardVisible=false; dashboardFocused=false; dashboardFocusKnown=false; hideAt=0;
         returnToOptions=false;
@@ -671,6 +679,7 @@ public:
         uint64_t now=milliseconds();
         if(dashboardVisible) {
             hideAt=0;
+            if(topics.page==INTAKE_PAGE) fuel.connect(*this,now);
             if(!wasShown && topics.page==G_METER_PAGE) {
                 meterSince=now; newGVisit=true; acceleration.connect(*this,now);
             }
@@ -685,6 +694,7 @@ public:
         } else {
             hold.clear();
             primary.valid=0;
+            if(wasShown && topics.page==INTAKE_PAGE) fuel.disconnect(*this);
             if(wasShown && topics.page==G_METER_PAGE) {
                 acceleration.disconnect(*this); meter.interrupt();
             }
@@ -711,7 +721,9 @@ public:
         if(topics.page==G_METER_PAGE) {
             acceleration.disconnect(*this); meter.interrupt();
         }
+        if(previous==INTAKE_PAGE) fuel.disconnect(*this);
         topics.select(page,now);
+        if(page==INTAKE_PAGE && dashboardVisible) fuel.connect(*this,now);
         newGVisit=page==G_METER_PAGE;
         if(newGVisit && dashboardVisible) {
             meterSince=now; acceleration.connect(*this,now);
@@ -1160,11 +1172,12 @@ public:
             pedals.disconnect(*this); stopChild(); stopTires();
         }
         if(__atomic_exchange_n(&cdsFault,0,__ATOMIC_ACQ_REL)) {
-            pedals.disconnect(*this); acceleration.disconnect(*this);
+            pedals.disconnect(*this); fuel.disconnect(*this); acceleration.disconnect(*this);
             if(dashboardVisible && topics.page==G_METER_PAGE) meter.acceleration(now,false,0,false,0);
         }
         if(visible) {
             pedals.connect(*this,now);
+            if(dashboardVisible && topics.page==INTAKE_PAGE) fuel.connect(*this,now);
             if(dashboardVisible && topics.page==G_METER_PAGE) acceleration.connect(*this,now);
             start(now);
         }

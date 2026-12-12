@@ -10,13 +10,14 @@ import threading
 import time
 
 from fixture import payload
-from test_replay import EXCHANGE_OFFSET, IGNITION_OFFSET, CYLINDER_GROUP, EXCHANGE, FRAME, OIL_GROUP, OVERVIEW_GROUP, packets
+from test_replay import EXCHANGE_OFFSET, IGNITION_OFFSET, CYLINDER_GROUP, EXCHANGE, FRAME, OIL_GROUP, OVERVIEW_GROUP, RAIL_GROUP, packets
 
 
 # Change these signals on every read so repeated snapshots cannot hide old data.
 SIGNALS = {
     "boost": (0, "224205"), "rpm": (1, "224807"), "pedal": (2, "225545"),
     "oil": (18, "224436"), "manifold": (24, "224a2d"),
+    "rail_actual": (39, "225658"), "rail_target": (40, "2256c1"),
     **{f"ign{i}": (25 + i, req) for i, req in enumerate(
         ("224a49", "224a4a", "224a4c", "224a4d", "224a4e", "224a4f",
          "225624", "2259fa", "2259fd"))},
@@ -55,13 +56,16 @@ class PacedECU(socketserver.StreamRequestHandler):
                 return
             did_count = 1
             received = time.monotonic()
-            if addr == 0x12 and pid in (OVERVIEW_GROUP, OIL_GROUP, CYLINDER_GROUP):
+            if addr == 0x12 and pid in (OVERVIEW_GROUP, OIL_GROUP, CYLINDER_GROUP, RAIL_GROUP):
                 did_count = (len(pid) - 2) // 4
                 if self.server.single_only:
                     reply = bytes.fromhex("7f2231")
                 else:
                     reply = b"\x62" + b"".join(grouped_reading(addr, "22" + pid[i:i+4])
                                                 for i in range(2, len(pid), 4))
+            elif addr == 0x12 and pid in getattr(self.server, "reject_once", set()):
+                self.server.reject_once.remove(pid)
+                reply = bytes.fromhex("7f2231")
             elif addr == 0x12 and pid == getattr(self.server, "single_nrc", None):
                 reply = bytes.fromhex("7f2231")
             else:
@@ -162,6 +166,82 @@ def check_cylinder_comparisons(collector, server):
         finally:
             child.terminate()
     print("PASS: partial and slow cylinder groups withhold comparisons; working single reads recover")
+
+
+def check_partial_rail_group(collector, server):
+    server.single_only = False
+    server.per_did = False
+    server.group_delay = None
+    server.delay = .005
+    server.group_unavailable = "2256c1"
+    actual, target = 1 << 39, 1 << 40
+    pair = actual | target
+    try:
+        for group_only_actual in (False, True):
+            server.reject_once = {"2256c1"}
+            server.single_nrc = "225658" if group_only_actual else None
+            server.requests = []
+            with subprocess.Popen([collector], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as child:
+                try:
+                    child.stdin.write(bytes([2]))
+                    partial = False
+                    recovered = False
+                    refreshes = {actual: 0, target: 0}
+                    for packet in packets(child.stdout, timeout=6):
+                        _, valid, *_ = FRAME.unpack(packet)
+                        updated, _, _ = EXCHANGE.unpack_from(packet, EXCHANGE_OFFSET)
+                        if updated == pair and valid & pair == actual:
+                            partial = True
+                        if partial and updated == target and valid & pair == pair:
+                            recovered = True
+                        if recovered and updated & pair:
+                            assert valid & pair == pair, "working rail value disappeared during split reads"
+                            for channel in refreshes:
+                                if updated & channel:
+                                    refreshes[channel] += 1
+                            if min(refreshes.values()) >= 3:
+                                break
+                finally:
+                    child.terminate()
+    finally:
+        server.single_nrc = server.group_unavailable = None
+        server.reject_once = set()
+    print("PASS: rail target recovers from a refused first read, including when only a group supplies actual")
+
+
+def check_flow_disconnect(collector, server):
+    server.disconnect_after = "224521"
+    flow = 1 << 42
+    rails = (1 << 39) | (1 << 40)
+    with subprocess.Popen([collector], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as child:
+        try:
+            child.stdin.write(bytes([2]))
+            recovered_at = None
+            for packet in packets(child.stdout):
+                stamp, valid, *_ = FRAME.unpack(packet)
+                updated, link, _ = EXCHANGE.unpack_from(packet, EXCHANGE_OFFSET)
+                if link < 2:
+                    continue
+                assert not (updated & flow), "flow retried on the failed visit"
+                if valid & rails == rails and updated & rails:
+                    if recovered_at is None:
+                        recovered_at = stamp
+                    if stamp - recovered_at >= 1200:
+                        break
+            child.stdin.write(bytes([1]))
+            for packet in packets(child.stdout):
+                if struct.unpack_from("<I", packet, 20)[0] == 1:
+                    break
+            child.stdin.write(bytes([2]))
+            for packet in packets(child.stdout):
+                _, valid, *values = FRAME.unpack(packet)
+                if valid & flow:
+                    assert math.isclose(values[42], 12.3)
+                    break
+        finally:
+            child.terminate()
+            server.disconnect_after = None
+    print("PASS: fuel flow disconnect permits rail recovery and retries on next page visit")
 
 
 def measure(child, page, names, seconds=4):
@@ -309,6 +389,8 @@ if __name__ == "__main__":
             check_group_costs(args.collector.resolve(), server)
             check_group_with_single_nrc(args.collector.resolve(), server)
             check_cylinder_comparisons(args.collector.resolve(), server)
+            check_partial_rail_group(args.collector.resolve(), server)
+            check_flow_disconnect(args.collector.resolve(), server)
             raise SystemExit
         with subprocess.Popen([args.collector.resolve()], stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE, bufsize=0) as child:
@@ -332,10 +414,13 @@ if __name__ == "__main__":
                     limit = 60 if separate_reads or args.reply_ms > 10 else 40
                     overview = dict.fromkeys(("boost", "rpm", "oil"), limit)
                 oil_rpm_limit = 55 if separate_reads and args.reply_ms > 10 else 40
+                # Separate rail reads share the link with reserved manifold turns.
+                # Allow one extra 250 ms period at p95 on that path.
+                rail_limit = 500 if separate_reads else 350
                 for page, limits in ((0, overview),
                                      (1, {"rpm": oil_rpm_limit, "oil": 90}),
                                      (4, {"rpm": oil_rpm_limit, "oil": 90}),
-                                     (2, {"manifold": 45}),
+                                     (2, {"manifold": 45, "rail_actual": rail_limit, "rail_target": rail_limit}),
                                      (3, {f"ign{i}": 240 for i in range(9)})):
                     results, acknowledged = measure(child, page, limits)
                     print(f"page {page} p95 change intervals (ms): {results}", flush=True)

@@ -224,7 +224,71 @@ static void requestedPace() {
     assert(staleAt(hold,packet(1040),1291)==BIT(BOOST));
 }
 
+static void checkRailPair() {
+    ReadingHold hold;
+    double delta=0;
+    snapshot s=most(1000,INTAKE_PAGE);
+    reply(hold,s,RAIL_ACTUAL,1450);
+    s=most(1200,INTAKE_PAGE);
+    reply(hold,s,RAIL_TARGET,1600);
+    uint64_t stale=hold.display(s,1200);
+    assert(hold.railDifference(s,stale,1200,delta) && delta==-150);
+    s=most(2000,INTAKE_PAGE);
+    reply(hold,s,RAIL_ACTUAL,1550);
+    stale=hold.display(s,2000);
+    assert(!stale && s.value[RAIL_ACTUAL]==1550);
+    assert(hold.railDifference(s,stale,2000,delta) && delta==-150);
+    s=most(2100,INTAKE_PAGE);
+    reply(hold,s,RAIL_TARGET,1550);
+    stale=hold.display(s,2100);
+    assert(hold.railDifference(s,stale,2100,delta) && delta==0);
+
+    // Both channels keep updating, but remain too far apart for a new pair.
+    reply(hold,most(3000,INTAKE_PAGE),RAIL_ACTUAL,2000);
+    reply(hold,most(3900,INTAKE_PAGE),RAIL_TARGET,2400);
+    stale=hold.display(s,4500);
+    assert(!stale && hold.railDifference(s,stale,4500,delta) && delta==0);
+    stale=hold.display(s,4501);
+    assert(!stale && !hold.railDifference(s,stale,4501,delta));
+
+    s=most(4600,INTAKE_PAGE);
+    reply(hold,s,RAIL_ACTUAL,2300);
+    stale=hold.display(s,4600);
+    assert(hold.railDifference(s,stale,4600,delta) && delta==-100);
+    assert(!hold.railDifference(s,BIT(RAIL_TARGET),4600,delta));
+    s=most(4650,INTAKE_PAGE);
+    s.updated=BIT(RAIL_TARGET); // explicit failed read
+    hold.observe(s);
+    stale=hold.display(s,4650);
+    assert(!hold.railDifference(s,stale,4650,delta));
+    s=most(5500,INTAKE_PAGE);
+    reply(hold,s,RAIL_TARGET,2350);
+    stale=hold.display(s,5500);
+    assert(!stale && !hold.railDifference(s,stale,5500,delta));
+    reply(hold,s,RAIL_ACTUAL,2300);
+    stale=hold.display(s,5500);
+    assert(hold.railDifference(s,stale,5500,delta) && delta==-50);
+    s=most(5600,INTAKE_PAGE,1);
+    hold.observe(s);
+    stale=hold.display(s,5600);
+    assert(!hold.railDifference(s,stale,5600,delta));
+}
+
+static void railPollingGap() {
+    ReadingHold railHold;
+    double delta=0;
+    for(unsigned t=1000;t<=2000;t+=250) {
+        reply(railHold,most(t,INTAKE_PAGE),RAIL_ACTUAL,1450);
+        reply(railHold,most(t+30,INTAKE_PAGE),RAIL_TARGET,1600);
+    }
+    snapshot rail=most(2030,INTAKE_PAGE);
+    uint64_t stale=railHold.display(rail,2900);
+    assert(railHold.railDifference(rail,stale,2900,delta) && delta==-150);
+}
+
 int main() {
+    checkRailPair();
+    railPollingGap();
     checkOil(0); checkOil(1);
     lifecycle();
     slowAndPartialTires();

@@ -34,11 +34,11 @@ struct PluginApp {
     unsigned requests=0;
     bool brake_available=true, deliver_initial=true;
     bool cdsIsPropertyAvailable(BasicString<char>& p) {
-        assert(p.text=="driving.acceleratorPedal" || p.text=="driving.brakeContact" || p.text=="driving.acceleration");
+        assert(p.text=="driving.acceleratorPedal" || p.text=="driving.brakeContact" || p.text=="driving.acceleration" || p.text=="sensors.fuel");
         return brake_available || p.text!="driving.brakeContact";
     }
     void cdsAddPropertyChangedEventHandler(BasicString<char>& p,unsigned ms,const CdsHandler& h) {
-        assert(ms==50 && !handlers.count(p.text)); handlers[p.text]=h;
+        assert(ms==(p.text=="sensors.fuel"?1000u:50u) && !handlers.count(p.text)); handlers[p.text]=h;
     }
     static void deliver(CdsHandler h,const std::u16string& json) {
         std::basic_string<unsigned short> data(json.begin(),json.end());
@@ -57,6 +57,51 @@ struct PluginApp {
 }
 #include "cds_pedals.h"
 #include "cds_acceleration.h"
+#include "cds_fuel.h"
+
+static uint64_t testTime;
+static uint64_t clockMs() { return testTime; }
+
+static void test_fuel() {
+    bmw::PluginApp app;
+    app.deliver_initial=false;
+    CdsFuel tank(clockMs);
+    testTime=100;
+    tank.connect(app,testTime);
+    assert(app.requests==1 && tank.litres(testTime)<0);
+    const auto old=app.handlers.at("sensors.fuel");
+    app.send("sensors.fuel",uR"({"fuel":{"range":500,"tanklevel":31.5,"reserve":0}})");
+    assert(tank.litres(100)==31.5);
+    tank.connect(app,10100);
+    assert(app.requests==1 && tank.litres(10100)==31.5);
+    // The simulated head unit supplies a stable value only on registration.
+    tank.connect(app,20100);
+    assert(app.requests==2 && app.handlers.at("sensors.fuel").m_obj!=old.m_obj);
+    assert(tank.litres(20100)==31.5);
+    app.deliver(old,uR"({"fuel":{"tanklevel":7}})");
+    assert(tank.litres(20100)==31.5);
+    testTime=20120;
+    app.send("sensors.fuel",uR"({"fuel":{"tanklevel":31.5}})");
+    assert(tank.litres(30101)==31.5);
+    assert(tank.litres(50121)<0);
+    testTime=52000;
+    for(auto bad:{uR"({"fuel":{"tanklevel":255}})",uR"({"fuel":{"tanklevel":-1}})",
+                  uR"({"fuel":{"tanklevel":9,"tanklevel":15}})",uR"({"tanklevel":51})",
+                  uR"({"fuel":{"tanklevel":20},"error":1})",uR"({"fuel":{"range":500}})"}) {
+        app.send("sensors.fuel",uR"({"fuel":{"tanklevel":0}})");
+        assert(tank.litres(testTime)==0);
+        app.send("sensors.fuel",bad);
+        assert(tank.litres(testTime)<0);
+    }
+    app.send("sensors.fuel",uR"({"fuel":{"tanklevel":28}})");
+    assert(tank.litres(testTime)==28);
+    tank.disconnect(app);
+    tank.connect(app,53000);
+    app.deliver(old,uR"({"fuel":{"tanklevel":7}})");
+    assert(tank.litres(53000)<0);
+    tank.disconnect(app);
+    assert(app.handlers.empty());
+}
 
 static void test_acceleration() {
     bmw::PluginApp app;
@@ -149,6 +194,7 @@ static void test_acceleration_teardown() {
 }
 
 int main() {
+    test_fuel();
     test_acceleration();
     test_acceleration_teardown();
     CdsPedals bars;

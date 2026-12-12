@@ -122,13 +122,15 @@ static int channel_index(unsigned ch) {
 static uint64_t fast_group(unsigned page) {
     if(page==0) return BIT(BOOST)|BIT(RPM)|BIT(PRESSURE);
     if(page==OIL_PAGE || page==G_METER_PAGE) return BIT(RPM)|BIT(PRESSURE);
+    if(page==INTAKE_PAGE) return BIT(RAIL_ACTUAL)|BIT(RAIL_TARGET);
     if(page==IGNITION_PAGE) return (BIT(CYL6)<<1)-BIT(CYL1);
     return 0;
 }
 
 /* Read the visible fast DME values in a single 0x22 exchange. A partial or
  * unexpected response must never be interpreted as a different gauge. */
-static int read_fast_group(struct diag_link *link,uint64_t mask,struct snapshot *sample,
+static int read_fast_group(struct diag_link *link,uint64_t mask,uint64_t publish,
+                           struct snapshot *sample,
                            uint64_t last[],uint64_t started) {
     unsigned members[6];
     unsigned char request[1+2*COUNT(members)]={0x22},reply[64];
@@ -155,10 +157,12 @@ static int read_fast_group(struct diag_link *link,uint64_t mask,struct snapshot 
     for(unsigned j=0;j<count;++j) {
         unsigned i=members[j];
         const struct scalar *r=channels+i;
-        double value;
-        sample->valid &= ~BIT(r->channel);
-        if(scalar_value(r,reply+pos+2,r->bytes,&value)) put(sample,r->channel,value);
-        last[i]=started;
+        if(publish & BIT(r->channel)) {
+            double value;
+            sample->valid &= ~BIT(r->channel);
+            if(scalar_value(r,reply+pos+2,r->bytes,&value)) put(sample,r->channel,value);
+            last[i]=started;
+        }
         pos+=2+r->bytes;
     }
     return 1;
@@ -193,7 +197,7 @@ static void update_wheels(struct snapshot *sample,const struct wheel_record reco
 }
 struct page_subscription {
     unsigned page, generation;
-    int full_load, pump_on_most;
+    int full_load, pump_on_most, flow_dropped_link;
     unsigned char pump_failure[COOLING_PROBES];
 };
 
@@ -210,6 +214,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
     const int on_most=diag_link_on_most(link);
     int reported=0;
     if(subscription->pump_on_most!=on_most) {
+        subscription->flow_dropped_link=0;
         memset(subscription->pump_failure,0,sizeof subscription->pump_failure);
         subscription->pump_on_most=on_most;
     }
@@ -221,7 +226,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
     unsigned next_cylinder=CYL1;
     uint64_t sweep_finished=0;
     uint64_t single_cost[CHANNELS]={0};
-    uint64_t single_values=0;
+    uint64_t single_values=0, rail_singles=0;
     uint64_t primed=0;
     uint64_t previous_read=0,penultimate_read=0;
     uint64_t started=bd_mono_ms(), last[COUNT(channels)]={0}, chassis_due=started;
@@ -261,6 +266,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                  * the user switched away and back before the previous ack. */
                 sample.page_generation=++subscription->generation;
                 subscription->page=sample.page=selected;
+                subscription->flow_dropped_link=0;
                 sample.valid=0;
                 memset(sample.pump_test,0,sizeof sample.pump_test);
                 memset(subscription->pump_failure,0,sizeof subscription->pump_failure);
@@ -268,7 +274,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                 ignition.seen=0;
                 next_cylinder=CYL1;
                 sweep_finished=0;
-                primed=0;
+                primed=rail_singles=0;
                 slow_groups=0;
                 previous_read=penultimate_read=0;
                 started=now;
@@ -290,6 +296,10 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
          * gets the next slot. The third slot remains available to other gauges. */
         uint64_t reserved=(sample.page==0 && !grouped) ?
             (BIT(BOOST)|BIT(RPM)) & ~(previous_read|penultimate_read) : 0;
+        // Keep the existing intake response budget when the fuel reads share
+        // ENET. MOST has a slower schedule and needs turns for every channel.
+        if(sample.page==INTAKE_PAGE && !on_most && !(previous_read & BIT(MANIFOLD)))
+            reserved|=BIT(MANIFOLD);
         int reserved_selected=0;
         int read_wheels=!on_most && sample.page==0;
         uint64_t earliest=read_wheels ? chassis_due : UINT64_MAX, best=0;
@@ -300,6 +310,8 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
             const struct scalar *r=channels+i;
             if(r->channel==TURBO_PUMP_CURRENT) continue; /* read with TURBO_PUMP_ACTUAL */
             if(!(wanted & BIT(r->channel)) || (on_most && r->target!=0x12)) continue;
+            // A silent test channel must not force the whole page into a reconnect loop.
+            if(r->channel==FUEL_FLOW && subscription->flow_dropped_link) continue;
             /* A silent pump can retire the socket. Retry it on the next visit
              * or transport so the remaining DIDs get a turn after reconnect. */
             if(sample.page==OIL_PAGE) {
@@ -314,7 +326,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
             if(sample.page==IGNITION_PAGE && !grouped && r->channel!=next_cylinder &&
                (next_cylinder!=CYL1 || r->channel<=CYL6)) continue;
             unsigned interval=page_interval(sample.page,r,grouped)*
-                              cooling_interval_scale(sample.page,r->channel,on_most);
+                              transport_interval_scale(sample.page,r->channel,on_most);
             if(interval<fastest) fastest=interval;
             uint64_t due=last[i]?last[i]+interval:started;
             if(due<earliest) earliest=due;
@@ -397,7 +409,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
             read_channels=BIT(r->channel);
             if(r->channel==CYL1 && !(*disabled_groups & cylinder_page) && confirmed_groups) {
                 const uint64_t cylinders=fast_group(IGNITION_PAGE);
-                int result=read_fast_group(link,cylinders,&sample,watch_last,now);
+                int result=read_fast_group(link,cylinders,cylinders,&sample,watch_last,now);
                 if(result<=0) {
                     /* The same rule as the Cylinder page's own group. */
                     if(result==0 || !(confirmed_groups & cylinder_page)) *disabled_groups |= cylinder_page;
@@ -472,8 +484,9 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
             chassis_due=now+(matched?200:CHASSIS_RETRY_MS);
         } else {
             const struct scalar *r=channels+selected;
-            if(grouped && (group & BIT(r->channel))) {
-                int result=read_fast_group(link,group,&sample,last,now);
+            const uint64_t group_reads=group & ~rail_singles;
+            if(grouped && (group_reads & BIT(r->channel))) {
+                int result=read_fast_group(link,group,group_reads,&sample,last,now);
                 if(result<=0) {
                     /* Some gateways drop the socket on unsupported requests.
                      * Remember this page even across reconnects and page changes. */
@@ -481,7 +494,11 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                     if(result<0) goto link_lost;
                     continue;
                 }
-                read_channels=group;
+                read_channels=group_reads;
+                /* A DME can supply one rail only in the pair and the other
+                 * only alone. Grant an unavailable member its own polling
+                 * turns without overwriting its value on the paired turns. */
+                if(sample.page==INTAKE_PAGE) rail_singles |= group_reads & ~sample.valid;
                 confirmed_groups |= page_bit;
                 /* Compare with the measured cost of polling the same channels.
                  * Stop grouping after three expensive replies. Relearn timing
@@ -499,14 +516,15 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                 uint64_t separate=0;
                 int measured=1;
                 for(unsigned ch=0;ch<CHANNELS;++ch) {
-                    if(!(group & BIT(ch))) continue;
+                    if(!(group_reads & BIT(ch))) continue;
                     separate+=single_cost[ch];
                     if(!single_cost[ch]) measured=0;
                 }
-                uint64_t group_only_values=sample.valid & group & ~single_values;
-                int lost_cylinder=sample.page==IGNITION_PAGE && (single_values & group & ~sample.valid);
+                uint64_t group_only_values=sample.valid & group_reads & ~single_values;
+                int lost_reading=sample.page==IGNITION_PAGE &&
+                                 (single_values & group & ~sample.valid);
                 int costly=measured && elapsed>=40 && 10*elapsed>=9*separate;
-                if(!group_only_values && (costly || lost_cylinder)) {
+                if(!group_only_values && (costly || lost_reading)) {
                     if(++slow_groups>=3) costly_pages |= page_bit;
                 } else slow_groups=0;
             } else {
@@ -514,6 +532,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                 int pump=sample.page==OIL_PAGE ? pump_test_index(r->channel) : -1;
                 int n=query(link,r->target,r->service,r->id,data,pump>=0 ? &sample.pump_test[pump] : NULL);
                 if(n<0) {
+                    if(r->channel==FUEL_FLOW) subscription->flow_dropped_link=1;
                     if(pump>=0) subscription->pump_failure[pump]=sample.pump_test[pump].status;
                     goto link_lost;
                 }
@@ -528,7 +547,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                     sample.valid &= ~BIT(TURBO_PUMP_CURRENT);
                     if(scalar_value(channels+current,data,n,&v)) put(&sample,TURBO_PUMP_CURRENT,v);
                 }
-                if(!on_most && (read_channels & (fast_group(0)|fast_group(IGNITION_PAGE)))) {
+                if(!on_most && (read_channels & (fast_group(0)|fast_group(INTAKE_PAGE)|fast_group(IGNITION_PAGE)))) {
                     /* A negative reply still took a slot. Keep value coverage
                      * separate so timing never removes a grouped-only gauge. */
                     uint64_t elapsed=bd_mono_ms()-now;
@@ -536,6 +555,8 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                     uint64_t *cost=&single_cost[r->channel];
                     *cost=*cost ? (3*(*cost)+elapsed+2)/4 : elapsed;
                     single_values=(single_values & ~read_channels) | (sample.valid & read_channels);
+                    /* If its individual read also failed, retry the pair. */
+                    rail_singles &= ~(read_channels & ~sample.valid);
                 }
                 if(r->channel>=CYL1 && r->channel<=CYL6) {
                     record_cylinder(&ignition,&sample,r->channel,bd_mono_ms());

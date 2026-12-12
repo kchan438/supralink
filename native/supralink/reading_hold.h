@@ -12,7 +12,9 @@
 // would turn STALE (and the temperatures expire to "--") between two replies,
 // and each flip repaints a whole page.
 class ReadingHold {
-    enum { MaxPeriodMs=60000 };
+    enum { MaxPeriodMs=60000, RailPairSkewMs=750, RailPairLifetimeMs=2500 };
+    uint64_t railPairOldest;
+    double railDeltaPsi;
     uint64_t at[CHANNELS], failed, lastPacket, chain;
     double value[CHANNELS];
     unsigned page, visit, link, source;
@@ -22,8 +24,12 @@ class ReadingHold {
     // switch between HSFZ and MOST changes the timing completely.
     unsigned period[LAST_PAGE+1][CHANNELS], periodSource;
 
-    unsigned requestedPeriod(const scalar& r) const {
-        return page_interval(page,&r,0)*cooling_interval_scale(page,r.channel,source!=0);
+    unsigned freshnessPeriod(const scalar& r) const {
+        // Rail reads can arrive in bursts. Keep the original freshness window
+        // between successful reads; an explicit failure still marks the input stale.
+        if(page==INTAKE_PAGE && (r.channel==RAIL_ACTUAL || r.channel==RAIL_TARGET))
+            return source ? 1500 : 500;
+        return page_interval(page,&r,0)*transport_interval_scale(page,r.channel,source!=0);
     }
     static bool fast(unsigned ch) { return ch==RPM || ch==BOOST || ch==PRESSURE; }
     static unsigned expiry(const scalar& r,unsigned periodMs) {
@@ -36,7 +42,7 @@ class ReadingHold {
     // at most. A run of slower replies can still raise the estimate.
     void learn(const scalar& r,uint64_t gap) {
         unsigned& p=period[page][r.channel];
-        const unsigned ceiling=p ? 2*p : expiry(r,requestedPeriod(r));
+        const unsigned ceiling=p ? 2*p : expiry(r,freshnessPeriod(r));
         if(gap<1) gap=1;
         if(gap>MaxPeriodMs) gap=MaxPeriodMs;
         if(gap>ceiling) gap=ceiling;
@@ -51,7 +57,7 @@ public:
 
     void clear() {
         __builtin_memset(at,0,sizeof at);
-        failed=lastPacket=chain=0;
+        failed=lastPacket=chain=railPairOldest=0;
         page=visit=link=source=0;
     }
 
@@ -86,6 +92,26 @@ public:
             at[ch]=s.time;
             value[ch]=s.value[ch];
         }
+        const uint64_t rail=BIT(RAIL_ACTUAL)|BIT(RAIL_TARGET);
+        if(!(attempts & rail)) return;
+        if((chain & rail)!=rail) {
+            railPairOldest=0;
+            return;
+        }
+        // Keep a completed comparison while the next individual read is in flight.
+        const uint64_t oldest=at[RAIL_ACTUAL]<at[RAIL_TARGET] ? at[RAIL_ACTUAL] : at[RAIL_TARGET];
+        if(s.time-oldest<=RailPairSkewMs) {
+            railPairOldest=oldest;
+            railDeltaPsi=value[RAIL_ACTUAL]-value[RAIL_TARGET];
+        }
+    }
+
+    bool railDifference(const snapshot& sample,uint64_t stale,uint64_t now,double& psi) const {
+        const uint64_t rail=BIT(RAIL_ACTUAL)|BIT(RAIL_TARGET);
+        if((sample.valid & ~stale & rail)!=rail || !railPairOldest ||
+           now<railPairOldest || now-railPairOldest>RailPairLifetimeMs) return false;
+        psi=railDeltaPsi;
+        return true;
     }
 
     // Apply after per-wheel source selection. Wheel eligibility and expiry are
@@ -97,8 +123,8 @@ public:
             const scalar& r=channels[i];
             const unsigned ch=r.channel;
             const uint64_t bit=BIT(ch);
-            // The poll period the collector uses for this page and link.
-            const unsigned asked=requestedPeriod(r);
+            // The minimum period used for freshness on this page and link.
+            const unsigned asked=freshnessPeriod(r);
             const unsigned measured=page<=LAST_PAGE ? period[page][ch] : 0;
             const unsigned interval=measured>asked ? measured : asked;
             // Allow half a poll period for scheduling, with 250 ms of jitter
