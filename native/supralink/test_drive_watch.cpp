@@ -206,6 +206,22 @@ static void checkBarPeaks() {
 
 int main() {
     checkTemperaturePeaks();
+    drive::Watch flow;
+    assert(!flow.has(drive::FUEL_FLOW_MAX));
+    flow.observe(read(100,FUEL_FLOW,0,INTAKE_PAGE));
+    assert(flow.has(drive::FUEL_FLOW_MAX) && flow.peak(drive::FUEL_FLOW_MAX)==0);
+    flow.observe(read(200,FUEL_FLOW,78.4,INTAKE_PAGE));
+    flow.observe(read(300,FUEL_FLOW,6.2,INTAKE_PAGE));
+    snapshot invalid=read(400,FUEL_FLOW,115,INTAKE_PAGE);
+    invalid.valid=0;
+    flow.observe(invalid);
+    assert(flow.peak(drive::FUEL_FLOW_MAX)==78.4);
+    flow.reset();
+    assert(!flow.has(drive::FUEL_FLOW_MAX));
+    snapshot carried=read(500,FUEL_FLOW,78.4,INTAKE_PAGE);
+    carried.updated=0;
+    flow.observe(carried);
+    assert(!flow.has(drive::FUEL_FLOW_MAX));
     checkMargin();
     checkMarkers();
     checkViewedRedRecovery();

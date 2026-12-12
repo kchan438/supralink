@@ -240,7 +240,7 @@ struct Screen {
                 pill(s.x,s.y,rowX(s,f),s.size,ink(band),true,false);
             if(a.ok) tick(s,f,ink(5));
         } else if(a.ok) {
-            if(k==RAIL_PRESSURE || k==FUEL_MASS_FLOW)
+            if(k==RAIL_PRESSURE || k==FUEL_REMAINING)
                 pill(s.x,s.y,rowX(s,f),s.size,ink(1),true,true);
             else tick(s,f,ink(5));
         }
@@ -257,7 +257,9 @@ struct Screen {
             if(pressure && bar) n=barFromPsi(n);
             const char* unit=temp?(fahrenheit?" ^F":" ^C"):pressure?(bar?" bar":" PSI"):"";
             char text[28];
-            snprintf(text,sizeof text,"%.*f%s",k==LAMBDA?2:bar && k==INTAKE_MANIFOLD_PRESSURE?1:0,n,i==4?unit:"");
+            if(k==FUEL_REMAINING)
+                snprintf(text,sizeof text,"%s",i==0?"E":i==2?"50%":"F");
+            else snprintf(text,sizeof text,"%.*f%s",k==LAMBDA?2:bar && k==INTAKE_MANIFOLD_PRESSURE?1:0,n,i==4?unit:"");
             const int w=measure(text,13);
             const int left=i==0?x:i==4?x-w+(k==RAIL_PRESSURE?16:0):x-w/2;
             label(left,s.y+s.size+10,13,0,text,WIDTH,12);
@@ -431,7 +433,7 @@ struct Screen {
         else if(k==FAN_REQUEST_PERCENT) unit="%";
         else if(k>=IGN_FIRE_ANGLE_CYL_1 && k<=IGN_TORQUE_TARGET_ANGLE) { unit="^KW"; decimals=1; }
         else if(k==LAMBDA) decimals=2;
-        else if(k==FUEL_MASS_FLOW) decimals=1; // kg/h is printed on the backplate
+        else if(k==PEAK_FUEL_FLOW) decimals=1; // kg/h is printed on the backplate
         else if(k==FUEL_REMAINING) {
             unit=bar?"L":"gal";
             if(!bar) n/=3.785411784;
@@ -693,6 +695,8 @@ struct Screen {
                 if(page==INTAKE_PAGE) {
                     values.r[RAIL_ERROR]=railDifference;
                     values.r[FUEL_REMAINING]=tankLitres;
+                    if(watch && watch->has(drive::FUEL_FLOW_MAX))
+                        values.r[PEAK_FUEL_FLOW]=Reading(watch->peak(drive::FUEL_FLOW_MAX),true);
                     if(boostPeakPsi) values.r[PEAK_BOOST]=Reading(boostPeakPsi,true);
                 }
                 for(unsigned i=0;i<sizeof slots/sizeof slots[0];++i)

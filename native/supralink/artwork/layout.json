@@ -47,15 +47,15 @@
   ["rowvalue", "RAIL_PRESSURE", 813, 84, 112, 26, 0, 0],
   ["intake_fuel_bar", "RAIL_PRESSURE", 928, 93, 150, 13, 0, 3000],
   ["rail_target_value", "RAIL_REQUEST", 1083, 86, 58, 21, 0, 0],
-  ["rowvalue", "FUEL_MASS_FLOW", 813, 141, 112, 26, 0, 0],
-  ["intake_fuel_bar", "FUEL_MASS_FLOW", 928, 150, 150, 13, 0, 200],
+  ["rowvalue", "FUEL_REMAINING", 813, 141, 112, 26, 0, 0],
+  ["intake_fuel_bar", "FUEL_REMAINING", 928, 150, 150, 13, 0, 52],
   ["rowvalue", "LAMBDA", 813, 198, 112, 26, 0, 0],
   ["intake_fuel_bar", "LAMBDA", 928, 207, 150, 13, 0.5, 1.5],
   ["rowvalue", "FUEL_TEMPERATURE", 813, 255, 112, 26, 0, 0],
   ["intake_fuel_bar", "FUEL_TEMPERATURE", 928, 264, 150, 13, 20, 180],
   ["drivepeak", "FUEL_TEMPERATURE", 1083, 257, 58, 21, 0, 0],
   ["value", "RAIL_ERROR", 616, 350, 225, 24, 0, 0],
-  ["value", "FUEL_REMAINING", 871, 350, 225, 24, 0, 0]
+  ["value", "PEAK_FUEL_FLOW", 871, 350, 225, 24, 0, 0]
  ],
  [
   ["value", "IGN_FIRE_ANGLE_CYL_1", 124, 104, 130, 24, 0, 0],

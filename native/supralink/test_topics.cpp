@@ -674,18 +674,28 @@ static void check_intake_fuel() {
     watch.observe(s);
     screen.boostPeakPsi=16.8;
     screen.railDifference=Reading(-150,true);
+    put(&s,FUEL_FLOW,78.4);
+    s.updated=BIT(FUEL_FLOW);
+    watch.observe(s);
     put(&s,FUEL_FLOW,12.3);
+    watch.observe(s);
     screen.tankLitres=Reading(31.8,true);
     assert(screen.render(s,true,1020));
     const Slot* rail=screen.slot(INTAKE_FUEL_BAR,RAIL_PRESSURE);
     assert(rail);
     assert(screen.next[rail->y*WIDTH+rail->x+int((1600./3000)*(rail->width-3))]==screen.ink(3));
+    const Slot* tank=screen.slot(INTAKE_FUEL_BAR,FUEL_REMAINING);
+    assert(tank && tank->low==0 && tank->high==52);
+    const int tankRow=(tank->y+tank->size/2)*WIDTH+tank->x;
+    assert(screen.next[tankRow+85]==screen.ink(1));
+    assert(screen.next[tankRow+100]!=screen.ink(1));
     capture("host-intake-fuel.png",screen.encode(),screen);
     char text[24];
     assert(!strcmp(screen.valueText(text,sizeof text,screen.tankLitres,FUEL_REMAINING,true),"gal"));
     assert(!strcmp(text,"8.4"));
     screen.tankLitres=Reading();
     assert(screen.render(s,true,1020));
+    assert(screen.next[tankRow+85]!=screen.ink(1));
     screen.tankLitres=Reading(31.8,true);
     assert(screen.render(s,true,1020));
     screen.boostPeakPsi=0; // Overview peak reset with otherwise identical telemetry

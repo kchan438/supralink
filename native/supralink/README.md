@@ -34,7 +34,7 @@ Each detail page also shows its drive peaks: the highest oil, coolant, radiator,
 |---|---|
 | Overview | Boost, shift-light RPM and oil pressure together every 20 ms on HSFZ when grouped reads are fast enough. Individual reads target 40 ms each, with boost and RPM first under contention. AFR 250 ms, intake/oil/coolant/transmission temperatures 1 s, outside temperature 2 s, each wheel about 1 s. Local CDS supplies both pedal bars. |
 | Oil & Cooling | RPM targets 20 ms, oil pressure shares its grouped reply or targets 50 ms individually, and oil temperature targets 1 s. Coolant temperature, radiator outlet temperature, turbo pump feedback and target, and radiator fan request target 2 s on HSFZ and 8 s on MOST. |
-| Intake & Fuel | Actual and requested rail pressure each target 250 ms on both transports. On ENET, manifold pressure targets 33 ms, boost and RPM 100 ms, lambda 250 ms, intake air 1 s, outside and pre-throttle air 2 s, and fuel temperature 2.5 s. MOST triples these intervals except for the two rail pressures. Actual intervals depend on reply times. |
+| Intake & Fuel | Actual and requested rail pressure each target 250 ms on both transports. On ENET, manifold pressure targets 33 ms, boost and RPM 100 ms, lambda 250 ms, fuel mass flow and intake air 1 s, outside and pre-throttle air 2 s, and fuel temperature 2.5 s. MOST triples these intervals except for the two rail pressures. Actual intervals depend on reply times. |
 | Ignition | Six cylinder angles together every 20 ms when HSFZ supports efficient grouped reads. With individual reads, the collector finishes all six in sequence. The three summary angles target 100 ms and share the available bandwidth. |
 
 Oil & Cooling displays the requested radiator fan percentage, turbo pump speed, target and current. The fan bar has an amber reference zone from 85% to 100%. A valid zero displays as zero. An unavailable current byte (`FF`) displays as `-- A`. The parked car produced a fan request and zero pump speed and target at idle. Nonzero pump speed scaling still needs a vehicle check. [Parked evidence](https://github.com/kchan438/supralink/issues/32#issuecomment-7505720687)
@@ -112,8 +112,13 @@ The signal reference is `kchan438/supra-can` at `351aeee`. The HSFZ tester addre
 | Actual rail pressure | 12 | 22 5658 | Unsigned big-endian word × 0.002 MPa |
 | Requested rail pressure | 12 | 22 56C1 | Unsigned big-endian word × 0.002 MPa |
 | Fuel temperature | 12 | 22 4AD5 | Byte × 0.75 − 48 °C |
+| Fuel mass flow (experimental) | 12 | 22 4521 | Unsigned big-endian word × 0.1 kg/h, accepted from 0 through 200 kg/h |
 
-Intake & Fuel reuses the Overview lambda sample. The additional DME definitions come from the [Supra CAN configuration](https://github.com/kchan438/supra-can/blob/main/config/pids.json) and [candidate probe list](https://github.com/kchan438/supra-can/blob/main/tools/pid_candidates.json). The host replay uses synthetic samples. All four channels still need confirmation on the installed Supra over ENET and MOST. New fuel fields do not participate in warning thresholds. Rail error requires fresh actual and requested samples received within 750 ms of each other.
+Peak fuel flow holds the highest valid sample collected while Intake & Fuel is active. Options → Reset peaks clears it. The footer shows `--` until the first valid sample. Brief peaks between samples or on other pages can be missed.
+
+Fuel remaining uses the head unit's `sensors.fuel` property (`fuel.tanklevel` in litres). The bar uses the [GR Supra nominal 52 L capacity](https://www.toyota.ca/content/toyota/en/vehicles/supra/models-specifications.generate.summaries.series-SUP.year-.province-ON.pdf#page=6). The number uses US gallons or litres. Missing or expired levels show `--`. Both tank level and flow need in-car confirmation.
+
+Intake & Fuel reuses the Overview lambda sample. The additional DME definitions come from the [Supra CAN configuration](https://github.com/kchan438/supra-can/blob/main/config/pids.json) and [candidate probe list](https://github.com/kchan438/supra-can/blob/main/tools/pid_candidates.json). The host replay uses synthetic samples. The replay does not confirm vehicle support over either transport. New fuel fields do not participate in warning thresholds. Rail error requires fresh actual and requested samples received within 750 ms of each other.
 
 
 The collector checks the response ECU, tester address, service, identifier and payload length. It sends read requests only. The emulator fixture supplies synthetic values. Figures from a replay do not establish compatibility with a particular car.
