@@ -28,7 +28,10 @@ const dashboardArchive = "SupraLink-Dashboard.zip"
 const githubRepoAPI = "https://api.github.com/repos/kchan438/supralink"
 const backupPrefix = ".previous-"
 
-var dashboardFiles = []string{"BoostDeck.manifest", "BoostDeck.xml", "BoostDeck_ALL_Images.zip", "boostdeck-collector-qnx", "libBoostDeck.so"}
+var dashboardFiles = []string{"SupraLink.manifest", "SupraLink.xml", "SupraLink_ALL_Images.zip", "supralink-collector-qnx", "libSupraLink.so"}
+
+// The folder of a release's dashboard files, as the installer embeds them.
+const dashboardPayload = "payload/SupraLink/"
 
 type releaseOption struct {
 	ID, Tag, Digest string
@@ -274,7 +277,7 @@ func readyPayload(dir string, meta preparedRelease) (fstest.MapFS, error) {
 	files := fstest.MapFS{}
 	var missing []string
 	for _, name := range dashboardFiles {
-		path := "payload/BoostDeck/" + name
+		path := dashboardPayload + name
 		data, err := readLocalFile(filepath.Join(dir, path), 32<<20)
 		if err != nil || len(data) == 0 || digest(data) != meta.Files[name] {
 			missing = append(missing, name)
@@ -298,7 +301,7 @@ func readyPayload(dir string, meta preparedRelease) (fstest.MapFS, error) {
 		return nil, err
 	}
 	for _, name := range missing {
-		path := "payload/BoostDeck/" + name
+		path := dashboardPayload + name
 		data := recovered[path].Data
 		if digest(data) != meta.Files[name] {
 			return nil, fmt.Errorf("checksum mismatch for %s", name)
@@ -307,12 +310,12 @@ func readyPayload(dir string, meta preparedRelease) (fstest.MapFS, error) {
 	}
 	// Every replacement has passed its digest before we change any files. A
 	// partial repair leaves verified entries intact and can resume on next use.
-	dest := filepath.Join(dir, "payload", "BoostDeck")
+	dest := filepath.Join(dir, filepath.FromSlash(dashboardPayload))
 	if err = os.MkdirAll(dest, 0700); err != nil {
 		return nil, err
 	}
 	for _, name := range missing {
-		if err = writeCacheFile(filepath.Join(dest, name), files["payload/BoostDeck/"+name].Data); err != nil {
+		if err = writeCacheFile(filepath.Join(dest, name), files[dashboardPayload+name].Data); err != nil {
 			return nil, err
 		}
 	}
@@ -449,13 +452,13 @@ func (s *offlineStore) download(ctx context.Context, id string) error {
 		return err
 	}
 	defer os.RemoveAll(dir)
-	dest := filepath.Join(dir, "payload", "BoostDeck")
+	dest := filepath.Join(dir, filepath.FromSlash(dashboardPayload))
 	if err = os.MkdirAll(dest, 0700); err != nil {
 		return err
 	}
 	meta := preparedRelease{Release: release, Files: map[string]string{}}
 	for _, name := range dashboardFiles {
-		data := payload["payload/BoostDeck/"+name].Data
+		data := payload[dashboardPayload+name].Data
 		if err = os.WriteFile(filepath.Join(dest, name), data, 0600); err != nil {
 			return err
 		}
@@ -512,9 +515,14 @@ func readDashboardArchive(archive []byte, names []string) (fstest.MapFS, error) 
 			return nil, err
 		}
 	}
+	if legacy == nil {
+		if _, err := fs.Stat(z, "SupraLink/"+strings.TrimSuffix(dashboardPayload, "/")); errors.Is(err, fs.ErrNotExist) {
+			return nil, errors.New("this release installs SupraLink in the BoostDeck folder; choose a release with its own SupraLink folder")
+		}
+	}
 	files := make(fstest.MapFS, len(names))
 	for _, name := range names {
-		path := "payload/BoostDeck/" + name
+		path := dashboardPayload + name
 		var data []byte
 		if legacy == nil {
 			data, err = readZipFile(z, "SupraLink/"+path, 32<<20)

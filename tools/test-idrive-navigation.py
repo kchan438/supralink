@@ -47,7 +47,7 @@ def coverage(mask, other):
 
 class PageArt:
     def __init__(self):
-        archive = ROOT / "installer/payload/BoostDeck/BoostDeck_ALL_Images.zip"
+        archive = ROOT / "installer/payload/SupraLink/SupraLink_ALL_Images.zip"
         with ZipFile(archive) as images, Image.open(BytesIO(images.read("5100.png"))) as home:
             self.captions = [ink(home.crop(HOME_CAPTION))]
         for page in range(1, len(PAGES)):
@@ -198,7 +198,7 @@ class Guest:
         self.options(layout)
         self.wait(layout.name + "-options-focus", lambda im: option_focus(im) is not None, True)
         # The English F32 fixture prepends its display-off command to the app rows.
-        xml = ET.parse(ROOT / "installer/payload/BoostDeck/BoostDeck.xml")
+        xml = ET.parse(ROOT / "installer/payload/SupraLink/SupraLink.xml")
         rows = xml.findall(".//hmiState[@id='100']/optionComponents/*")
         fullscreen_row = 1 + [row.get("id") for row in rows].index("302")
         for _ in range(6):

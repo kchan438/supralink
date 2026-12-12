@@ -6,8 +6,8 @@ from xml.etree import ElementTree as ET
 class FooterLayoutTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        payload = Path(__file__).resolve().parents[2] / "installer/payload/BoostDeck"
-        cls.app = ET.parse(payload / "BoostDeck.xml").getroot().find("pluginApp")
+        payload = Path(__file__).resolve().parents[2] / "installer/payload/SupraLink"
+        cls.app = ET.parse(payload / "SupraLink.xml").getroot().find("pluginApp")
 
     def test_entry_and_fullscreen_option_route_through_app_actions(self):
         entry = self.app.find("entryButton")
@@ -69,7 +69,15 @@ class FooterLayoutTest(unittest.TestCase):
             self.assertIsNotNone(self.app.find(f"models/raBoolModel[@id='{radio.get('model')}']"))
 
     def test_shift_checkbox_drives_existing_action_and_persisted_state_model(self):
-        row = self.app.find(".//optionComponents/checkbox[@text='Shift lights']")
+        group = self.app.find(".//optionComponents/button[@text='Shift lights']")
+        action = self.app.find(f"actions/hmiAction[@id='{group.get('action')}']")
+        menu = self.app.find(f"hmiStates/hmiState[@id='{action.get('target')}']")
+        self.assertEqual(menu.get("parentId"), "100")
+        row, alert = menu.findall("components/checkbox")
+        self.assertEqual(row.get("text"), "RPM shift lights")
+        self.assertEqual(alert.get("text"), "Flash for red alerts")
+        self.assertIsNotNone(self.app.find(f"models/raBoolModel[@id='{alert.get('model')}']"))
+        self.assertIsNotNone(self.app.find(f"actions/raAction[@id='{alert.get('action')}']"))
         self.assertIsNotNone(row)
         self.assertEqual((row.get("id"), row.get("model"), row.get("action")), ("300", "3636", "40"))
         self.assertIsNotNone(self.app.find("models/raBoolModel[@id='3636']"))
@@ -77,7 +85,8 @@ class FooterLayoutTest(unittest.TestCase):
 
     def test_tire_developer_and_shift_options_have_focused_help(self):
         controls = ("Tire profile", "Tire temperature", "Tire pressure", "Developers options",
-                    "Show STALE", "Diagnostic connection", "Auto", "MOST only", "ENET only", "Shift lights")
+                    "Show STALE", "Diagnostic connection", "Auto", "MOST only", "ENET only", "Shift lights",
+                    "RPM shift lights", "Flash for red alerts")
         previews = set()
         for name in controls:
             with self.subTest(name=name):

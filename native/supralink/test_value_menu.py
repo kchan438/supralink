@@ -2,13 +2,13 @@ import unittest
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-PAYLOAD = Path(__file__).resolve().parents[2] / "installer/payload/BoostDeck"
+PAYLOAD = Path(__file__).resolve().parents[2] / "installer/payload/SupraLink"
 
 
 class ValueMenuTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.app = ET.parse(PAYLOAD / "BoostDeck.xml").find("pluginApp")
+        cls.app = ET.parse(PAYLOAD / "SupraLink.xml").find("pluginApp")
 
     def test_stale_and_color_checkboxes_keep_their_actions_in_their_submenus(self):
         options = self.app.find("hmiStates/hmiState[@id='100']/optionComponents")

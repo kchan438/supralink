@@ -110,7 +110,7 @@ func (f shellFixture) run(command string, input []byte, _ int) ([]byte, error) {
 		start := strings.LastIndex(cmd, " && ")
 		cmd = cmd[:start] + " && " + hostFileOps + " check"
 	}
-	if f.corruptStagedRead && strings.HasPrefix(command, "cat ") && strings.HasSuffix(command, "/new-BoostDeck/BoostDeck.xml") {
+	if f.corruptStagedRead && strings.HasPrefix(command, "cat ") && strings.HasSuffix(command, "/new-SupraLink/SupraLink.xml") {
 		return []byte("truncated upload"), nil
 	}
 	if strings.Contains(command, "find "+root+"/Plugins") {
@@ -142,12 +142,12 @@ func TestInstallStagesThreeAndRestoresAfterFailedRename(t *testing.T) {
 	for _, failure := range []bool{false, true} {
 		t.Run(fmt.Sprint(failure), func(t *testing.T) {
 			dir := shellFixtureDir(t)
-			old := filepath.Join(dir, "Plugins", "BoostDeck")
+			old := filepath.Join(dir, "Plugins", "SupraLink")
 			if err := os.MkdirAll(old, 0755); err != nil {
 				t.Fatal(err)
 			}
-			manifest := []byte("<plugin><name>BoostDeck</name></plugin>")
-			if err := os.WriteFile(filepath.Join(old, "BoostDeck.manifest"), manifest, 0644); err != nil {
+			manifest := []byte("<plugin><name>SupraLink</name></plugin>")
+			if err := os.WriteFile(filepath.Join(old, "SupraLink.manifest"), manifest, 0644); err != nil {
 				t.Fatal(err)
 			}
 			tx, err := install(shellFixture{dir: dir, failMapRename: failure}, assets, "169.254.21.3", panel{1440, 540}, false, apps[:3]...)
@@ -155,7 +155,7 @@ func TestInstallStagesThreeAndRestoresAfterFailedRename(t *testing.T) {
 				if err == nil || !strings.Contains(err.Error(), "Could not publish MhdMaps") {
 					t.Fatalf("expected rollback, got %v", err)
 				}
-				got, e := os.ReadFile(filepath.Join(old, "BoostDeck.manifest"))
+				got, e := os.ReadFile(filepath.Join(old, "SupraLink.manifest"))
 				if e != nil || !bytes.Equal(got, manifest) {
 					t.Fatal("original plugin was not restored", e)
 				}
@@ -175,7 +175,7 @@ func TestInstallStagesThreeAndRestoresAfterFailedRename(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			backup := filepath.Join(dir, filepath.Base(tx), "old-BoostDeck", "BoostDeck.manifest")
+			backup := filepath.Join(dir, filepath.Base(tx), "old-SupraLink", "SupraLink.manifest")
 			got, e := os.ReadFile(backup)
 			if e != nil || !bytes.Equal(got, manifest) {
 				t.Fatal("backup was not preserved", e)
@@ -205,17 +205,17 @@ func TestInstallStagesThreeAndRestoresAfterFailedRename(t *testing.T) {
 
 func TestStagedReadbackMismatchLeavesLivePluginsAlone(t *testing.T) {
 	dir := shellFixtureDir(t)
-	live := filepath.Join(dir, "Plugins", "BoostDeck")
+	live := filepath.Join(dir, "Plugins", "SupraLink")
 	if err := os.MkdirAll(live, 0755); err != nil {
 		t.Fatal(err)
 	}
-	manifest := []byte("<plugin><name>BoostDeck</name></plugin>")
-	path := filepath.Join(live, "BoostDeck.manifest")
+	manifest := []byte("<plugin><name>SupraLink</name></plugin>")
+	path := filepath.Join(live, "SupraLink.manifest")
 	if err := os.WriteFile(path, manifest, 0644); err != nil {
 		t.Fatal(err)
 	}
 	_, err := install(shellFixture{dir: dir, corruptStagedRead: true}, bundled, "169.254.21.3", panel{1280, 480}, false)
-	if err == nil || !strings.Contains(err.Error(), "upload verification failed for BoostDeck.xml") {
+	if err == nil || !strings.Contains(err.Error(), "upload verification failed for SupraLink.xml") {
 		t.Fatalf("expected upload verification failure, got %v", err)
 	}
 	actual, err := os.ReadFile(path)
@@ -448,7 +448,7 @@ func TestUninstallBacksUpSelectionAndRollsBackAfterFailure(t *testing.T) {
 	for _, fail := range []bool{false, true} {
 		t.Run(fmt.Sprint(fail), func(t *testing.T) {
 			dir := shellFixtureDir(t)
-			for _, app := range []plugin{apps[0], apps[1], {name: "OtherApp", connector: "99"}} {
+			for _, app := range []plugin{selection[0], selection[1], {name: "OtherApp", connector: "99"}} {
 				folder := filepath.Join(dir, "Plugins", app.name)
 				if err := os.MkdirAll(folder, 0755); err != nil {
 					t.Fatal(err)
