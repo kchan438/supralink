@@ -209,6 +209,41 @@ def check_partial_rail_group(collector, server):
     print("PASS: rail target recovers from a refused first read, including when only a group supplies actual")
 
 
+def check_flow_disconnect(collector, server):
+    server.disconnect_after = "224521"
+    flow = 1 << 42
+    rails = (1 << 39) | (1 << 40)
+    with subprocess.Popen([collector], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as child:
+        try:
+            child.stdin.write(bytes([2]))
+            recovered_at = None
+            for packet in packets(child.stdout):
+                stamp, valid, *_ = FRAME.unpack(packet)
+                updated, link, _ = EXCHANGE.unpack_from(packet, EXCHANGE_OFFSET)
+                if link < 2:
+                    continue
+                assert not (updated & flow), "flow retried on the failed visit"
+                if valid & rails == rails and updated & rails:
+                    if recovered_at is None:
+                        recovered_at = stamp
+                    if stamp - recovered_at >= 1200:
+                        break
+            child.stdin.write(bytes([1]))
+            for packet in packets(child.stdout):
+                if struct.unpack_from("<I", packet, 20)[0] == 1:
+                    break
+            child.stdin.write(bytes([2]))
+            for packet in packets(child.stdout):
+                _, valid, *values = FRAME.unpack(packet)
+                if valid & flow:
+                    assert math.isclose(values[42], 12.3)
+                    break
+        finally:
+            child.terminate()
+            server.disconnect_after = None
+    print("PASS: fuel flow disconnect permits rail recovery and retries on next page visit")
+
+
 def measure(child, page, names, seconds=4):
     child.stdin.write(bytes([page]))
     start = time.monotonic()
@@ -355,6 +390,7 @@ if __name__ == "__main__":
             check_group_with_single_nrc(args.collector.resolve(), server)
             check_cylinder_comparisons(args.collector.resolve(), server)
             check_partial_rail_group(args.collector.resolve(), server)
+            check_flow_disconnect(args.collector.resolve(), server)
             raise SystemExit
         with subprocess.Popen([args.collector.resolve()], stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE, bufsize=0) as child:

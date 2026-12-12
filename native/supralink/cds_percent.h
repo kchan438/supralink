@@ -320,6 +320,16 @@ static inline bool decode(const unsigned char *wire,unsigned length,bool brake,d
         && percent>=0 && percent<=100;
 }
 
+static inline bool tank_litres(const unsigned char *wire,unsigned length,double& litres) {
+    unsigned char json[3072];
+    parser p={};
+    int root=parcel_root(wire,length,json,p);
+    int field=member(p,member(p,root,"fuel"),"tanklevel");
+    // A generous test bound excludes common missing-value sentinels.
+    return field!=NO_NODE && real_number(&p,&p.nodes[field],&litres)
+        && litres>=0 && litres<=65;
+}
+
 struct Axes { bool latValid,lonValid; double lat,lon; };
 static bool axis_g(const parser& p,int object,const char *key,double& g) {
     int field=member(p,object,key);

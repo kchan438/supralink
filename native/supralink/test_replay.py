@@ -15,7 +15,7 @@ import time
 from fixture import Gateway, Handler, payload, DME
 
 # Keep these offsets in declaration order with struct snapshot in dashboard.h.
-SCALARS = struct.Struct("<QQ8x42d")
+SCALARS = struct.Struct("<QQ8x43d")
 IGNITION = struct.Struct("<QQ7d")
 EXCHANGE = struct.Struct("<QII")
 PUMP_RESULT = struct.Struct("<BBB16s")
@@ -55,7 +55,7 @@ def pump_rows(packet):
 
 
 def intake_fuel_most_replay(executable):
-    fuel_bits = sum(1 << ch for ch in range(38, 42))
+    fuel_bits = sum(1 << ch for ch in range(38, 43))
     env = dict(os.environ, ID6_FAKE_MOST="up", ID6_FAKE_MOST_DELAY_MS="30")
     with subprocess.Popen([executable], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           bufsize=0, env=env) as child:
@@ -68,7 +68,8 @@ def intake_fuel_most_replay(executable):
                     assert math.isclose(values[39],0x1387*.002*145.038)
                     assert math.isclose(values[40],0x158c*.002*145.038)
                     assert values[41] == 48
-                    print("PASS: pre-throttle air and both rail pressures and fuel temperature decode over fake MOST")
+                    assert math.isclose(values[42],12.3)
+                    print("PASS: pre-throttle air, both rail pressures, temperature and fuel flow decode over fake MOST")
                     return
             raise AssertionError("Intake & Fuel readings did not arrive on MOST")
         finally:
@@ -420,7 +421,7 @@ def main(executable, reference=None):
             set_phase(0)
             # Every page must publish exactly its own dependencies. Return to
             # Overview to exercise wheel identity and cache re-acquisition.
-            for page,indices in ((1,[1,7,18,8,19]),(2,[0,1,4,5,6,24,*range(38,42)]),
+            for page,indices in ((1,[1,7,18,8,19]),(2,[0,1,4,5,6,24,*range(38,43)]),
                                  (3,range(25,34)),(4,[1,18]),(0,[])):
                 child.stdin.write(bytes([page]))
                 mask=sum(1<<i for i in indices) if page else expected
@@ -430,6 +431,7 @@ def main(executable, reference=None):
                     assert math.isclose(v[39],0x1387*.002*145.038)
                     assert math.isclose(v[40],0x158c*.002*145.038)
                     assert math.isclose(v[41],48)
+                    assert math.isclose(v[42],12.3)
                 if reference: compare_reference(reference,v,0,mask)
             allowed={("0x12",r) for r in DME if r not in ("225545", "224306", "2258ea", "2258ed", "224ab1")}
             allowed.update(("0x29",r) for r in ("22f150","22dc98","22dc99","22dc9a","22dc9b"))

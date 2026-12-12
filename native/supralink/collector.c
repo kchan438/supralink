@@ -197,7 +197,7 @@ static void update_wheels(struct snapshot *sample,const struct wheel_record reco
 }
 struct page_subscription {
     unsigned page, generation;
-    int full_load, pump_on_most;
+    int full_load, pump_on_most, flow_dropped_link;
     unsigned char pump_failure[COOLING_PROBES];
 };
 
@@ -214,6 +214,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
     const int on_most=diag_link_on_most(link);
     int reported=0;
     if(subscription->pump_on_most!=on_most) {
+        subscription->flow_dropped_link=0;
         memset(subscription->pump_failure,0,sizeof subscription->pump_failure);
         subscription->pump_on_most=on_most;
     }
@@ -265,6 +266,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                  * the user switched away and back before the previous ack. */
                 sample.page_generation=++subscription->generation;
                 subscription->page=sample.page=selected;
+                subscription->flow_dropped_link=0;
                 sample.valid=0;
                 memset(sample.pump_test,0,sizeof sample.pump_test);
                 memset(subscription->pump_failure,0,sizeof subscription->pump_failure);
@@ -308,6 +310,8 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
             const struct scalar *r=channels+i;
             if(r->channel==TURBO_PUMP_CURRENT) continue; /* read with TURBO_PUMP_ACTUAL */
             if(!(wanted & BIT(r->channel)) || (on_most && r->target!=0x12)) continue;
+            // A silent test channel must not force the whole page into a reconnect loop.
+            if(r->channel==FUEL_FLOW && subscription->flow_dropped_link) continue;
             /* A silent pump can retire the socket. Retry it on the next visit
              * or transport so the remaining DIDs get a turn after reconnect. */
             if(sample.page==OIL_PAGE) {
@@ -528,6 +532,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                 int pump=sample.page==OIL_PAGE ? pump_test_index(r->channel) : -1;
                 int n=query(link,r->target,r->service,r->id,data,pump>=0 ? &sample.pump_test[pump] : NULL);
                 if(n<0) {
+                    if(r->channel==FUEL_FLOW) subscription->flow_dropped_link=1;
                     if(pump>=0) subscription->pump_failure[pump]=sample.pump_test[pump].status;
                     goto link_lost;
                 }

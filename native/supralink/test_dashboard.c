@@ -8,7 +8,7 @@ int main(void) {
     /* Acceleration comes from CDS. The worker only reads these two DME channels here. */
     assert(page_channels(G_METER_PAGE)==(BIT(RPM)|BIT(PRESSURE)));
     assert(page_channels(INTAKE_PAGE)==(BIT(INTAKE)|BIT(OUTSIDE)|BIT(MANIFOLD)|BIT(BOOST)|BIT(RPM)|
-           BIT(AFR)|BIT(PRE_THROTTLE)|BIT(FUEL_TEMP)|BIT(RAIL_ACTUAL)|BIT(RAIL_TARGET)));
+           BIT(AFR)|BIT(PRE_THROTTLE)|BIT(FUEL_TEMP)|BIT(FUEL_FLOW)|BIT(RAIL_ACTUAL)|BIT(RAIL_TARGET)));
     assert(LAST_PAGE==G_METER_PAGE && G_METER_PAGE==4);
     assert((page_channels(OIL_PAGE) & (BIT(TURBO_PUMP_ACTUAL)|BIT(TURBO_PUMP_CURRENT)|
            BIT(TURBO_PUMP_TARGET)|BIT(RADIATOR_FAN_REQUEST))) ==
@@ -17,6 +17,16 @@ int main(void) {
     double decoded;
     for(unsigned i=0;i<sizeof channels/sizeof channels[0];++i) {
         const struct scalar *r=channels+i;
+        if(r->id==0x4521) {
+            assert(r->channel==FUEL_FLOW && r->bytes==2);
+            unsigned char flow[]={0,123};
+            assert(scalar_value(r,flow,2,&decoded) && decoded==12.3);
+            assert(!scalar_value(r,flow,1,&decoded));
+            flow[1]=0;
+            assert(scalar_value(r,flow,2,&decoded) && decoded==0);
+            flow[0]=flow[1]=255;
+            assert(!scalar_value(r,flow,2,&decoded));
+        }
         if(r->channel==RAIL_ACTUAL || r->channel==RAIL_TARGET) {
             for(int most=0;most<=1;++most)
                 assert(page_interval(INTAKE_PAGE,r,0)*transport_interval_scale(INTAKE_PAGE,r->channel,most)==250);

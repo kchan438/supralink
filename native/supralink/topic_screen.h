@@ -40,6 +40,7 @@ struct Screen {
     bool hasFrame, force;
     bool bar;            // pressure in bar instead of PSI (set by the plugin before draw())
     Reading railDifference, paintedRailDifference;
+    Reading tankLitres, paintedTankLitres;
     double boostPeakPsi, paintedBoostPeakPsi;
     int paintedUnits;    // units of the last painted frame; a change forces a repaint
     uint64_t staleChannels, paintedStale;
@@ -239,7 +240,7 @@ struct Screen {
                 pill(s.x,s.y,rowX(s,f),s.size,ink(band),true,false);
             if(a.ok) tick(s,f,ink(5));
         } else if(a.ok) {
-            if(k==RAIL_PRESSURE)
+            if(k==RAIL_PRESSURE || k==FUEL_MASS_FLOW)
                 pill(s.x,s.y,rowX(s,f),s.size,ink(1),true,true);
             else tick(s,f,ink(5));
         }
@@ -252,10 +253,11 @@ struct Screen {
             if(i%2) continue;
             double n=s.low+(s.high-s.low)*f;
             if(temp && !fahrenheit) n=(n-32)/1.8;
-            if(!temp && bar && k!=LAMBDA) n=barFromPsi(n);
-            const char* unit=temp?(fahrenheit?" ^F":" ^C"):k==LAMBDA?"":bar?" bar":" PSI";
+            const bool pressure=k==RAIL_PRESSURE || k==INTAKE_MANIFOLD_PRESSURE;
+            if(pressure && bar) n=barFromPsi(n);
+            const char* unit=temp?(fahrenheit?" ^F":" ^C"):pressure?(bar?" bar":" PSI"):"";
             char text[28];
-            snprintf(text,sizeof text,"%.*f%s",k==LAMBDA?2:bar && !temp && k!=RAIL_PRESSURE?1:0,n,i==4?unit:"");
+            snprintf(text,sizeof text,"%.*f%s",k==LAMBDA?2:bar && k==INTAKE_MANIFOLD_PRESSURE?1:0,n,i==4?unit:"");
             const int w=measure(text,13);
             const int left=i==0?x:i==4?x-w+(k==RAIL_PRESSURE?16:0):x-w/2;
             label(left,s.y+s.size+10,13,0,text,WIDTH,12);
@@ -429,6 +431,12 @@ struct Screen {
         else if(k==FAN_REQUEST_PERCENT) unit="%";
         else if(k>=IGN_FIRE_ANGLE_CYL_1 && k<=IGN_TORQUE_TARGET_ANGLE) { unit="^KW"; decimals=1; }
         else if(k==LAMBDA) decimals=2;
+        else if(k==FUEL_MASS_FLOW) decimals=1; // kg/h is printed on the backplate
+        else if(k==FUEL_REMAINING) {
+            unit=bar?"L":"gal";
+            if(!bar) n/=3.785411784;
+            decimals=1;
+        }
         else {   // pressure: oil pressure, computed minimum, margin, manifold pressure
             unit=bar?"bar":"PSI"; decimals=bar?2:1; sign=k==OIL_PRESSURE_MARGIN || k==RAIL_ERROR;
             if(k==RAIL_PRESSURE || k==RAIL_ERROR)
@@ -639,6 +647,8 @@ struct Screen {
         uint64_t comparable=page==IGNITION_PAGE && !(staleChannels&(uint64_t(63)<<CYL1)) ? comparable_cylinders(&data,now) : 0;
         if(page==INTAKE_PAGE && (railDifference.ok!=paintedRailDifference.ok ||
            (railDifference.ok && railDifference.value!=paintedRailDifference.value) ||
+           tankLitres.ok!=paintedTankLitres.ok ||
+           (tankLitres.ok && tankLitres.value!=paintedTankLitres.value) ||
            boostPeakPsi!=paintedBoostPeakPsi)) changed=true;
         if(page==IGNITION_PAGE) {
             if(comparable!=painted.ignition.comparable ||
@@ -673,6 +683,7 @@ struct Screen {
             paintedUnits=units;
             paintedStale=stale;
             paintedRailDifference=railDifference;
+            paintedTankLitres=tankLitres;
             paintedBoostPeakPsi=boostPeakPsi;
             if(page==G_METER_PAGE) {
                 static const gm::View missing={};
@@ -681,6 +692,7 @@ struct Screen {
                 Values values(data,comparable,stale);
                 if(page==INTAKE_PAGE) {
                     values.r[RAIL_ERROR]=railDifference;
+                    values.r[FUEL_REMAINING]=tankLitres;
                     if(boostPeakPsi) values.r[PEAK_BOOST]=Reading(boostPeakPsi,true);
                 }
                 for(unsigned i=0;i<sizeof slots/sizeof slots[0];++i)

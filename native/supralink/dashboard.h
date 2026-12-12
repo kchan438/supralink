@@ -3,11 +3,11 @@
 #include <stdint.h>
 
 /* Bump whenever the collector/plugin pipe record layout changes. */
-#define SUPRALINK_SNAPSHOT_ABI "SupraLink snapshot ABI: 7"
+#define SUPRALINK_SNAPSHOT_ABI "SupraLink snapshot ABI: 8"
 
 enum channel { BOOST, RPM, PEDAL, BRAKE, AFR, INTAKE, OUTSIDE, OIL, COOLANT, TRANS,
                FL_P, FL_T, FR_P, FR_T, RL_P, RL_T, RR_P, RR_T,
-               PRESSURE, RADIATOR, PUMP_TARGET, PUMP_ACTUAL, PUMP_AMPS, SPEED, MANIFOLD, CYL1, CYL2, CYL3, CYL4, CYL5, CYL6, IGN_OUTPUT, IGN_ACTUAL, IGN_TARGET, TURBO_PUMP_ACTUAL, TURBO_PUMP_CURRENT, TURBO_PUMP_TARGET, RADIATOR_FAN_REQUEST, PRE_THROTTLE, RAIL_ACTUAL, RAIL_TARGET, FUEL_TEMP, CHANNELS };
+               PRESSURE, RADIATOR, PUMP_TARGET, PUMP_ACTUAL, PUMP_AMPS, SPEED, MANIFOLD, CYL1, CYL2, CYL3, CYL4, CYL5, CYL6, IGN_OUTPUT, IGN_ACTUAL, IGN_TARGET, TURBO_PUMP_ACTUAL, TURBO_PUMP_CURRENT, TURBO_PUMP_TARGET, RADIATOR_FAN_REQUEST, PRE_THROTTLE, RAIL_ACTUAL, RAIL_TARGET, FUEL_TEMP, FUEL_FLOW, CHANNELS };
 #define BIT(ch) ((uint64_t)1 << (ch))
 #define WHEEL_BITS ((uint64_t)255 << FL_P)
 enum { OVERVIEW_PAGE = 0, OIL_PAGE = 1, INTAKE_PAGE = 2, IGNITION_PAGE = 3,
@@ -21,7 +21,7 @@ static inline uint64_t page_channels(unsigned page) {
                    BIT(OUTSIDE)|BIT(OIL)|BIT(COOLANT)|BIT(TRANS)|WHEEL_BITS;
     case OIL_PAGE: return BIT(PRESSURE)|BIT(RPM)|BIT(OIL)|COOLING_BITS;
     case INTAKE_PAGE: return BIT(INTAKE)|BIT(OUTSIDE)|BIT(MANIFOLD)|BIT(BOOST)|BIT(RPM)|BIT(AFR)|
-                              BIT(PRE_THROTTLE)|BIT(FUEL_TEMP)|BIT(RAIL_ACTUAL)|BIT(RAIL_TARGET);
+                              BIT(PRE_THROTTLE)|BIT(FUEL_TEMP)|BIT(FUEL_FLOW)|BIT(RAIL_ACTUAL)|BIT(RAIL_TARGET);
     case IGNITION_PAGE: return ((BIT(IGN_TARGET)<<1)-BIT(CYL1));
     case G_METER_PAGE: return BIT(RPM)|BIT(PRESSURE);
     default: return 0;
@@ -142,7 +142,8 @@ static const struct scalar channels[] = {
     {PRE_THROTTLE,0x12,0x22,0x59d4,2,2000},
     {RAIL_ACTUAL,0x12,0x22,0x5658,2,250},
     {RAIL_TARGET,0x12,0x22,0x56c1,2,250},
-    {FUEL_TEMP,0x12,0x22,0x4ad5,1,2500}
+    {FUEL_TEMP,0x12,0x22,0x4ad5,1,2500},
+    {FUEL_FLOW,0x12,0x22,0x4521,2,1000}
 };
 static inline int scalar_value(const struct scalar *r,const unsigned char *d,unsigned n,double *v) {
     if(n!=r->bytes) return 0;
@@ -167,6 +168,8 @@ static inline int scalar_value(const struct scalar *r,const unsigned char *d,uns
         double lambda=raw*16./65535.;
         *v=lambda*14.7; return lambda>=.5 && lambda<=2.;
     }
+    // Test mapping from supra-can. Confirm the scale independently on the car.
+    case FUEL_FLOW: *v=raw/10.; return raw<=2000;
     case PRE_THROTTLE: *v=raw*.0234375-273.15; return *v>=-48 && *v<=200;
     case RAIL_ACTUAL: case RAIL_TARGET:
         *v=raw*.002*145.038; return raw<=25000; /* 500 bar decoder ceiling */

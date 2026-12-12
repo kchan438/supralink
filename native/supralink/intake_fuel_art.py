@@ -21,9 +21,10 @@ CARDS = (
     ), (("Intake − outside", "HEAT_SOAK_DELTA"), ("Peak boost", "PEAK_BOOST"))),
     (COOLING, "FUEL", "fuel-injector", (
         ("HIGH-PRESS. RAIL", "RAIL_PRESSURE", 0, 3000, "rail_target_value"),
+        ("FUEL FLOW (kg/h)", "FUEL_MASS_FLOW", 0, 200, None),
         ("MEASURED LAMBDA", "LAMBDA", .5, 1.5, None),
         ("FUEL TEMPERATURE", "FUEL_TEMPERATURE", 20, 180, "drivepeak"),
-    ), (("Rail vs target", "RAIL_ERROR"),)),
+    ), (("Rail vs target", "RAIL_ERROR"), ("Fuel remaining", "FUEL_REMAINING"))),
 )
 
 

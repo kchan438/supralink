@@ -11,7 +11,7 @@ import time
 from test_latency import IGNITION, PacedECU
 from test_replay import EXCHANGE_OFFSET, IGNITION_OFFSET, EXCHANGE, FRAME
 
-PAGES = {1: (1, 7, 18, 8, 19, 34, 35, 36, 37), 2: (0, 1, 4, 5, 6, 24, *range(38, 42))}
+PAGES = {1: (1, 7, 18, 8, 19, 34, 35, 36, 37), 2: (0, 1, 4, 5, 6, 24, *range(38, 43))}
 WATCH = {"boost": 0, "rpm": 1, "intake": 5, "oil": 7, "coolant": 8, "transmission": 9,
          "oil pressure": 18, "radiator": 19}
 CYLINDERS = 63 << 25

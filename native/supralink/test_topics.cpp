@@ -674,11 +674,20 @@ static void check_intake_fuel() {
     watch.observe(s);
     screen.boostPeakPsi=16.8;
     screen.railDifference=Reading(-150,true);
+    put(&s,FUEL_FLOW,12.3);
+    screen.tankLitres=Reading(31.8,true);
     assert(screen.render(s,true,1020));
     const Slot* rail=screen.slot(INTAKE_FUEL_BAR,RAIL_PRESSURE);
     assert(rail);
     assert(screen.next[rail->y*WIDTH+rail->x+int((1600./3000)*(rail->width-3))]==screen.ink(3));
     capture("host-intake-fuel.png",screen.encode(),screen);
+    char text[24];
+    assert(!strcmp(screen.valueText(text,sizeof text,screen.tankLitres,FUEL_REMAINING,true),"gal"));
+    assert(!strcmp(text,"8.4"));
+    screen.tankLitres=Reading();
+    assert(screen.render(s,true,1020));
+    screen.tankLitres=Reading(31.8,true);
+    assert(screen.render(s,true,1020));
     screen.boostPeakPsi=0; // Overview peak reset with otherwise identical telemetry
     assert(screen.render(s,true,1020));
     assert(!screen.render(s,true,1020));
@@ -691,6 +700,9 @@ static void check_intake_fuel() {
     assert(screen.next[rail->y*WIDTH+rail->x+int((1600./3000)*(rail->width-3))]!=screen.ink(3));
     screen.bar=true;
     assert(screen.render(s,false,1023));
+    assert(!strcmp(screen.valueText(text,sizeof text,screen.tankLitres,FUEL_REMAINING,false),"L"));
+    assert(!strcmp(text,"31.8"));
+    capture("host-fuel-metric.png",screen.encode(),screen);
     screen.staleChannels=0;
     put(&s,RAIL_ACTUAL,4300); put(&s,RAIL_TARGET,4500);
     assert(screen.render(s,true,1024));
