@@ -129,7 +129,8 @@ static uint64_t fast_group(unsigned page) {
 
 /* Read the visible fast DME values in a single 0x22 exchange. A partial or
  * unexpected response must never be interpreted as a different gauge. */
-static int read_fast_group(struct diag_link *link,uint64_t mask,struct snapshot *sample,
+static int read_fast_group(struct diag_link *link,uint64_t mask,uint64_t publish,
+                           struct snapshot *sample,
                            uint64_t last[],uint64_t started) {
     unsigned members[6];
     unsigned char request[1+2*COUNT(members)]={0x22},reply[64];
@@ -156,10 +157,12 @@ static int read_fast_group(struct diag_link *link,uint64_t mask,struct snapshot 
     for(unsigned j=0;j<count;++j) {
         unsigned i=members[j];
         const struct scalar *r=channels+i;
-        double value;
-        sample->valid &= ~BIT(r->channel);
-        if(scalar_value(r,reply+pos+2,r->bytes,&value)) put(sample,r->channel,value);
-        last[i]=started;
+        if(publish & BIT(r->channel)) {
+            double value;
+            sample->valid &= ~BIT(r->channel);
+            if(scalar_value(r,reply+pos+2,r->bytes,&value)) put(sample,r->channel,value);
+            last[i]=started;
+        }
         pos+=2+r->bytes;
     }
     return 1;
@@ -222,7 +225,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
     unsigned next_cylinder=CYL1;
     uint64_t sweep_finished=0;
     uint64_t single_cost[CHANNELS]={0};
-    uint64_t single_values=0;
+    uint64_t single_values=0, rail_singles=0;
     uint64_t primed=0;
     uint64_t previous_read=0,penultimate_read=0;
     uint64_t started=bd_mono_ms(), last[COUNT(channels)]={0}, chassis_due=started;
@@ -269,7 +272,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                 ignition.seen=0;
                 next_cylinder=CYL1;
                 sweep_finished=0;
-                primed=0;
+                primed=rail_singles=0;
                 slow_groups=0;
                 previous_read=penultimate_read=0;
                 started=now;
@@ -402,7 +405,7 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
             read_channels=BIT(r->channel);
             if(r->channel==CYL1 && !(*disabled_groups & cylinder_page) && confirmed_groups) {
                 const uint64_t cylinders=fast_group(IGNITION_PAGE);
-                int result=read_fast_group(link,cylinders,&sample,watch_last,now);
+                int result=read_fast_group(link,cylinders,cylinders,&sample,watch_last,now);
                 if(result<=0) {
                     /* The same rule as the Cylinder page's own group. */
                     if(result==0 || !(confirmed_groups & cylinder_page)) *disabled_groups |= cylinder_page;
@@ -477,8 +480,9 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
             chassis_due=now+(matched?200:CHASSIS_RETRY_MS);
         } else {
             const struct scalar *r=channels+selected;
-            if(grouped && (group & BIT(r->channel))) {
-                int result=read_fast_group(link,group,&sample,last,now);
+            const uint64_t group_reads=group & ~rail_singles;
+            if(grouped && (group_reads & BIT(r->channel))) {
+                int result=read_fast_group(link,group,group_reads,&sample,last,now);
                 if(result<=0) {
                     /* Some gateways drop the socket on unsupported requests.
                      * Remember this page even across reconnects and page changes. */
@@ -486,7 +490,11 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                     if(result<0) goto link_lost;
                     continue;
                 }
-                read_channels=group;
+                read_channels=group_reads;
+                /* A DME can supply one rail only in the pair and the other
+                 * only alone. Grant an unavailable member its own polling
+                 * turns without overwriting its value on the paired turns. */
+                if(sample.page==INTAKE_PAGE) rail_singles |= group_reads & ~sample.valid;
                 confirmed_groups |= page_bit;
                 /* Compare with the measured cost of polling the same channels.
                  * Stop grouping after three expensive replies. Relearn timing
@@ -504,12 +512,12 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                 uint64_t separate=0;
                 int measured=1;
                 for(unsigned ch=0;ch<CHANNELS;++ch) {
-                    if(!(group & BIT(ch))) continue;
+                    if(!(group_reads & BIT(ch))) continue;
                     separate+=single_cost[ch];
                     if(!single_cost[ch]) measured=0;
                 }
-                uint64_t group_only_values=sample.valid & group & ~single_values;
-                int lost_reading=(sample.page==IGNITION_PAGE || sample.page==INTAKE_PAGE) &&
+                uint64_t group_only_values=sample.valid & group_reads & ~single_values;
+                int lost_reading=sample.page==IGNITION_PAGE &&
                                  (single_values & group & ~sample.valid);
                 int costly=measured && elapsed>=40 && 10*elapsed>=9*separate;
                 if(!group_only_values && (costly || lost_reading)) {
@@ -542,6 +550,8 @@ static int collect(struct diag_link *link,int parent,struct page_subscription *s
                     uint64_t *cost=&single_cost[r->channel];
                     *cost=*cost ? (3*(*cost)+elapsed+2)/4 : elapsed;
                     single_values=(single_values & ~read_channels) | (sample.valid & read_channels);
+                    /* If its individual read also failed, retry the pair. */
+                    rail_singles &= ~(read_channels & ~sample.valid);
                 }
                 if(r->channel>=CYL1 && r->channel<=CYL6) {
                     record_cylinder(&ignition,&sample,r->channel,bd_mono_ms());

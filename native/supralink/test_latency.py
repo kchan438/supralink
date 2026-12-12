@@ -63,6 +63,9 @@ class PacedECU(socketserver.StreamRequestHandler):
                 else:
                     reply = b"\x62" + b"".join(grouped_reading(addr, "22" + pid[i:i+4])
                                                 for i in range(2, len(pid), 4))
+            elif addr == 0x12 and pid in getattr(self.server, "reject_once", set()):
+                self.server.reject_once.remove(pid)
+                reply = bytes.fromhex("7f2231")
             elif addr == 0x12 and pid == getattr(self.server, "single_nrc", None):
                 reply = bytes.fromhex("7f2231")
             else:
@@ -173,21 +176,37 @@ def check_partial_rail_group(collector, server):
     server.group_unavailable = "2256c1"
     actual, target = 1 << 39, 1 << 40
     pair = actual | target
-    with subprocess.Popen([collector], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as child:
-        try:
-            child.stdin.write(bytes([2]))
-            partial = False
-            for packet in packets(child.stdout, timeout=6):
-                _, valid, *_ = FRAME.unpack(packet)
-                updated, _, _ = EXCHANGE.unpack_from(packet, EXCHANGE_OFFSET)
-                if updated == pair and valid & pair == actual:
-                    partial = True
-                if partial and updated == target and valid & pair == pair:
-                    break
-        finally:
-            child.terminate()
-            server.group_unavailable = None
-    print("PASS: individual reads recover requested pressure after partial rail groups")
+    try:
+        for group_only_actual in (False, True):
+            server.reject_once = {"2256c1"}
+            server.single_nrc = "225658" if group_only_actual else None
+            server.requests = []
+            with subprocess.Popen([collector], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as child:
+                try:
+                    child.stdin.write(bytes([2]))
+                    partial = False
+                    recovered = False
+                    refreshes = {actual: 0, target: 0}
+                    for packet in packets(child.stdout, timeout=6):
+                        _, valid, *_ = FRAME.unpack(packet)
+                        updated, _, _ = EXCHANGE.unpack_from(packet, EXCHANGE_OFFSET)
+                        if updated == pair and valid & pair == actual:
+                            partial = True
+                        if partial and updated == target and valid & pair == pair:
+                            recovered = True
+                        if recovered and updated & pair:
+                            assert valid & pair == pair, "working rail value disappeared during split reads"
+                            for channel in refreshes:
+                                if updated & channel:
+                                    refreshes[channel] += 1
+                            if min(refreshes.values()) >= 3:
+                                break
+                finally:
+                    child.terminate()
+    finally:
+        server.single_nrc = server.group_unavailable = None
+        server.reject_once = set()
+    print("PASS: rail target recovers from a refused first read, including when only a group supplies actual")
 
 
 def measure(child, page, names, seconds=4):
