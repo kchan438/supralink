@@ -6,6 +6,7 @@
 // T24081I can suppress repeat replies for an unchanged level. Re-register
 // after 20 quiet seconds and allow 10 more for a reply before expiring it.
 class CdsFuel {
+    enum { RefreshMs=20000, GraceMs=10000 };
     struct Subscription {
         Subscription *next;
         unsigned id,sequence;
@@ -46,15 +47,15 @@ public:
         if(subscription.id) {
             {
                 Registry::Guard guard;
-                if(subscription.received && now<subscription.received+20000) {
-                    nextRead=subscription.received+20000;
+                if(subscription.received && now<subscription.received+RefreshMs) {
+                    nextRead=subscription.received+RefreshMs;
                     return;
                 }
             }
             Registry::remove(subscription);
             app.cdsRemovePropertyChangedEventHandler(property);
         }
-        nextRead=now+20000;
+        nextRead=now+RefreshMs;
         if(!app.cdsIsPropertyAvailable(property)) {
             subscription.received=0;
             return;
@@ -73,7 +74,7 @@ public:
     double litres(uint64_t now) const {
         Registry::Guard guard;
         const uint64_t at=subscription.received;
-        if(!at || now<at || now-at>30000) return -1;
+        if(!at || now<at || now-at>RefreshMs+GraceMs) return -1;
         return subscription.level;
     }
 };

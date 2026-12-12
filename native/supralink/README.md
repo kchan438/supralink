@@ -114,7 +114,7 @@ The signal reference is `kchan438/supra-can` at `351aeee`. The HSFZ tester addre
 | Fuel temperature | 12 | 22 4AD5 | Byte × 0.75 − 48 °C |
 | Fuel mass flow (experimental) | 12 | 22 4521 | Unsigned big-endian word × 0.1 kg/h, accepted from 0 through 200 kg/h |
 
-Peak fuel flow holds the highest valid sample collected while Intake & Fuel is active. Options → Reset peaks clears it. The footer shows `--` until the first valid sample. Brief peaks between samples or on other pages can be missed.
+Peak fuel flow holds the highest valid sample collected while Intake & Fuel is active. Options → Reset peak values clears it. The footer shows `--` until the first valid sample. Brief peaks between samples or on other pages can be missed.
 
 Fuel remaining uses the head unit's `sensors.fuel` property (`fuel.tanklevel` in litres). The bar uses the [GR Supra nominal 52 L capacity](https://www.toyota.ca/content/toyota/en/vehicles/supra/models-specifications.generate.summaries.series-SUP.year-.province-ON.pdf#page=6). The number uses US gallons or litres. Missing or expired levels show `--`. Both tank level and flow need in-car confirmation.
 
