@@ -669,10 +669,9 @@ static void check_intake_fuel() {
     put(&s,INTAKE,30); put(&s,OUTSIDE,22.22); put(&s,MANIFOLD,0);
     put(&s,PRE_THROTTLE,43.33); put(&s,FUEL_TEMP,47.78);
     put(&s,RAIL_ACTUAL,1450); put(&s,RAIL_TARGET,1600);
-    put(&s,LOW_FUEL,64); put(&s,AFR,14.7); put(&s,BOOST,16.8);
+    put(&s,AFR,14.7); put(&s,BOOST,16.8);
     s.updated=s.valid;
     watch.observe(s);
-    put(&s,LOW_FUEL,72);
     screen.boostPeakPsi=16.8;
     screen.railDifference=Reading(-150,true);
     assert(screen.render(s,true,1020));

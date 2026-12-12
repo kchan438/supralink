@@ -29,7 +29,7 @@ The five pages appear in footer order below. All show simulated telemetry. Overv
 
 ### Intake & Fuel
 
-![Intake air at 86 °F and pre-throttle air at 95 °F, with rail pressure at 1,450 PSI against a 1,600 PSI target, low-side pressure at 64 PSI, and measured lambda at 1.00](docs/screenshots/intake.png)
+![Intake air at 86 °F and pre-throttle air at 95 °F, with rail pressure at 1,450 PSI against a 1,600 PSI target and measured lambda at 1.00](docs/screenshots/intake.png)
 
 ### Ignition
 

@@ -21,10 +21,9 @@ CARDS = (
     ), (("Intake − outside", "HEAT_SOAK_DELTA"), ("Peak boost", "PEAK_BOOST"))),
     (COOLING, "FUEL", "fuel-injector", (
         ("HIGH-PRESS. RAIL", "RAIL_PRESSURE", 0, 3000, "rail_target_value"),
-        ("LOW-SIDE PRESSURE", "LOW_SIDE_PRESSURE", 0, 150, None),
         ("MEASURED LAMBDA", "LAMBDA", .5, 1.5, None),
         ("FUEL TEMPERATURE", "FUEL_TEMPERATURE", 20, 180, "drivepeak"),
-    ), (("Rail vs target", "RAIL_ERROR"), ("Low-side minimum", "LOW_SIDE_MIN"))),
+    ), (("Rail vs target", "RAIL_ERROR"),)),
 )
 
 
@@ -43,8 +42,9 @@ def build(font, regular):
         draw.text((left + 221, 70), "Now", font=small, fill=INK, anchor="ls")
         draw.text((right, 70), "Target / peak" if title == "FUEL" else "Drive peak",
                   font=small, fill=INK, anchor="rs")
+        row_height = 228 // len(rows)
         for i, (caption, key, low, high, right_value) in enumerate(rows):
-            y = 84 + 57 * i
+            y = 84 + (row_height - 57) // 2 + row_height * i
             assert bold[16].getlength(caption) < 221 - 24 - 5, caption
             draw.text((left + 24, y + 23), caption, font=bold[16], fill=INK, anchor="ls")
             slots.extend((
@@ -55,7 +55,8 @@ def build(font, regular):
                 peak_key = "RAIL_REQUEST" if right_value == "rail_target_value" else key
                 slots.append([right_value, peak_key, left + 491, y + 2, 58, 21, 0, 0])
             if i < len(rows) - 1:
-                draw.line((left + 24, y + 51, right, y + 51), fill=RULE)
+                divider = 78 + row_height * (i + 1)
+                draw.line((left + 24, divider, right, divider), fill=RULE)
         draw.line((left + 24, 314, right, 314), fill=EDGE)
         for i, (caption, key) in enumerate(facts):
             x = left + 24 + 255 * i

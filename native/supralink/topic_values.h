@@ -30,7 +30,7 @@ struct Values {
     Values(const snapshot& s,uint64_t comparable,uint64_t stale=0) {
         static const int channelsForKey[]={PRESSURE,-1,-1,OIL,::RPM,COOLANT,RADIATOR,-1,RADIATOR_FAN_REQUEST,
             TURBO_PUMP_TARGET,TURBO_PUMP_ACTUAL,TURBO_PUMP_CURRENT,INTAKE,OUTSIDE,-1,MANIFOLD,
-            CYL1,CYL2,CYL3,CYL4,CYL5,CYL6,IGN_OUTPUT,IGN_ACTUAL,IGN_TARGET,PRE_THROTTLE,RAIL_ACTUAL,RAIL_TARGET,LOW_FUEL,AFR,FUEL_TEMP,-1,-1,-1};
+            CYL1,CYL2,CYL3,CYL4,CYL5,CYL6,IGN_OUTPUT,IGN_ACTUAL,IGN_TARGET,PRE_THROTTLE,RAIL_ACTUAL,RAIL_TARGET,AFR,FUEL_TEMP,-1,-1};
         typedef char ChannelMapSize[sizeof channelsForKey/sizeof channelsForKey[0]==KEY_COUNT ? 1 : -1];
         (void)sizeof(ChannelMapSize);
         for(int i=0;i<KEY_COUNT;++i) {

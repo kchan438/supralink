@@ -3,11 +3,11 @@
 #include <stdint.h>
 
 /* Bump whenever the collector/plugin pipe record layout changes. */
-#define SUPRALINK_SNAPSHOT_ABI "SupraLink snapshot ABI: 6"
+#define SUPRALINK_SNAPSHOT_ABI "SupraLink snapshot ABI: 7"
 
 enum channel { BOOST, RPM, PEDAL, BRAKE, AFR, INTAKE, OUTSIDE, OIL, COOLANT, TRANS,
                FL_P, FL_T, FR_P, FR_T, RL_P, RL_T, RR_P, RR_T,
-               PRESSURE, RADIATOR, PUMP_TARGET, PUMP_ACTUAL, PUMP_AMPS, SPEED, MANIFOLD, CYL1, CYL2, CYL3, CYL4, CYL5, CYL6, IGN_OUTPUT, IGN_ACTUAL, IGN_TARGET, TURBO_PUMP_ACTUAL, TURBO_PUMP_CURRENT, TURBO_PUMP_TARGET, RADIATOR_FAN_REQUEST, PRE_THROTTLE, RAIL_ACTUAL, RAIL_TARGET, LOW_FUEL, FUEL_TEMP, CHANNELS };
+               PRESSURE, RADIATOR, PUMP_TARGET, PUMP_ACTUAL, PUMP_AMPS, SPEED, MANIFOLD, CYL1, CYL2, CYL3, CYL4, CYL5, CYL6, IGN_OUTPUT, IGN_ACTUAL, IGN_TARGET, TURBO_PUMP_ACTUAL, TURBO_PUMP_CURRENT, TURBO_PUMP_TARGET, RADIATOR_FAN_REQUEST, PRE_THROTTLE, RAIL_ACTUAL, RAIL_TARGET, FUEL_TEMP, CHANNELS };
 #define BIT(ch) ((uint64_t)1 << (ch))
 #define WHEEL_BITS ((uint64_t)255 << FL_P)
 enum { OVERVIEW_PAGE = 0, OIL_PAGE = 1, INTAKE_PAGE = 2, IGNITION_PAGE = 3,
@@ -15,14 +15,13 @@ enum { OVERVIEW_PAGE = 0, OIL_PAGE = 1, INTAKE_PAGE = 2, IGNITION_PAGE = 3,
 /* The cooling half of Oil & Cooling. These values change slowly, so they
  * leave most of the link to engine speed and oil pressure (page_interval). */
 #define COOLING_BITS (BIT(COOLANT)|BIT(RADIATOR)|BIT(TURBO_PUMP_ACTUAL)|BIT(TURBO_PUMP_CURRENT)|BIT(TURBO_PUMP_TARGET)|BIT(RADIATOR_FAN_REQUEST))
-#define FUEL_PRESSURE_BITS (BIT(RAIL_ACTUAL)|BIT(RAIL_TARGET)|BIT(LOW_FUEL))
 static inline uint64_t page_channels(unsigned page) {
     switch(page) {
     case OVERVIEW_PAGE: return BIT(BOOST)|BIT(RPM)|BIT(AFR)|BIT(PRESSURE)|BIT(INTAKE)|
                    BIT(OUTSIDE)|BIT(OIL)|BIT(COOLANT)|BIT(TRANS)|WHEEL_BITS;
     case OIL_PAGE: return BIT(PRESSURE)|BIT(RPM)|BIT(OIL)|COOLING_BITS;
     case INTAKE_PAGE: return BIT(INTAKE)|BIT(OUTSIDE)|BIT(MANIFOLD)|BIT(BOOST)|BIT(RPM)|BIT(AFR)|
-                              BIT(PRE_THROTTLE)|BIT(FUEL_TEMP)|FUEL_PRESSURE_BITS;
+                              BIT(PRE_THROTTLE)|BIT(FUEL_TEMP)|BIT(RAIL_ACTUAL)|BIT(RAIL_TARGET);
     case IGNITION_PAGE: return ((BIT(IGN_TARGET)<<1)-BIT(CYL1));
     case G_METER_PAGE: return BIT(RPM)|BIT(PRESSURE);
     default: return 0;
@@ -143,7 +142,6 @@ static const struct scalar channels[] = {
     {PRE_THROTTLE,0x12,0x22,0x59d4,2,2000},
     {RAIL_ACTUAL,0x12,0x22,0x5658,2,250},
     {RAIL_TARGET,0x12,0x22,0x56c1,2,250},
-    {LOW_FUEL,0x12,0x22,0x5463,2,750},
     {FUEL_TEMP,0x12,0x22,0x4ad5,1,2500}
 };
 static inline int scalar_value(const struct scalar *r,const unsigned char *d,unsigned n,double *v) {
@@ -172,7 +170,6 @@ static inline int scalar_value(const struct scalar *r,const unsigned char *d,uns
     case PRE_THROTTLE: *v=raw*.0234375-273.15; return *v>=-48 && *v<=200;
     case RAIL_ACTUAL: case RAIL_TARGET:
         *v=raw*.002*145.038; return raw<=25000; /* 500 bar decoder ceiling */
-    case LOW_FUEL: *v=(int16_t)raw*.0145038; return *v>=0 && *v<=200;
     case OUTSIDE: *v=raw*.5-40; return raw!=255;
     case COOLANT: *v=raw*.1-273.14; return *v>=-48 && *v<=150;
     case OIL: *v=raw*.75-48; return *v<=200;

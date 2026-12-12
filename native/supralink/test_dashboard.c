@@ -7,6 +7,8 @@
 int main(void) {
     /* Acceleration comes from CDS. The worker only reads these two DME channels here. */
     assert(page_channels(G_METER_PAGE)==(BIT(RPM)|BIT(PRESSURE)));
+    assert(page_channels(INTAKE_PAGE)==(BIT(INTAKE)|BIT(OUTSIDE)|BIT(MANIFOLD)|BIT(BOOST)|BIT(RPM)|
+           BIT(AFR)|BIT(PRE_THROTTLE)|BIT(FUEL_TEMP)|BIT(RAIL_ACTUAL)|BIT(RAIL_TARGET)));
     assert(LAST_PAGE==G_METER_PAGE && G_METER_PAGE==4);
     assert((page_channels(OIL_PAGE) & (BIT(TURBO_PUMP_ACTUAL)|BIT(TURBO_PUMP_CURRENT)|
            BIT(TURBO_PUMP_TARGET)|BIT(RADIATOR_FAN_REQUEST))) ==

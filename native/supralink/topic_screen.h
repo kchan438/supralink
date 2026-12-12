@@ -214,7 +214,6 @@ struct Screen {
             const double highest=a.ok && a.value>requested ? a.value : requested;
             if(highest>s.high) s.high=highest>6000?7500:6000;
         }
-        if(k==LOW_SIDE_PRESSURE && a.ok && a.value>s.high) s.high=200;
         const bool temp=temperature(k);
         const double f=intakeFuelPosition(s,a.value);
         pill(s.x,s.y,s.width,s.size,TRACK_INDEX);
@@ -240,7 +239,7 @@ struct Screen {
                 pill(s.x,s.y,rowX(s,f),s.size,ink(band),true,false);
             if(a.ok) tick(s,f,ink(5));
         } else if(a.ok) {
-            if(k==RAIL_PRESSURE || k==LOW_SIDE_PRESSURE)
+            if(k==RAIL_PRESSURE)
                 pill(s.x,s.y,rowX(s,f),s.size,ink(1),true,true);
             else tick(s,f,ink(5));
         }
@@ -432,7 +431,7 @@ struct Screen {
         else if(k==LAMBDA) decimals=2;
         else {   // pressure: oil pressure, computed minimum, margin, manifold pressure
             unit=bar?"bar":"PSI"; decimals=bar?2:1; sign=k==OIL_PRESSURE_MARGIN || k==RAIL_ERROR;
-            if(k==RAIL_PRESSURE || k==LOW_SIDE_PRESSURE || k==RAIL_ERROR || k==LOW_SIDE_MIN)
+            if(k==RAIL_PRESSURE || k==RAIL_ERROR)
                 decimals=bar?1:0;
             if(bar) n=barFromPsi(n);
         }
@@ -682,8 +681,6 @@ struct Screen {
                 Values values(data,comparable,stale);
                 if(page==INTAKE_PAGE) {
                     values.r[RAIL_ERROR]=railDifference;
-                    if(watch && watch->has(drive::LOW_FUEL_MIN))
-                        values.r[LOW_SIDE_MIN]=Reading(watch->peak(drive::LOW_FUEL_MIN),true);
                     if(boostPeakPsi) values.r[PEAK_BOOST]=Reading(boostPeakPsi,true);
                 }
                 for(unsigned i=0;i<sizeof slots/sizeof slots[0];++i)
