@@ -68,6 +68,7 @@ def required_dashboard_images(layout):
         (52010, 6),                # footer tabs with Head unit stats shown
         (52020, 6), (52030, 7),    # with MHD+, and with MHD+ and Head unit stats
         (52040, 2),                # the Bootmod3 page's own footer, six and seven tabs
+        (52042, 2),                # the MG Flasher page's own footer, six and seven tabs
         (53000, 299), (53300, 299),  # pedal bars
     )
     ids = {5100, 5101}            # imperial and metric Overview faces
@@ -133,6 +134,12 @@ def validate_dashboard_menu(layout):
             or app.find("actions/hmiAction[@id='4500'][@target='4510']") is None
             or app.find("hmiStates/hmiState[@id='4510'][@parentId='100']") is None):
         raise ValueError("Expected the Bootmod3 controls in dashboard Options")
+    # mg_menu.py: MG Flasher on the same tab, with its Options row and main state.
+    mg = dashboard.find("optionComponents/button[@text='MG Flasher controls']")
+    if (mg is None or mg.get("id") != "4701"
+            or app.find("actions/hmiAction[@id='4700'][@target='4710']") is None
+            or app.find("hmiStates/hmiState[@id='4710'][@parentId='100']") is None):
+        raise ValueError("Expected the MG Flasher controls in dashboard Options")
     if len(list(dashboard.find("components"))) > 60:
         raise ValueError("The SupraLink dashboard holds more than 60 components")
 

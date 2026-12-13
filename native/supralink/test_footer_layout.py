@@ -26,7 +26,7 @@ class FooterLayoutTest(unittest.TestCase):
                          {"Tire profile", "Shift lights", "SupraLink on full screen", "Units",
                           "Color coding", "Peak markers",
                           "Developers options", "Warning limits", "Reset peak values", "MHD+ controls",
-                          "Bootmod3 controls"})
+                          "Bootmod3 controls", "MG Flasher controls"})
 
     def test_back_can_reopen_the_factory_options_overlay(self):
         event = self.app.find("events/focusEvent[@id='4401']")

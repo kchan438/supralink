@@ -25,7 +25,7 @@ class OptionOrderTest(unittest.TestCase):
         self.assertEqual([row.get("text") for row in options], [
             "SupraLink on full screen", "Units", "Color coding", "Peak markers", "Reset peak values",
             "Warning limits", "Tire profile", "Shift lights", "MHD+ controls", "Bootmod3 controls",
-            "Developers options"])
+            "MG Flasher controls", "Developers options"])
 
     def test_developers_options_start_with_the_data_source(self):
         developers = self.app.find("hmiStates/hmiState[@id='4270']/components")

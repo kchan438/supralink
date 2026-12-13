@@ -11,6 +11,7 @@ extern "C" int snprintf(char*,__SIZE_TYPE__,const char*,...);
 #include "head_unit_stats.h"
 #include "mhd_view.h"
 #include "bm3_view.h"
+#include "mg_view.h"
 #include "tuning_option.h"
 namespace topics {
 enum { WIDTH=1172, HEIGHT=400, PIXELS=WIDTH*HEIGHT };
@@ -64,10 +65,12 @@ struct Screen {
     // Bootmod3 (set by the plugin): the reported map and the last requests.
     // It takes the MHD+ page when the installer chose Bootmod3 (tuning_option.h).
     const bm3ui::View* bm3;
+    // MG Flasher (set by the plugin): the settings read or verified, likewise.
+    const mgui::View* mg;
     int footerLeft() const { return (WIDTH-(tabs()*64+(tabs()-1)*32))/2; }
     Screen():page(0),direction(0),backgroundPage(0),began(0),painted(),lastHash(0),meterHash(0),hasFrame(false),force(true),
              bar(false),boostPeakPsi(0),paintedBoostPeakPsi(0),paintedUnits(-1),staleChannels(0),paintedStale(0),watch(0),paintedRevision(0),
-             list(0),paintedList(0),stats(0),statsHash(0),mhd(0),mhdHash(0),bm3(0) {
+             list(0),paintedList(0),stats(0),statsHash(0),mhd(0),mhdHash(0),bm3(0),mg(0) {
         memset(next,0,PIXELS); memset(back,0,PIXELS);
         memset(markers,0,sizeof markers); memset(paintedMarkers,0,sizeof paintedMarkers);
     }
@@ -657,6 +660,7 @@ struct Screen {
     void paintStats(const hustats::View&);
     void paintMhd(const snapshot&,const mhdui::View&);
     void paintBm3(const bm3ui::View&);
+    void paintMg(const mgui::View&);
     void statusLines(int x,int y,int band,const char* text,int available);
     void statsBar(int row,unsigned char filled,unsigned char band);
     int measure(const char* s,int size) const {
@@ -699,6 +703,7 @@ struct Screen {
         }
         if(page==pagelist::MHD_PAGE) {
             const unsigned long hash=bm3ui::shown()?(bm3?crc32(0,(const unsigned char*)bm3,sizeof *bm3):0):
+                                     mgui::shown()?(mg?crc32(0,(const unsigned char*)mg,sizeof *mg):0):
                                      mhd?crc32(0,(const unsigned char*)mhd,sizeof *mhd):0;
             if(hash!=mhdHash) changed=true;
             mhdHash=hash;
@@ -710,7 +715,8 @@ struct Screen {
             // Read the latest selected page once even if several detents arrived
             // between presentations.
             unsigned long size=PIXELS;
-            const Backplate& plate=page==pagelist::MHD_PAGE && bm3ui::shown()?bm3Backplate:art[page];
+            const Backplate& plate=page!=pagelist::MHD_PAGE?art[page]:bm3ui::shown()?bm3Backplate:
+                                   mgui::shown()?mgBackplate:art[page];
             if(!page || uncompress(back,&size,plate.data,plate.size)!=0 || size!=PIXELS)
                 memset(back,0,PIXELS);
             backgroundPage=page;
@@ -731,6 +737,10 @@ struct Screen {
                 // Built in place: a copied view would call __aeabi_memcpy4, which the plugin lacks.
                 if(bm3) paintBm3(*bm3);
                 else { const bm3ui::View none=bm3ui::idle(); paintBm3(none); }
+            } else if(page==pagelist::MHD_PAGE && mgui::shown()) {
+                // Built in place: a copied view would call __aeabi_memcpy4, which the plugin lacks.
+                if(mg) paintMg(*mg);
+                else { const mgui::View none=mgui::idle(); paintMg(none); }
             } else if(page==pagelist::MHD_PAGE) {
                 // Built in place: a copied view would call __aeabi_memcpy4, which the plugin lacks.
                 if(mhd) paintMhd(data,*mhd);
@@ -801,9 +811,10 @@ struct Screen {
 struct DashboardScreen : Screen {
     void select(int target,uint64_t now) { Screen::select(target,now,Immediate); }
     // One footer image per page list and tab: 52000+10*list+slot (page_list.h).
-    // Bootmod3 shares the MHD+ tab and icon; only its own page's title differs.
+    // Bootmod3 and MG Flasher share the MHD+ tab and icon; only their own page's title differs.
     unsigned footerImage() const {
         if(page==pagelist::MHD_PAGE && bm3ui::shown()) return pagelist::BM3_FOOTER+((list&pagelist::STATS)?1u:0u);
+        if(page==pagelist::MHD_PAGE && mgui::shown()) return pagelist::MG_FOOTER+((list&pagelist::STATS)?1u:0u);
         return 52000u+10u*list+unsigned(pagelist::slot(page,list));
     }
 };
@@ -812,4 +823,5 @@ struct DashboardScreen : Screen {
 #include "stats_screen.h"
 #include "mhd_screen.h"
 #include "bm3_screen.h"
+#include "mg_screen.h"
 #endif

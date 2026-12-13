@@ -50,7 +50,7 @@ func supraLinkSettingsFixture(prefs []byte) map[string][]byte {
 	return map[string][]byte{
 		"tire-profile": prefs, "supralink.prefs": {0x06, 1, 0, 0}, "warning-limits": bytes.Repeat([]byte{1}, 32),
 		"bar-colors": {2, 0, 0, 0}, "value-display": {4, 0, 0, 0}, "peak-markers": {1, 0, 0, 0}, "shift-points": {'S', 'P', 'S', '1', 0xd8, 0x0e, 0, 0, 0x0c, 0x17, 0, 0, 0x38, 0x18, 0, 0},
-		"head-unit-stats": {1, 0, 0, 0},
+		"head-unit-stats": {1, 0, 0, 0}, "mg-flasher-profile": []byte("MGF73 GEN2\n"),
 	}
 }
 
@@ -74,7 +74,7 @@ func TestSupraLinkUpgradeRetainsDashboardAndTireSettings(t *testing.T) {
 			dir := shellFixtureDir(t)
 			settings := supraLinkSettingsFixture(prefs)
 			slot := writePlugin(t, dir, "SupraLink", "130", settings)
-			stale := []string{"supralink.prefs.tmp", "tire-profile.aBc123", "warning-limits.aBc123", "bar-colors.tmp", "value-display.tmp", "peak-markers.tmp", "shift-points.aBc123", "head-unit-stats.tmp"}
+			stale := []string{"supralink.prefs.tmp", "tire-profile.aBc123", "warning-limits.aBc123", "bar-colors.tmp", "value-display.tmp", "peak-markers.tmp", "shift-points.aBc123", "head-unit-stats.tmp", "mg-flasher-profile.tmp"}
 			for _, file := range stale {
 				if err := os.WriteFile(filepath.Join(slot, file), []byte("interrupted write"), 0600); err != nil {
 					t.Fatal(err)
@@ -149,25 +149,26 @@ func TestSupraLinkInstallsNextToBoostDeck(t *testing.T) {
 }
 
 func TestSupraLinkTuningPageFollowsTheInstallerList(t *testing.T) {
-	for _, suite := range []string{"MHD+", "Bootmod3"} {
+	for _, suite := range []string{"MHD+", "Bootmod3", "MG Flasher"} {
 		if !supportsTuning(bundled, suite) {
 			t.Fatalf("the bundled dashboard has no %s page", suite)
 		}
 	}
-	if supportsTuning(bundled, "MG Flasher") || tuningWord("MG Flasher") != nil {
+	if supportsTuning(bundled, "JB4") || tuningWord("JB4") != nil {
 		t.Fatal("accepted a tuning suite the installer does not offer")
 	}
 	older := fstest.MapFS{"payload/SupraLink/SupraLink.xml": {Data: []byte(`<pluginApps><pluginApp text="SupraLink"/></pluginApps>`)}}
 	mhdOnly := fstest.MapFS{"payload/SupraLink/SupraLink.xml": {Data: []byte(`<button text="MHD+ controls"/>`)}}
-	if supportsTuning(older, "MHD+") || supportsTuning(fstest.MapFS{}, "Bootmod3") || supportsTuning(mhdOnly, "Bootmod3") {
+	if supportsTuning(older, "MHD+") || supportsTuning(fstest.MapFS{}, "Bootmod3") || supportsTuning(mhdOnly, "Bootmod3") ||
+		supportsTuning(mhdOnly, "MG Flasher") {
 		t.Fatal("found a tuning page in a dashboard without one")
 	}
 	message := perform(request{Apps: []string{"SupraLink"}, TuningSuite: "Bootmod3"}, dashboardBuild{source: mhdOnly}).Message
 	if !strings.Contains(message, "no Bootmod3 page") {
 		t.Fatalf("installed Bootmod3 from a release without the page: %q", message)
 	}
-	message = perform(request{Apps: []string{"SupraLink"}, TuningSuite: "MG Flasher"}, dashboardBuild{source: bundled}).Message
-	if !strings.Contains(message, "Choose None, MHD+ or Bootmod3") {
+	message = perform(request{Apps: []string{"SupraLink"}, TuningSuite: "JB4"}, dashboardBuild{source: bundled}).Message
+	if !strings.Contains(message, "Choose None, MHD+, Bootmod3 or MG Flasher") {
 		t.Fatalf("installed an unknown tuning suite: %q", message)
 	}
 	dir := shellFixtureDir(t)
@@ -178,7 +179,7 @@ func TestSupraLinkTuningPageFollowsTheInstallerList(t *testing.T) {
 	if installedTuning(runner) != "" {
 		t.Fatal("a tuning page was reported before it was installed")
 	}
-	for _, suite := range []string{"MHD+", "Bootmod3"} {
+	for _, suite := range []string{"MHD+", "Bootmod3", "MG Flasher"} {
 		chosen := map[string][]byte{tuningSetting: tuningWord(suite)}
 		if _, err := installWithSettings(runner, bundled, "169.254.76.53", panel{1280, 480}, false, nil, chosen, apps[0]); err != nil {
 			t.Fatal(err)
@@ -189,7 +190,8 @@ func TestSupraLinkTuningPageFollowsTheInstallerList(t *testing.T) {
 			t.Fatalf("read back %q after installing %s", got, suite)
 		}
 	}
-	if !bytes.Equal(tuningWord("MHD+"), []byte{1, 0, 0, 0}) || !bytes.Equal(tuningWord("Bootmod3"), []byte{2, 0, 0, 0}) {
+	if !bytes.Equal(tuningWord("MHD+"), []byte{1, 0, 0, 0}) || !bytes.Equal(tuningWord("Bootmod3"), []byte{2, 0, 0, 0}) ||
+		!bytes.Equal(tuningWord("MG Flasher"), []byte{3, 0, 0, 0}) {
 		t.Fatal("the tuning words no longer match native/supralink/tuning_option.h")
 	}
 	// The list decides on every install: None removes the page.
@@ -200,7 +202,7 @@ func TestSupraLinkTuningPageFollowsTheInstallerList(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(slot, tuningSetting)); !os.IsNotExist(err) || installedTuning(runner) != "" {
 		t.Fatalf("the tuning page stayed after an install with None: %v", err)
 	}
-	for _, word := range [][]byte{{0, 0, 0, 0}, {3, 0, 0, 0}, {1, 0, 0, 0, 0}} {
+	for _, word := range [][]byte{{0, 0, 0, 0}, {4, 0, 0, 0}, {1, 0, 0, 0, 0}} {
 		if err := os.WriteFile(filepath.Join(slot, tuningSetting), word, 0644); err != nil {
 			t.Fatal(err)
 		}

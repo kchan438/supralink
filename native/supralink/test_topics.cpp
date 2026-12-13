@@ -644,6 +644,46 @@ static void checkMhdPage() {
 // The Bootmod3 page on the MHD+ tab: its own backplate and footer title, the
 // map the DME reports in green, a request in flight in amber, the Active Sound
 // and flap states, and a status line that wraps when it is long.
+static void checkMgPage() {
+    static topics::DashboardScreen display;
+    snapshot data={};
+    mgui::View view=mgui::idle();
+    tuning::setting()=tuning::MgFlasher;
+    display.list=pagelist::MHD;
+    display.mg=&view;
+    display.select(pagelist::MHD_PAGE,1000);
+    assert(display.footerImage()==52042u);
+    display.list=pagelist::MHD|pagelist::STATS;
+    assert(display.footerImage()==52043u);
+    display.select(1,1000);
+    assert(display.footerImage()==52031u);
+    display.select(pagelist::MHD_PAGE,1000);
+    display.list=pagelist::MHD;
+    assert(display.render(data,false,1000));
+    assert(!display.render(data,false,1001));
+    const topics::mhd::Box& slot2=topics::mhd::tiles[1];
+    const topics::mhd::Box& slot3=topics::mhd::tiles[2];
+    const topics::mhd::Box& closed=topics::mhd::tiles[6];
+    assert(!count_band(display,slot2.x,slot2.y,slot2.w,slot2.h,2) && !count_band(display,slot2.x,slot2.y,slot2.w,slot2.h,3));
+    mgui::sending(view,mgui::MAP,3);
+    assert(display.render(data,false,1100));
+    assert(count_band(display,slot3.x,slot3.y,slot3.w,slot3.h,3)>100);   // amber ring and tag while sending
+    mgui::finish(view,"Verified: Map slot: 3");
+    mgui::sending(view,mgui::EXHAUST,1);
+    assert(display.render(data,false,1200));
+    assert(count_band(display,slot3.x,slot3.y,slot3.w,slot3.h,2)>1000);  // slot 3 verified: green
+    assert(count_band(display,closed.x,closed.y,closed.w,closed.h,3)>100);   // flap closed on the wire: amber
+    mgui::finish(view,"Select the DME generation for MG Custom Code 7.3\xe2\x80\x93" "7.3.4 first.");
+    assert(display.render(data,false,1300));
+    // The long line wraps onto a second line below the first.
+    assert(count_band(display,topics::mhd::StatusX,topics::mhd::StatusY+topics::mhd::LineGap,
+                      topics::mhd::StatusWidth,26,3)>40);
+    mgui::finish(view,"Map slot: 3\nMax Cooling: On\nExhaust flap: Closed");
+    assert(display.render(data,false,1400));
+    capture("host-mg.png",display.encode(),display);
+    tuning::setting()=tuning::None;
+}
+
 static void checkBm3Page() {
     static topics::DashboardScreen display;
     snapshot data={};
@@ -964,6 +1004,7 @@ int main() {
     check_stats_page();
     checkMhdPage();
     checkBm3Page();
+    checkMgPage();
     check_peak_markers();
     check_peaks_clear_of_stale();
     check_ignition_table();

@@ -245,6 +245,19 @@ class DashboardPackageTest(unittest.TestCase):
                 path.write_bytes(ElementTree.tostring(layout, encoding="utf-8"))
                 self.assertBothReject("Expected the Bootmod3 controls in dashboard Options")
 
+    def test_mg_flasher_needs_its_controls(self):
+        path = self.payload / "SupraLink.xml"
+        original = path.read_bytes()
+        for selector, attribute, value in (
+                ("hmiStates/hmiState[@id='100']/optionComponents/button[@id='4701']", "text", "MG Flasher"),
+                ("actions/hmiAction[@id='4700']", "target", "4720"),
+                ("hmiStates/hmiState[@id='4710']", "parentId", "4270")):
+            with self.subTest(selector=selector):
+                layout = ElementTree.fromstring(original)
+                layout.find(f"pluginApp/{selector}").set(attribute, value)
+                path.write_bytes(ElementTree.tostring(layout, encoding="utf-8"))
+                self.assertBothReject("Expected the MG Flasher controls in dashboard Options")
+
     def test_dashboard_state_holds_at_most_sixty_components(self):
         path = self.payload / "SupraLink.xml"
         layout = ElementTree.fromstring(path.read_bytes())

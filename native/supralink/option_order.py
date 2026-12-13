@@ -4,14 +4,14 @@ iDrive puts its own rows (Split screen, Control Display off) above these.
 First the view: where the dashboard appears and how readings look, with the
 peak markers and the reset that clears their values. Then the limits that
 decide when a reading turns amber or red, from all readings to the tires and
-the engine speed. MHD+ controls and Bootmod3 controls, for cars with that
-flash only (the installer shows one of them at most), sit before the
+the engine speed. MHD+, Bootmod3 and MG Flasher controls, for cars with
+that flash only (the installer shows one of them at most), sit before the
 developer settings, which come last.
 """
 
 OPTIONS = ("SupraLink on full screen", "Units", "Color coding", "Peak markers", "Reset peak values",
            "Warning limits", "Tire profile", "Shift lights",
-           "MHD+ controls", "Bootmod3 controls", "Developers options")
+           "MHD+ controls", "Bootmod3 controls", "MG Flasher controls", "Developers options")
 
 
 def order_options(app):

@@ -8,7 +8,8 @@ head unit stats selects. It writes artwork/footer6-{0..5}.png (Head unit
 stats, images 52010-52015), footer6m-{0..5}.png (MHD+, 52020-52025) and
 footer7-{0..6}.png (both, 52030-52036); topic_screen.h footerImage picks one.
 Bootmod3 shares the MHD+ tab and icon; footer6b-5.png (52040) and
-footer7b-5.png (52041) give its own page the title Bootmod3.
+footer7b-5.png (52041) give its own page the title Bootmod3. MG Flasher does
+the same with footer6g-5.png (52042) and footer7g-5.png (52043).
 
 Usage (Python with Pillow):  python3 stats_footer.py [--fonts DIR]
 """
@@ -77,6 +78,9 @@ SETS = (("footer6", 52010, ("stats",)), ("footer6m", 52020, ("mhd",)), ("footer7
 # page's own image differs. File stem, image (page_list.h BM3_FOOTER) and list.
 BM3_TITLE = "Bootmod3"
 BM3_SETS = (("footer6b", 52040, ("mhd",)), ("footer7b", 52041, ("mhd", "stats")))
+# MG Flasher on the MHD+ tab, likewise (page_list.h MG_FOOTER).
+MG_TITLE = "MG Flasher"
+MG_SETS = (("footer6g", 52042, ("mhd",)), ("footer7g", 52043, ("mhd", "stats")))
 
 
 def draw_set(old, fonts, stem, extras, titles=None, pages=None):
@@ -123,6 +127,8 @@ def draw(fonts):
         written += draw_set(old, fonts, stem, extras)
     for stem, _, extras in BM3_SETS:
         written += draw_set(old, fonts, stem, extras, {"mhd": BM3_TITLE}, (PAGES,))
+    for stem, _, extras in MG_SETS:
+        written += draw_set(old, fonts, stem, extras, {"mhd": MG_TITLE}, (PAGES,))
     return written
 
 

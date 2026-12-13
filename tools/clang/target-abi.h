@@ -56,6 +56,11 @@ typedef int clockid_t;
 struct timespec {unsigned tv_sec; long tv_nsec;};
 enum {CLOCK_REALTIME=0,CLOCK_MONOTONIC=2};
 int clock_gettime(clockid_t,struct timespec*);
+/* For iDriveDeck's MG Flasher worker (mg_flasher_worker.c). */
+#define EOF (-1)
+char *fgets(char*,int,FILE*);
+int fgetc(FILE*),ferror(FILE*),nanosleep(const struct timespec*,struct timespec*);
+size_t strspn(const char*,const char*);
 typedef int pthread_t;
 typedef struct {uint32_t words[2];} pthread_mutex_t,pthread_cond_t;
 typedef struct {uint32_t words[8];} pthread_condattr_t;

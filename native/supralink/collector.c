@@ -16,6 +16,7 @@ int run_factory_tires(int parent);
 int run_mhd_maps(int argc, char **argv);
 int run_exhaust_flap(int argc, char **argv);
 int run_bm3(int argc, char **argv);
+int run_mg_flasher(int argc, char **argv);
 
 enum { DME_TIMEOUT_MS=650, CHASSIS_TIMEOUT_MS=150, CHASSIS_RETRY_MS=10000 };
 enum { COLLECT_RETRY=-1, COLLECT_STOP, COLLECT_RESTORED, COLLECT_CHASSIS_FAILED };
@@ -716,7 +717,7 @@ link_lost:
    Connection says. With "--host" first, the worker's own arguments pass
    unchanged, as the host tests do. */
 static const struct { const char *mode; int (*run)(int,char**); } tuning_workers[]={
-    {"--mhd-maps",run_mhd_maps},{"--exhaust-flap",run_exhaust_flap},{"--bm3",run_bm3}};
+    {"--mhd-maps",run_mhd_maps},{"--exhaust-flap",run_exhaust_flap},{"--bm3",run_bm3},{"--mg",run_mg_flasher}};
 static int run_tuning(int (*worker)(int,char**),int argc,char **argv) {
     if(argc>=3 && !strcmp(argv[2],"--host")) return worker(argc-1,argv+1);
     if(argc>10) return 2;

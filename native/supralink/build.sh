@@ -34,7 +34,7 @@ export QNX_CONFIGURATION="${QNX_CONFIGURATION:-/etc/qnx}"
 export PATH="$QNX_HOST/usr/bin:$PATH"
 src="$here/../src"
 qcc -V4.4.2,gcc_ntoarmv7le -Wc,-std=c99 -O2 -Wall -Wextra -Werror -I"$src" \
-    "${gateway_flags[@]}" "$here/collector.c" "$here/factory_tire_worker.c" "$here/mhd_maps_worker.c" "$here/exhaust_flap_worker.c" "$here/bootmod3_suite_worker.c" "$src/diag_link.c" "$src/gauge_core.c" \
+    "${gateway_flags[@]}" "$here/collector.c" "$here/factory_tire_worker.c" "$here/mhd_maps_worker.c" "$here/exhaust_flap_worker.c" "$here/bootmod3_suite_worker.c" "$here/mg_flasher_worker.c" "$src/diag_link.c" "$src/gauge_core.c" \
     "$src"/most/*.c -lm -lsocket -o "$out/SupraLink/supralink-collector-qnx"
 "$cc" "${flags[@]}" "${gateway_flags[@]}" -std=gnu++98 -fno-exceptions -nostdinc++ -I"$here/bench-include" -I"$here/../sdk" -I"$out" -I"$here/../../assets/generated" -c "$here/plugin.cpp" -o "$tmp/plugin.o"
 "$cc" "${flags[@]}" -c "$here/arm_memory.c" -o "$tmp/arm_memory.o"

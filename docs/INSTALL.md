@@ -82,7 +82,7 @@ Leave **Connection settings** as they are. The installer finds the head unit on 
 
 ### 4. Install
 
-1. If your Supra is flashed with MHD or Bootmod3, pick that tool under **Tuning page**. **MHD+** adds a page for maps 1–4, Max Cooling and the exhaust flap. **Bootmod3** adds a page for maps 1–4 with the active map read back, Active Sound and the exhaust flap, and burbles under **Options → Bootmod3 controls**. Leave it at **None** otherwise. The check selects the page the installed SupraLink already shows, and an install with **None** removes it. Neither page is tested on a car with SupraLink yet.
+1. If your Supra is flashed with MHD, Bootmod3 or MG Flasher, pick that tool under **Tuning page**. **MHD+** adds a page for maps 1–4, Max Cooling and the exhaust flap. **Bootmod3** adds a page for maps 1–4 with the active map read back, Active Sound and the exhaust flap, and burbles under **Options → Bootmod3 controls**. **MG Flasher** (Custom Code 7.3 to 7.3.4, ENET only) adds a page for map slots, Max Cooling and the exhaust flap, and the full MG Flasher menu under **Options → MG Flasher controls**; choose the DME profile there first. Leave it at **None** otherwise. The check selects the page the installed SupraLink already shows, and an install with **None** removes it. None of these pages is tested on a car with SupraLink yet.
 2. Choose **Install SupraLink** and confirm.
 3. Enter the head unit password from your SSH tool, or leave the field empty to sign in with a key loaded in this PC's SSH agent. **Connection settings → Check this PC for a saved key** shows whether the PC has one.
 4. Watch the steps: staging, backup, publishing and file verification. Keep iDrive awake until the installer reports success.
@@ -134,7 +134,7 @@ If something does not work, see [Troubleshooting](#troubleshooting). If it works
 
 ## Updating
 
-**Windows installer.** Update the installer and download the new dashboard release at home as in [step 1](#1-prepare-at-home). At the car, run **Check compatibility** and **Install SupraLink** again, then restart iDrive. The installer carries all SupraLink settings over: units, colors, peak markers, warning limits, tire profiles, shift points and the developer settings. The tuning page stays when you keep the **Tuning page** the check selects. The replaced version goes into a new backup folder.
+**Windows installer.** Update the installer and download the new dashboard release at home as in [step 1](#1-prepare-at-home). At the car, run **Check compatibility** and **Install SupraLink** again, then restart iDrive. The installer carries all SupraLink settings over: units, colors, peak markers, warning limits, tire profiles, shift points, the MG Flasher DME profile and the developer settings. The tuning page stays when you keep the **Tuning page** the check selects. The replaced version goes into a new backup folder.
 
 **NBTApps.** Update SupraLink in the NBTApps app. Your settings stay.
 

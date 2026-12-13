@@ -17,8 +17,8 @@ type request struct {
 	Fullscreen, EntryNav                bool
 	Version, DisplayResolution          string
 	WiFi, CheckOnly, Uninstall, CarPlay bool
-	// TuningSuite adds the page of one tuning suite, "MHD+" or "Bootmod3"
-	// (tuningSetting); empty for none.
+	// TuningSuite adds the page of one tuning suite, "MHD+", "Bootmod3" or
+	// "MG Flasher" (tuningSetting); empty for none.
 	TuningSuite string
 }
 
@@ -91,7 +91,7 @@ func perform(in request, build dashboardBuild) (response outcome) {
 	}
 	if in.TuningSuite != "" && !in.CheckOnly {
 		if tuningWord(in.TuningSuite) == nil {
-			return fail(errors.New("Choose None, MHD+ or Bootmod3 as the tuning page."))
+			return fail(errors.New("Choose None, MHD+, Bootmod3 or MG Flasher as the tuning page."))
 		}
 		if !supportsTuning(build.source, in.TuningSuite) {
 			return fail(fmt.Errorf("This dashboard release has no %s page. Choose a newer release or set Tuning page to None.", in.TuningSuite))
