@@ -43,6 +43,7 @@
       <raAction id="2483" />
       <raAction id="2484" />
       <raAction id="2485" />
+      <raAction id="2486" />
       <raAction id="4020" />
       <raAction id="4040" />
       <raAction id="4021" />
@@ -107,6 +108,139 @@
       <raAction id="3984" />
       <raAction id="4472" />
       <raAction id="57" />
+      <raAction id="58" />
+      <raAction id="3800" />
+      <raAction id="3801" />
+      <raAction id="3802" />
+      <raAction id="3803" />
+      <raAction id="3804" />
+      <raAction id="3805" />
+      <raAction id="3806" />
+      <raAction id="3807" />
+      <raAction id="3808" />
+      <hmiAction id="3760" target="3750" />
+      <hmiAction id="4500" target="4510" />
+      <raAction id="4560" />
+      <raAction id="4561" />
+      <raAction id="4562" />
+      <raAction id="4563" />
+      <raAction id="4564" />
+      <raAction id="4565" />
+      <raAction id="4566" />
+      <raAction id="4567" />
+      <raAction id="4568" />
+      <raAction id="4569" />
+      <raAction id="4570" />
+      <raAction id="4571" />
+      <raAction id="4572" />
+      <hmiAction id="4524" target="4520" />
+      <hmiAction id="4534" target="4530" />
+      <hmiAction id="4544" target="4540" />
+      <hmiAction id="4700" target="4710" />
+      <raAction id="4820" />
+      <hmiAction id="4724" target="4720" />
+      <raAction id="4911" />
+      <raAction id="4912" />
+      <raAction id="4913" />
+      <hmiAction id="4734" target="4730" />
+      <raAction id="4821" />
+      <raAction id="4822" />
+      <raAction id="4823" />
+      <raAction id="4824" />
+      <raAction id="4825" />
+      <hmiAction id="4744" target="4740" />
+      <raAction id="4826" />
+      <raAction id="4827" />
+      <raAction id="4828" />
+      <raAction id="4829" />
+      <raAction id="4830" />
+      <raAction id="4831" />
+      <hmiAction id="4754" target="4750" />
+      <raAction id="4832" />
+      <raAction id="4833" />
+      <hmiAction id="4764" target="4760" />
+      <raAction id="4834" />
+      <raAction id="4835" />
+      <raAction id="4836" />
+      <raAction id="4837" />
+      <raAction id="4838" />
+      <raAction id="4839" />
+      <raAction id="4840" />
+      <raAction id="4841" />
+      <raAction id="4842" />
+      <raAction id="4843" />
+      <raAction id="4844" />
+      <raAction id="4845" />
+      <raAction id="4846" />
+      <raAction id="4847" />
+      <raAction id="4848" />
+      <raAction id="4849" />
+      <raAction id="4850" />
+      <raAction id="4851" />
+      <raAction id="4852" />
+      <raAction id="4853" />
+      <raAction id="4854" />
+      <raAction id="4855" />
+      <raAction id="4856" />
+      <raAction id="4857" />
+      <raAction id="4858" />
+      <raAction id="4859" />
+      <raAction id="4860" />
+      <raAction id="4861" />
+      <raAction id="4862" />
+      <raAction id="4863" />
+      <raAction id="4864" />
+      <raAction id="4865" />
+      <raAction id="4866" />
+      <raAction id="4867" />
+      <raAction id="4868" />
+      <raAction id="4869" />
+      <raAction id="4870" />
+      <raAction id="4871" />
+      <raAction id="4872" />
+      <raAction id="4873" />
+      <raAction id="4874" />
+      <raAction id="4875" />
+      <raAction id="4876" />
+      <raAction id="4877" />
+      <raAction id="4878" />
+      <raAction id="4879" />
+      <hmiAction id="4774" target="4770" />
+      <raAction id="4880" />
+      <raAction id="4881" />
+      <raAction id="4882" />
+      <hmiAction id="4784" target="4780" />
+      <raAction id="4883" />
+      <raAction id="4884" />
+      <hmiAction id="4794" target="4790" />
+      <raAction id="4885" />
+      <raAction id="4886" />
+      <hmiAction id="4804" target="4800" />
+      <raAction id="4887" />
+      <raAction id="4888" />
+      <raAction id="4889" />
+      <raAction id="4890" />
+      <raAction id="4891" />
+      <raAction id="4892" />
+      <raAction id="4893" />
+      <raAction id="4894" />
+      <raAction id="4895" />
+      <raAction id="4896" />
+      <raAction id="4897" />
+      <raAction id="4898" />
+      <raAction id="4899" />
+      <raAction id="4900" />
+      <raAction id="4901" />
+      <raAction id="4902" />
+      <raAction id="4903" />
+      <raAction id="4904" />
+      <raAction id="4905" />
+      <raAction id="4906" />
+      <raAction id="4907" />
+      <hmiAction id="4814" target="4810" />
+      <raAction id="4908" />
+      <raAction id="4909" />
+      <raAction id="4910" />
     </actions>
     <models>
       <raBoolModel id="3636" />
@@ -212,6 +346,137 @@
       <raBoolModel id="3635" />
       <raBoolModel id="4471" />
       <raPreviewModel id="4480" modelType="StatePreview" previewState="4481" />
+      <raDataModel id="3620" modelType="Richtext" />
+      <raBoolModel id="3610" />
+      <raBoolModel id="3611" />
+      <raBoolModel id="3612" />
+      <raBoolModel id="3613" />
+      <raBoolModel id="3614" />
+      <raBoolModel id="3615" />
+      <raBoolModel id="3616" />
+      <raBoolModel id="3617" />
+      <raBoolModel id="3618" />
+      <raDataModel id="4512" modelType="Richtext" />
+      <raBoolModel id="4600" />
+      <raBoolModel id="4601" />
+      <raBoolModel id="4602" />
+      <raBoolModel id="4603" />
+      <raDataModel id="4522" modelType="Richtext" />
+      <raBoolModel id="4604" />
+      <raBoolModel id="4605" />
+      <raBoolModel id="4606" />
+      <raDataModel id="4532" modelType="Richtext" />
+      <raBoolModel id="4607" />
+      <raBoolModel id="4608" />
+      <raDataModel id="4542" modelType="Richtext" />
+      <raBoolModel id="4609" />
+      <raBoolModel id="4610" />
+      <raBoolModel id="4611" />
+      <raBoolModel id="4612" />
+      <raDataModel id="4712" modelType="Richtext" />
+      <raDataModel id="4722" modelType="Richtext" />
+      <raBoolModel id="5111" />
+      <raBoolModel id="5112" />
+      <raBoolModel id="5113" />
+      <raDataModel id="4732" modelType="Richtext" />
+      <raBoolModel id="5021" />
+      <raBoolModel id="5022" />
+      <raBoolModel id="5023" />
+      <raBoolModel id="5024" />
+      <raBoolModel id="5025" />
+      <raDataModel id="4742" modelType="Richtext" />
+      <raBoolModel id="5026" />
+      <raBoolModel id="5027" />
+      <raBoolModel id="5028" />
+      <raBoolModel id="5029" />
+      <raBoolModel id="5030" />
+      <raBoolModel id="5031" />
+      <raDataModel id="4752" modelType="Richtext" />
+      <raBoolModel id="5032" />
+      <raBoolModel id="5033" />
+      <raDataModel id="4762" modelType="Richtext" />
+      <raBoolModel id="5034" />
+      <raBoolModel id="5035" />
+      <raBoolModel id="5036" />
+      <raBoolModel id="5037" />
+      <raBoolModel id="5038" />
+      <raBoolModel id="5039" />
+      <raBoolModel id="5040" />
+      <raBoolModel id="5041" />
+      <raBoolModel id="5042" />
+      <raBoolModel id="5043" />
+      <raBoolModel id="5044" />
+      <raBoolModel id="5045" />
+      <raBoolModel id="5046" />
+      <raBoolModel id="5047" />
+      <raBoolModel id="5048" />
+      <raBoolModel id="5049" />
+      <raBoolModel id="5050" />
+      <raBoolModel id="5051" />
+      <raBoolModel id="5052" />
+      <raBoolModel id="5053" />
+      <raBoolModel id="5054" />
+      <raBoolModel id="5055" />
+      <raBoolModel id="5056" />
+      <raBoolModel id="5057" />
+      <raBoolModel id="5058" />
+      <raBoolModel id="5059" />
+      <raBoolModel id="5060" />
+      <raBoolModel id="5061" />
+      <raBoolModel id="5062" />
+      <raBoolModel id="5063" />
+      <raBoolModel id="5064" />
+      <raBoolModel id="5065" />
+      <raBoolModel id="5066" />
+      <raBoolModel id="5067" />
+      <raBoolModel id="5068" />
+      <raBoolModel id="5069" />
+      <raBoolModel id="5070" />
+      <raBoolModel id="5071" />
+      <raBoolModel id="5072" />
+      <raBoolModel id="5073" />
+      <raBoolModel id="5074" />
+      <raBoolModel id="5075" />
+      <raBoolModel id="5076" />
+      <raBoolModel id="5077" />
+      <raBoolModel id="5078" />
+      <raBoolModel id="5079" />
+      <raDataModel id="4772" modelType="Richtext" />
+      <raBoolModel id="5080" />
+      <raBoolModel id="5081" />
+      <raBoolModel id="5082" />
+      <raDataModel id="4782" modelType="Richtext" />
+      <raBoolModel id="5083" />
+      <raBoolModel id="5084" />
+      <raDataModel id="4792" modelType="Richtext" />
+      <raBoolModel id="5085" />
+      <raBoolModel id="5086" />
+      <raDataModel id="4802" modelType="Richtext" />
+      <raBoolModel id="5087" />
+      <raBoolModel id="5088" />
+      <raBoolModel id="5089" />
+      <raBoolModel id="5090" />
+      <raBoolModel id="5091" />
+      <raBoolModel id="5092" />
+      <raBoolModel id="5093" />
+      <raBoolModel id="5094" />
+      <raBoolModel id="5095" />
+      <raBoolModel id="5096" />
+      <raBoolModel id="5097" />
+      <raBoolModel id="5098" />
+      <raBoolModel id="5099" />
+      <raBoolModel id="5100" />
+      <raBoolModel id="5101" />
+      <raBoolModel id="5102" />
+      <raBoolModel id="5103" />
+      <raBoolModel id="5104" />
+      <raBoolModel id="5105" />
+      <raBoolModel id="5106" />
+      <raBoolModel id="5107" />
+      <raDataModel id="4812" modelType="Richtext" />
+      <raBoolModel id="5108" />
+      <raBoolModel id="5109" />
+      <raBoolModel id="5110" />
     </models>
     <events>
       <focusEvent id="4401" targetModel="4400" />
@@ -221,6 +486,7 @@
       <focusEvent id="2503" target="353" />
       <focusEvent id="2504" target="354" />
       <focusEvent id="2505" target="355" />
+      <focusEvent id="2506" target="356" />
     </events>
     <hmiStates>
       <hmiState id="100" text="SupraLink" disableCursorLink="true">
@@ -233,6 +499,9 @@
           <button id="3911" action="3910" text="Warning limits" />
           <button id="4262" action="4261" text="Tire profile" previewModel="4300" />
           <button id="4412" action="4411" text="Shift lights" previewModel="4420" />
+          <button id="3761" action="3760" text="MHD+ controls" />
+          <button id="4501" action="4500" text="Bootmod3 controls" />
+          <button id="4701" action="4700" text="MG Flasher controls" />
           <button id="4272" action="4271" text="Developers options" previewModel="4330" />
         </optionComponents>
         <components>
@@ -640,7 +909,17 @@
               <property id="25" value="1" />
             </properties>
           </button>
-          <button id="355" action="57" selectAction="2485" text=" ">
+          <button id="355" action="58" selectAction="2485" text=" ">
+            <properties>
+              <property id="20" value="802" />
+              <property id="21" value="413" />
+              <property id="9" value="96" />
+              <property id="10" value="46" />
+              <property id="25" value="1" />
+              <property id="3" value="false" />
+            </properties>
+          </button>
+          <button id="356" action="57" selectAction="2486" text=" ">
             <properties>
               <property id="20" value="802" />
               <property id="21" value="413" />
@@ -1016,6 +1295,215 @@
           <label id="4483" text="CPU, memory, storage" />
           <label id="4484" text="and network figures" />
           <label id="4485" text="of the head unit." />
+        </components>
+      </hmiState>
+      <hmiState id="3750" parentId="100" text="MHD+ controls">
+        <components>
+          <label id="3780" model="3620" />
+          <radiobutton id="3770" model="3610" action="3800" text="Map 1" />
+          <radiobutton id="3771" model="3611" action="3801" text="Map 2" />
+          <radiobutton id="3772" model="3612" action="3802" text="Map 3" />
+          <radiobutton id="3773" model="3613" action="3803" text="Map 4" />
+          <radiobutton id="3774" model="3614" action="3804" text="Max Cooling off" />
+          <radiobutton id="3775" model="3615" action="3805" text="Max Cooling on" />
+          <radiobutton id="3776" model="3616" action="3806" text="Exhaust flap auto" />
+          <radiobutton id="3777" model="3617" action="3807" text="Exhaust flap open" />
+          <radiobutton id="3778" model="3618" action="3808" text="Exhaust flap closed" />
+        </components>
+      </hmiState>
+      <hmiState id="4510" parentId="100" text="Bootmod3 controls">
+        <components>
+          <label id="4511" model="4512" />
+          <radiobutton id="4580" model="4600" action="4560" text="Map 1" />
+          <radiobutton id="4581" model="4601" action="4561" text="Map 2" />
+          <radiobutton id="4582" model="4602" action="4562" text="Map 3" />
+          <radiobutton id="4583" model="4603" action="4563" text="Map 4" />
+          <button id="4523" action="4524" text="Exhaust flap" />
+          <button id="4533" action="4534" text="Active Sound" />
+          <button id="4543" action="4544" text="Burbles" />
+        </components>
+      </hmiState>
+      <hmiState id="4520" parentId="4510" text="Exhaust flap">
+        <components>
+          <label id="4521" model="4522" />
+          <radiobutton id="4584" model="4604" action="4564" text="OEM control" />
+          <radiobutton id="4585" model="4605" action="4565" text="Request open" />
+          <radiobutton id="4586" model="4606" action="4566" text="Request closed" />
+        </components>
+      </hmiState>
+      <hmiState id="4530" parentId="4510" text="Active Sound">
+        <components>
+          <label id="4531" model="4532" />
+          <radiobutton id="4587" model="4607" action="4567" text="Off" />
+          <radiobutton id="4588" model="4608" action="4568" text="On" />
+        </components>
+      </hmiState>
+      <hmiState id="4540" parentId="4510" text="Burbles">
+        <components>
+          <label id="4541" model="4542" />
+          <radiobutton id="4589" model="4609" action="4569" text="Off" />
+          <radiobutton id="4590" model="4610" action="4570" text="Aggression 4" />
+          <radiobutton id="4591" model="4611" action="4571" text="Aggression 8" />
+          <radiobutton id="4592" model="4612" action="4572" text="Aggression 12" />
+        </components>
+      </hmiState>
+      <hmiState id="4710" parentId="100" text="MG Flasher">
+        <components>
+          <button id="4715" action="4820" text="Refresh current settings" />
+          <label id="4711" model="4712" />
+          <button id="4723" action="4724" text="DME profile for Custom Code 7.3–7.3.4" />
+          <button id="4733" action="4734" text="Switchable maps" />
+          <button id="4743" action="4744" text="Burbles" />
+          <button id="4753" action="4754" text="Max Cooling" />
+          <button id="4763" action="4764" text="Antilag RPM" />
+          <button id="4773" action="4774" text="Exhaust flap" />
+          <button id="4783" action="4784" text="Valet mode" />
+          <button id="4793" action="4794" text="Ethanol override" />
+          <button id="4803" action="4804" text="Ethanol override value" />
+          <button id="4813" action="4814" text="Radiator flap (Gen 2)" />
+        </components>
+      </hmiState>
+      <hmiState id="4720" parentId="4710" text="DME profile">
+        <components>
+          <label id="4721" model="4722" />
+          <radiobutton id="5011" model="5111" action="4911" text="Gen 1 (A2L starts with R0 or R1)" />
+          <radiobutton id="5012" model="5112" action="4912" text="Gen 2 (A2L starts with R4 or F4)" />
+          <radiobutton id="5013" model="5113" action="4913" text="Disable live controls" />
+        </components>
+      </hmiState>
+      <hmiState id="4730" parentId="4710" text="Switchable maps">
+        <components>
+          <label id="4731" model="4732" />
+          <radiobutton id="4921" model="5021" action="4821" text="Slot 0" />
+          <radiobutton id="4922" model="5022" action="4822" text="Slot 1" />
+          <radiobutton id="4923" model="5023" action="4823" text="Slot 2" />
+          <radiobutton id="4924" model="5024" action="4824" text="Slot 3" />
+          <radiobutton id="4925" model="5025" action="4825" text="Slot 4" />
+        </components>
+      </hmiState>
+      <hmiState id="4740" parentId="4710" text="Burbles">
+        <components>
+          <label id="4741" model="4742" />
+          <radiobutton id="4926" model="5026" action="4826" text="OEM" />
+          <radiobutton id="4927" model="5027" action="4827" text="App Slider" />
+          <radiobutton id="4928" model="5028" action="4828" text="Level 1" />
+          <radiobutton id="4929" model="5029" action="4829" text="Level 2" />
+          <radiobutton id="4930" model="5030" action="4830" text="Level 3" />
+          <radiobutton id="4931" model="5031" action="4831" text="Off" />
+        </components>
+      </hmiState>
+      <hmiState id="4750" parentId="4710" text="Max Cooling">
+        <components>
+          <label id="4751" model="4752" />
+          <radiobutton id="4932" model="5032" action="4832" text="Off" />
+          <radiobutton id="4933" model="5033" action="4833" text="On" />
+        </components>
+      </hmiState>
+      <hmiState id="4760" parentId="4710" text="Antilag RPM">
+        <components>
+          <label id="4761" model="4762" />
+          <radiobutton id="4934" model="5034" action="4834" text="1,500 RPM" />
+          <radiobutton id="4935" model="5035" action="4835" text="1,600 RPM" />
+          <radiobutton id="4936" model="5036" action="4836" text="1,700 RPM" />
+          <radiobutton id="4937" model="5037" action="4837" text="1,800 RPM" />
+          <radiobutton id="4938" model="5038" action="4838" text="1,900 RPM" />
+          <radiobutton id="4939" model="5039" action="4839" text="2,000 RPM" />
+          <radiobutton id="4940" model="5040" action="4840" text="2,100 RPM" />
+          <radiobutton id="4941" model="5041" action="4841" text="2,200 RPM" />
+          <radiobutton id="4942" model="5042" action="4842" text="2,300 RPM" />
+          <radiobutton id="4943" model="5043" action="4843" text="2,400 RPM" />
+          <radiobutton id="4944" model="5044" action="4844" text="2,500 RPM" />
+          <radiobutton id="4945" model="5045" action="4845" text="2,600 RPM" />
+          <radiobutton id="4946" model="5046" action="4846" text="2,700 RPM" />
+          <radiobutton id="4947" model="5047" action="4847" text="2,800 RPM" />
+          <radiobutton id="4948" model="5048" action="4848" text="2,900 RPM" />
+          <radiobutton id="4949" model="5049" action="4849" text="3,000 RPM" />
+          <radiobutton id="4950" model="5050" action="4850" text="3,100 RPM" />
+          <radiobutton id="4951" model="5051" action="4851" text="3,200 RPM" />
+          <radiobutton id="4952" model="5052" action="4852" text="3,300 RPM" />
+          <radiobutton id="4953" model="5053" action="4853" text="3,400 RPM" />
+          <radiobutton id="4954" model="5054" action="4854" text="3,500 RPM" />
+          <radiobutton id="4955" model="5055" action="4855" text="3,600 RPM" />
+          <radiobutton id="4956" model="5056" action="4856" text="3,700 RPM" />
+          <radiobutton id="4957" model="5057" action="4857" text="3,800 RPM" />
+          <radiobutton id="4958" model="5058" action="4858" text="3,900 RPM" />
+          <radiobutton id="4959" model="5059" action="4859" text="4,000 RPM" />
+          <radiobutton id="4960" model="5060" action="4860" text="4,100 RPM" />
+          <radiobutton id="4961" model="5061" action="4861" text="4,200 RPM" />
+          <radiobutton id="4962" model="5062" action="4862" text="4,300 RPM" />
+          <radiobutton id="4963" model="5063" action="4863" text="4,400 RPM" />
+          <radiobutton id="4964" model="5064" action="4864" text="4,500 RPM" />
+          <radiobutton id="4965" model="5065" action="4865" text="4,600 RPM" />
+          <radiobutton id="4966" model="5066" action="4866" text="4,700 RPM" />
+          <radiobutton id="4967" model="5067" action="4867" text="4,800 RPM" />
+          <radiobutton id="4968" model="5068" action="4868" text="4,900 RPM" />
+          <radiobutton id="4969" model="5069" action="4869" text="5,000 RPM" />
+          <radiobutton id="4970" model="5070" action="4870" text="5,100 RPM" />
+          <radiobutton id="4971" model="5071" action="4871" text="5,200 RPM" />
+          <radiobutton id="4972" model="5072" action="4872" text="5,300 RPM" />
+          <radiobutton id="4973" model="5073" action="4873" text="5,400 RPM" />
+          <radiobutton id="4974" model="5074" action="4874" text="5,500 RPM" />
+          <radiobutton id="4975" model="5075" action="4875" text="5,600 RPM" />
+          <radiobutton id="4976" model="5076" action="4876" text="5,700 RPM" />
+          <radiobutton id="4977" model="5077" action="4877" text="5,800 RPM" />
+          <radiobutton id="4978" model="5078" action="4878" text="5,900 RPM" />
+          <radiobutton id="4979" model="5079" action="4879" text="6,000 RPM" />
+        </components>
+      </hmiState>
+      <hmiState id="4770" parentId="4710" text="Exhaust flap">
+        <components>
+          <label id="4771" model="4772" />
+          <radiobutton id="4980" model="5080" action="4880" text="OEM" />
+          <radiobutton id="4981" model="5081" action="4881" text="Closed" />
+          <radiobutton id="4982" model="5082" action="4882" text="Open" />
+        </components>
+      </hmiState>
+      <hmiState id="4780" parentId="4710" text="Valet mode">
+        <components>
+          <label id="4781" model="4782" />
+          <radiobutton id="4983" model="5083" action="4883" text="Off" />
+          <radiobutton id="4984" model="5084" action="4884" text="On" />
+        </components>
+      </hmiState>
+      <hmiState id="4790" parentId="4710" text="Ethanol override">
+        <components>
+          <label id="4791" model="4792" />
+          <radiobutton id="4985" model="5085" action="4885" text="Off" />
+          <radiobutton id="4986" model="5086" action="4886" text="On" />
+        </components>
+      </hmiState>
+      <hmiState id="4800" parentId="4710" text="Ethanol override value">
+        <components>
+          <label id="4801" model="4802" />
+          <radiobutton id="4987" model="5087" action="4887" text="0%" />
+          <radiobutton id="4988" model="5088" action="4888" text="5%" />
+          <radiobutton id="4989" model="5089" action="4889" text="10%" />
+          <radiobutton id="4990" model="5090" action="4890" text="15%" />
+          <radiobutton id="4991" model="5091" action="4891" text="20%" />
+          <radiobutton id="4992" model="5092" action="4892" text="25%" />
+          <radiobutton id="4993" model="5093" action="4893" text="30%" />
+          <radiobutton id="4994" model="5094" action="4894" text="35%" />
+          <radiobutton id="4995" model="5095" action="4895" text="40%" />
+          <radiobutton id="4996" model="5096" action="4896" text="45%" />
+          <radiobutton id="4997" model="5097" action="4897" text="50%" />
+          <radiobutton id="4998" model="5098" action="4898" text="55%" />
+          <radiobutton id="4999" model="5099" action="4899" text="60%" />
+          <radiobutton id="5000" model="5100" action="4900" text="65%" />
+          <radiobutton id="5001" model="5101" action="4901" text="70%" />
+          <radiobutton id="5002" model="5102" action="4902" text="75%" />
+          <radiobutton id="5003" model="5103" action="4903" text="80%" />
+          <radiobutton id="5004" model="5104" action="4904" text="85%" />
+          <radiobutton id="5005" model="5105" action="4905" text="90%" />
+          <radiobutton id="5006" model="5106" action="4906" text="95%" />
+          <radiobutton id="5007" model="5107" action="4907" text="100%" />
+        </components>
+      </hmiState>
+      <hmiState id="4810" parentId="4710" text="Radiator flap (Gen 2)">
+        <components>
+          <label id="4811" model="4812" />
+          <radiobutton id="5008" model="5108" action="4908" text="OEM" />
+          <radiobutton id="5009" model="5109" action="4909" text="Closed" />
+          <radiobutton id="5010" model="5110" action="4910" text="Open" />
         </components>
       </hmiState>
     </hmiStates>
