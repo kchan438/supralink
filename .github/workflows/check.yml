@@ -44,6 +44,7 @@ jobs:
           go-version-file: installer/go.mod
           cache-dependency-path: installer/go.sum
       - run: go -C installer mod download
+      - run: python3 tests/test_scanner_catalog.py
       - run: python3 tests/test_dashboard_package.py
       - name: Check dashboard update packaging
         run: python3 tools/package-dashboard.py --payload installer/payload/SupraLink

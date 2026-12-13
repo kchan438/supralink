@@ -41,7 +41,11 @@ for code,name,unit,typ,mul,div,add in dme:
 keys = {f[0] if f[0].startswith("22") else "0100"+f[0][2:] for f in fields}
 if len(keys)!=578 or not all(re.fullmatch(r"(22|0100)[A-F0-9]+",k) and len(k)==6 for k in keys):
     raise ValueError("Unexpected request list")
-(BUILD/"requests.inc").write_text("".join(f"0x{k},\n" for k in sorted(keys)))
+allowlist = "".join(f"0x{k},\n" for k in sorted(keys)).encode("ascii")
+# Keep the bundled reader and its compiled allowlist in sync with Windows builds.
+if hashlib.sha256(allowlist).hexdigest() != "f1766b617c4e1247bdfa7dfdec87c8439a84a674e91159d5d466efe724f18618":
+    raise ValueError("Request list changed. Review the reads and rebuild the bundled MOST helper.")
+(BUILD/"requests.inc").write_bytes(allowlist)
 for name,rows in [("fields",fields),("can",can)]:
     (DATA/(name+".tsv")).write_text("".join("\t".join(r)+"\n" for r in rows),encoding="utf-8",newline="\n")
 print("Catalog verified. 578 read requests, 582 measurements, 33 PT-CAN references.")

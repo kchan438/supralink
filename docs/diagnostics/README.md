@@ -47,7 +47,7 @@ The two warm passes were several minutes apart. These are individual samples wit
 - The standard coolant PID answered on HSFZ even though the enhanced request timed out. Compare both readings across conditions before treating one as a substitute.
 - The DME returned a transmission temperature. We did not query the transmission controller or establish direct EGS access.
 - Pump speed request `2258EA` and current request `2258ED` received `7F 22 31` on both routes. `225910` reported a target of zero on MOST. A target alone cannot establish actual pump speed.
-- The MOST payload changed between passes for 233 of the 578 requests. Unchanged bytes can be legitimate at idle. Confirm the sensor and scaling independently before using a value in a gauge.
+- The MOST payload changed between passes for 233 of the 578 requests. The CSV shows 226 changes directly. The other seven involve withheld values. Counts include all observations, including those with withheld values. Unchanged bytes can be legitimate at idle. Confirm the sensor and scaling independently before using a value in a gauge.
 
 ## How to interpret results
 
