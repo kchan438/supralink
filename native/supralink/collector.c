@@ -7,6 +7,7 @@
 #include "ignition_sweep.h"
 #include "factory_tires.h"
 #include "../src/diag_link.h"
+#include "../src/diagnostic_lease.h"
 #include "../src/gauge_core.h"
 #include "guest_io.h"
 #include "installer_gateway.h"
@@ -27,6 +28,18 @@ struct most_probe {
     int usable, active, complete;
     struct diag_link candidate;
 };
+
+/* ENET only holds the diagnostic lease (diagnostic_lease.h) as long as its
+ * HSFZ socket is open. On the car a tuning worker's second HSFZ connection got
+ * no DME reply while telemetry kept the first, so a worker that asks for the
+ * lease gets the gateway to itself. Telemetry reconnects after it. Auto and
+ * MOST take the lease for each tunnel request instead (diag_link.c). */
+static int gateway_wanted(struct diag_link *link) {
+    char waiting;
+    if(link->on_most || link->fd<0 || link->lock<0 || recv(link->lock,&waiting,1,0)<=0) return 0;
+    release_gateway(&link->fd,&link->lock);
+    return 1;
+}
 
 /* Keep polling Ethernet while a separate link opens MOST and verifies DME RPM. */
 static void *probe_most(void *context) {
@@ -253,6 +266,7 @@ static int collect(struct diag_link *link,struct enet_target target,int parent,s
         unsigned char data[64];
         uint64_t now=bd_mono_ms();
         diag_link_tick(link);
+        if(gateway_wanted(link)) return COLLECT_RETRY;
         if(!on_most && link->cfg.transport==DIAG_PREFER_MOST) {
             if(probe_complete(probe) && finish_probe(probe,link)) return COLLECT_RESTORED;
             if(now>=link->most_retry_at) start_probe(probe,link);
@@ -780,7 +794,9 @@ int main(int argc,char **argv) {
             snprintf(host,sizeof host,"%u.%u.%u.%u",ip[0],ip[1],ip[2],ip[3]);
             if(link.cfg.transport!=DIAG_MOST) link.cfg.host=host;
         }
-        if(diag_link_up(&link)) {
+        const int enet_only=link.cfg.transport==DIAG_HSFZ;
+        if(enet_only && link.lock<0) link.lock=reserve_gateway();
+        if((!enet_only || link.lock>=0) && diag_link_up(&link)) {
             if(link.on_most && link.cfg.transport==DIAG_PREFER_MOST) fputs("transport: MOST\n",stderr);
             trace_event("SupraLink telemetry connected\n");
             int result=collect(&link,target,parent,&subscription,++link_generation,&disabled_groups[diag_link_on_most(&link)!=0],
@@ -792,6 +808,7 @@ int main(int argc,char **argv) {
             diag_link_drop(&link);
             if(result==COLLECT_CHASSIS_FAILED) continue;
         }
+        if(enet_only && link.fd<0) release_gateway(&link.fd,&link.lock);
         if(diag_running) poll(NULL,0,500);
     }
     diag_link_close(&link);
