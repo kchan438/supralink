@@ -42,6 +42,24 @@ func password() (string, error) {
 	return strings.TrimRight(value, "\r\n"), e
 }
 
+func headKeyCallback(conn net.Conn, host string, verified *bool) ssh.HostKeyCallback {
+	var pinned ssh.HostKeyCallback
+	return func(address string, remote net.Addr, key ssh.PublicKey) error {
+		// SSH calls us again on rekey. Only the initially approved key is valid.
+		if pinned != nil {
+			return pinned(address, remote, key)
+		}
+		conn.SetDeadline(time.Now().Add(2 * time.Minute))
+		fmt.Printf("\n  Head unit   %s\n  Host key    %s\n", host, ssh.FingerprintSHA256(key))
+		if ask("  Compare with your trusted head-unit fingerprint. Type YES if it matches > ") != "YES" {
+			return errors.New("host key not confirmed")
+		}
+		pinned = ssh.FixedHostKey(key)
+		*verified = true
+		return nil
+	}
+}
+
 func connectHead(local, host string) (*head, error) {
 	conn, e := dial(local, host, "22")
 	if e != nil {
@@ -65,18 +83,7 @@ func connectHead(local, host string) (*head, error) {
 		}
 	}()
 	verified := false
-	config.HostKeyCallback = func(_ string, _ net.Addr, key ssh.PublicKey) error {
-		if verified {
-			return errors.New("unexpected SSH host key change")
-		}
-		conn.SetDeadline(time.Now().Add(2 * time.Minute))
-		fmt.Printf("\n  Head unit   %s\n  Host key    %s\n", host, ssh.FingerprintSHA256(key))
-		if ask("  Compare with your trusted head-unit fingerprint. Type YES if it matches > ") != "YES" {
-			return errors.New("host key not confirmed")
-		}
-		verified = true
-		return nil
-	}
+	config.HostKeyCallback = headKeyCallback(conn, host, &verified)
 	config.Auth = []ssh.AuthMethod{
 		ssh.PublicKeysCallback(func() ([]ssh.Signer, error) {
 			if !verified {
@@ -233,34 +240,7 @@ func launch(mode, dir string) error {
 			}
 			return socket, nil
 		}
-		c, err := connect()
-		if err != nil {
-			return err
-		}
-		fmt.Println("  Gateway TCP connected. Checking engine RPM.")
-		defer func() {
-			if c != nil {
-				c.Close()
-			}
-		}()
-		path, e = survey(dir, "HSFZ", func(q string) (sample, error) {
-			if c == nil {
-				var err error
-				c, err = connect()
-				if err != nil {
-					return sample{}, err
-				}
-			}
-			result, err := hsfzRead(c, q)
-			var ne net.Error
-			if errors.As(err, &ne) && ne.Timeout() {
-				c.Close()
-				c = nil
-				result.Issue = "Timeout"
-				return result, nil
-			}
-			return result, err
-		})
+		path, e = hsfzSurvey(dir, connect)
 	}
 	if path != "" {
 		fmt.Println("  Saved", path)
@@ -268,12 +248,43 @@ func launch(mode, dir string) error {
 	return e
 }
 
+func hsfzSurvey(dir string, connect func() (net.Conn, error)) (string, error) {
+	c, err := connect()
+	if err != nil {
+		return "", err
+	}
+	fmt.Println("  Gateway TCP connected. Checking engine RPM.")
+	defer func() {
+		if c != nil {
+			c.Close()
+		}
+	}()
+	return survey(dir, "HSFZ", func(q string) (sample, error) {
+		if c == nil {
+			var err error
+			c, err = connect()
+			if err != nil {
+				return sample{}, fmt.Errorf("%w: %w", errNotSent, err)
+			}
+		}
+		result, err := hsfzRead(c, q)
+		var ne net.Error
+		if errors.As(err, &ne) && ne.Timeout() {
+			c.Close()
+			c = nil
+			result.Issue = "Timeout"
+			return result, nil
+		}
+		return result, err
+	})
+}
+
 func main() {
 	mode := flag.String("mode", "", "most | hsfz | demo | adapters")
 	home, _ := os.UserHomeDir()
 	dir := flag.String("out", filepath.Join(home, "Documents", "SupraLink Scans"), "folder for local Excel and JSONL files")
 	flag.Parse()
-	fmt.Println("\n  SUPRALINK    /    B58 DIAGNOSTIC SCANNER    /    v0.1.2")
+	fmt.Println("\n  SUPRALINK    /    B58 DIAGNOSTIC SCANNER    /    v0.1.3")
 	fmt.Println("  543 enhanced DIDs     35 standard PIDs     33 PT-CAN references")
 	interactive := *mode == ""
 	if interactive {

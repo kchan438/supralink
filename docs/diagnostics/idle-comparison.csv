@@ -151,8 +151,8 @@
 224A9E,Multiplicative mixture correction of mixture adaptation bank 2,-,7F2231,NRC 31,,62,7F2231,7F2231,NRC 31,,51,7F2231,7F2231,NRC 31,,16,7F2231
 224AB0,Boost pressure setpoint,hPa,positive,Decoded,1010.1171875,69,624AB06503,positive,Decoded,1010.46875,63,624AB0650C,positive,Decoded,1010.625,19,624AB06510
 224AB1,Vehicle speed,km/h,positive,Decoded,0,66,624AB10000,positive,Decoded,0,74,624AB10000,Timeout,Timeout,,2500,
-224ACC,Air damper - target position in steps,-,positive,Decoded,32767,55,624ACC7FFF,positive,Decoded,32767,60,624ACC7FFF,positive,Decoded,32767,20,624ACC7FFF
-224ACD,Air damper - actual position in steps,-,positive,Decoded,32767,59,624ACD7FFF,positive,Decoded,32767,53,624ACD7FFF,positive,Decoded,32767,17,624ACD7FFF
+224ACC,Air damper - target position in steps,-,positive,Check sentinel,,55,624ACC7FFF,positive,Check sentinel,,60,624ACC7FFF,positive,Check sentinel,,20,624ACC7FFF
+224ACD,Air damper - actual position in steps,-,positive,Check sentinel,,59,624ACD7FFF,positive,Check sentinel,,53,624ACD7FFF,positive,Check sentinel,,17,624ACD7FFF
 224AD2,Air flap - upper air flap status,-,positive,Decoded,0,60,624AD200,positive,Decoded,0,55,624AD200,Timeout,Timeout,,2500,
 224AD3,Air flap - lower air flap status,-,7F2231,NRC 31,,55,7F2231,7F2231,NRC 31,,56,7F2231,7F2231,NRC 31,,15,7F2231
 224AD5,Fuel temperature,°C,positive,Decoded,27,56,624AD564,positive,Decoded,62.25,59,624AD593,positive,Decoded,67.5,18,624AD59A
@@ -279,7 +279,7 @@
 225562,Setpoint eccentric angle VVT,°,positive,Decoded,16.5,60,62556200A5,positive,Decoded,12.8,59,6255620080,positive,Decoded,13.4,17,6255620086
 22556F,Charge status of additional power storage,%,positive,Decoded,0,53,62556F00,positive,Decoded,0,68,62556F00,positive,Decoded,0,17,62556F00
 225571,Temperature additional storage tank,°C,positive,Decoded,-127,58,62557100,positive,Decoded,-127,69,62557100,positive,Decoded,-127,18,62557100
-225572,Electricity additional storage,A,positive,Decoded,2.27373675443e-13,59,6255727FFF,positive,Decoded,2.27373675443e-13,59,6255727FFF,positive,Decoded,2.27373675443e-13,14,6255727FFF
+225572,Electricity additional storage,A,positive,Decoded,0,59,6255727FFF,positive,Decoded,0,59,6255727FFF,positive,Decoded,0,14,6255727FFF
 225578,Factor estimated ZK sooting,-,positive,Decoded,0,57,6255780000,positive,Decoded,0,56,6255780000,positive,Decoded,0,19,6255780000
 225582,Ash influence bank 2,-,7F2231,NRC 31,,57,7F2231,7F2231,NRC 31,,57,7F2231,7F2231,NRC 31,,17,7F2231
 225583,Soot mass particle filter bank 2,g,7F2231,NRC 31,,56,7F2231,7F2231,NRC 31,,59,7F2231,7F2231,NRC 31,,14,7F2231
@@ -295,7 +295,7 @@
 22559D,Raw value position upper mechanical stop electrical wastegate (flat share open) bank 2,mm,7F2231,NRC 31,,58,7F2231,7F2231,NRC 31,,65,7F2231,Timeout,Timeout,,2501,
 22559F,Operating status of electrical wastegate bank 2,-,7F2231,NRC 31,,57,7F2231,7F2231,NRC 31,,58,7F2231,7F2231,NRC 31,,19,7F2231
 2255A4,Counter estimated burn-free processes of the spark plug soot,-,positive,Decoded,0,61,6255A40000,positive,Decoded,0,58,6255A40000,positive,Decoded,0,16,6255A40000
-2255A5,Rudimentarily estimated spark plug temperature,°C,positive,Decoded,3003.56,55,6255A57FFF,positive,Decoded,3003.56,58,6255A57FFF,Timeout,Timeout,,2501,
+2255A5,Rudimentarily estimated spark plug temperature,°C,positive,Check sentinel,,55,6255A57FFF,positive,Check sentinel,,58,6255A57FFF,Timeout,Timeout,,2501,
 2255C8,Temperature sensor in front of OPF bank 1,°C,positive,Decoded,-0.04,58,6255C80AAB,positive,Decoded,-0.04,57,6255C80AAB,positive,Decoded,-0.04,19,6255C80AAB
 2255C9,Voltage raw value temperature sensor in front of OPF bank 1,mV,positive,Decoded,0,67,6255C90000,positive,Decoded,0,57,6255C90000,positive,Decoded,0,18,6255C90000
 2255CB,Temperature temperature sensor in front of OPF bank 2,°C,7F2231,NRC 31,,61,7F2231,7F2231,NRC 31,,53,7F2231,7F2231,NRC 31,,19,7F2231

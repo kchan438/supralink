@@ -34,7 +34,7 @@ try {
     if ($LASTEXITCODE) { throw "Scanner vet failed" }
     $arch = & $Go env GOARCH
     if ($arch -ne 'amd64' -or (& $Go env GOOS) -ne 'windows') { throw "Use Windows x64 Go" }
-    $exe = Join-Path $repo "build/SupraLink-Scanner-v0.1.2-Windows-x64.exe"
+    $exe = Join-Path $repo "build/SupraLink-Scanner-v0.1.3-Windows-x64.exe"
     & $Go build -tags scanner -trimpath -buildvcs=false -o $exe ./cmd/scanner
     if ($LASTEXITCODE) { throw "Windows build failed" }
     & $exe -mode demo -out (Join-Path $repo "build/scanner")

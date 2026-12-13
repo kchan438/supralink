@@ -14,9 +14,9 @@ Each pass sent 543 enhanced UDS reads (service `22`) and 35 standard OBD reads (
 
 | Scan | Positive | Negative | Timeout | Decoded measurements | Median positive reply |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Earlier MOST | 429 | 149 | 0 | 417 | 58 ms |
-| Warm idle MOST | 429 | 149 | 0 | 417 | 57 ms |
-| Warm idle HSFZ | 380 | 124 | 74 | 369 | 17 ms |
+| Earlier MOST | 429 | 149 | 0 | 414 | 58 ms |
+| Warm idle MOST | 429 | 149 | 0 | 414 | 57 ms |
+| Warm idle HSFZ | 380 | 124 | 74 | 367 | 17 ms |
 
 | Request family | Requests | MOST positive / negative / timeout | HSFZ positive / negative / timeout |
 | --- | ---: | ---: | ---: |
@@ -54,7 +54,8 @@ The two warm passes were several minutes apart. These are individual samples wit
 - **Positive** means the reply echoed the request identifier with service `62` or `41`. For example, `22 48 07` returned `62 48 07 05 1F` on warm MOST. The data word `051F` is 1,311, which the RPM decoder divides by two.
 - **NRC 31** means the ECU returned `7F 22 31` for this read. **NRC 12** is the observed `7F 01 12` response to `0155`. A refusal describes this test session. **Timeout** means no matching final reply arrived by the deadline. Support remains unknown.
 - **Check sentinel** flags a possible unavailable marker. **Unexpected length** means the payload differs from the scanner's expected layout. **Sensor absent** means its presence bit was clear. All three can occur in positive replies.
-- Four PIDs each have two fields, giving **582 measurements** for 578 requests. For example, `0167` reported sensor 1 with sensor 2 absent. Values in multi-field rows follow the label order. Each MOST pass had 12 sentinel flags, three length mismatches and one absent field. HSFZ had 11, three and one respectively.
+- Four PIDs each have two fields, giving **582 measurements** for 578 requests. For example, `0167` reported sensor 1 with sensor 2 absent. Values in multi-field rows follow the label order. Each MOST pass has 15 sentinel flags, three length mismatches and one absent field. HSFZ has 13, three and one respectively.
+- The original workbooks reported 417 decoded measurements on each MOST pass and 369 on HSFZ. Rechecking the same bytes with scanner v0.1.3 flags `7FFF` for the air damper positions (`224ACC`, `224ACD`) and estimated spark plug temperature (`2255A5`). These repeated values may indicate unavailable data. They still count as positive replies. For `225572` the same bytes represent 0 A under the reference formula.
 - **Withheld** retains the positive outcome while omitting selected mileage, usage and service-history values and bytes. The public files exclude timestamps, original workbooks and journals. The scanner includes 33 PT-CAN signals for reference only. These runs did not capture passive bus traffic.
 - An offline IDEmu check reproduced rounded RPM and oil pressure on the Oil & Cooling page from both warm journals. The HSFZ preview used the guest's MOST bridge. Grouped replies were reconstructed from separate reads. This checks decoding and display behavior only.
 
@@ -254,8 +255,8 @@ The two warm passes were several minutes apart. These are individual samples wit
 | `224A9E` | Multiplicative mixture correction of mixture adaptation bank 2 | NRC 31 | NRC 31 | NRC 31 |
 | `224AB0` | Boost pressure setpoint | 1010.117188 hPa | 1010.46875 hPa | 1010.625 hPa |
 | `224AB1` | Vehicle speed | 0 km/h | 0 km/h | Timeout |
-| `224ACC` | Air damper - target position in steps | 32767 | 32767 | 32767 |
-| `224ACD` | Air damper - actual position in steps | 32767 | 32767 | 32767 |
+| `224ACC` | Air damper - target position in steps | Check sentinel | Check sentinel | Check sentinel |
+| `224ACD` | Air damper - actual position in steps | Check sentinel | Check sentinel | Check sentinel |
 | `224AD2` | Air flap - upper air flap status | 0 | 0 | Timeout |
 | `224AD3` | Air flap - lower air flap status | NRC 31 | NRC 31 | NRC 31 |
 | `224AD5` | Fuel temperature | 27 °C | 62.25 °C | 67.5 °C |
@@ -397,7 +398,7 @@ The two warm passes were several minutes apart. These are individual samples wit
 | `225562` | Setpoint eccentric angle VVT | 16.5 ° | 12.8 ° | 13.4 ° |
 | `22556F` | Charge status of additional power storage | 0 % | 0 % | 0 % |
 | `225571` | Temperature additional storage tank | -127 °C | -127 °C | -127 °C |
-| `225572` | Electricity additional storage | 2.274e-13 A | 2.274e-13 A | 2.274e-13 A |
+| `225572` | Electricity additional storage | 0 A | 0 A | 0 A |
 | `225578` | Factor estimated ZK sooting | 0 | 0 | 0 |
 | `225582` | Ash influence bank 2 | NRC 31 | NRC 31 | NRC 31 |
 | `225583` | Soot mass particle filter bank 2 | NRC 31 | NRC 31 | NRC 31 |
@@ -413,7 +414,7 @@ The two warm passes were several minutes apart. These are individual samples wit
 | `22559D` | Raw value position upper mechanical stop electrical wastegate (flat share open) bank 2 | NRC 31 | NRC 31 | Timeout |
 | `22559F` | Operating status of electrical wastegate bank 2 | NRC 31 | NRC 31 | NRC 31 |
 | `2255A4` | Counter estimated burn-free processes of the spark plug soot | 0 | 0 | 0 |
-| `2255A5` | Rudimentarily estimated spark plug temperature | 3003.56 °C | 3003.56 °C | Timeout |
+| `2255A5` | Rudimentarily estimated spark plug temperature | Check sentinel | Check sentinel | Timeout |
 | `2255C8` | Temperature sensor in front of OPF bank 1 | -0.04 °C | -0.04 °C | -0.04 °C |
 | `2255C9` | Voltage raw value temperature sensor in front of OPF bank 1 | 0 mV | 0 mV | 0 mV |
 | `2255CB` | Temperature temperature sensor in front of OPF bank 2 | NRC 31 | NRC 31 | NRC 31 |

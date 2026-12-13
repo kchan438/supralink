@@ -1,4 +1,4 @@
-# SupraLink Diagnostic Scanner v0.1.2
+# SupraLink Diagnostic Scanner v0.1.3
 
 A standalone Windows x64 console tool for a parked B58 GR Supra. The primary mode uses wired ENET as the laptop network connection to the head unit. Only a temporary helper inside the head unit talks to the DME over MOST. The tool does not change the installed SupraLink app, enable SSH or fall back to the gateway.
 
@@ -14,7 +14,7 @@ Download the full repository ZIP from the branch containing this guide and extra
 
 The [PowerShell script](../tools/build-scanner.ps1) checks the reference tables and bundled ARM reader against pinned hashes, runs scanner tests and an offline demonstration, then opens the menu. The first build needs internet access for the reference pages and any missing Go modules. If a reference page changes, the build stops for review. Neither WSL nor the QNX SDK is needed for this path.
 
-For later runs, copy **build/SupraLink-Scanner-v0.1.2-Windows-x64.exe** to the laptop. The EXE contains the catalog and helper and works offline. It runs independently of the dashboard installer. The published scans predate this build's gateway discovery changes. The current build has been tested with simulated transports.
+For later runs, copy **build/SupraLink-Scanner-v0.1.3-Windows-x64.exe** to the laptop. The EXE contains the catalog and helper and works offline. It runs independently of the dashboard installer. The published scans predate this build's gateway discovery changes. The current build has been tested with simulated transports.
 
 ## First run
 
@@ -29,16 +29,19 @@ Choose **2** for a separate direct HSFZ survey of the DME over ENET. It does not
 
 ## Reading the results
 
+The **Summary** sheet counts matching positive and negative replies by request. It counts decoded fields and warnings by measurement. **Raw replies** shows all distinct warnings for each positive request. A two-sensor response can provide one useful measurement while the other sensor is absent. The progress counter counts a request once if at least one field decodes.
+
 - **Decoded** means that the response echoed the requested identifier and matched the expected structure. The sheet applies the reference formula. A zero, unchanged value or plausible number alone does not prove physical sensor availability or correct scaling.
 - **NRC** is a negative ECU response. **Route refused** means the MOST tunnel rejected the request. **Timeout** means no final matching reply before the deadline. Five consecutive transport failures stop the survey. The scanner never substitutes simulated data on a live run.
-- **Check sentinel** flags a possible unavailable marker. Review the raw bytes. The standard OBD table uses offsets after the echo and accounts for the sensor mask in 67 and 68. Multiple rows may share a request.
+- **Check sentinel** flags a possible unavailable marker. Review the raw bytes. The standard OBD table uses offsets after the echo and accounts for the sensor mask in 67 and 68. Multiple rows may share a request. Scanner v0.1.3 also flags `7FFF` on `224ACC`, `224ACD` and `2255A5`. Verify the sensor state before interpreting these values.
 - The two diagnostic tables include 543 enhanced identifiers and 35 standard PIDs for 582 measurements. The 33 PT-CAN signals are passive references only. This tool cannot monitor raw PT-CAN over the diagnostic tunnel.
-- Each session records one sample per attempted request. Compare separate runs for different engine conditions. The journal is local diagnostic evidence. Inspect before sharing.
+- Each session records one sample per attempted request. If an HSFZ timeout is followed by a failed reconnect, the next identifier stays **Not queried**. The summary explains why the run stopped. Inspect the local journal before sharing.
+- MOST checks the host key again if SSH renegotiates during the survey. The approved key stays pinned for that connection. A different key ends the session.
 
 The reference data comes from The SECRET Ingredient! [B58](https://thesecretingredient.neocities.org/bmw/dme/b58/), [G29/J29 standard OBD](https://thesecretingredient.neocities.org/bmw/obd/g29/) and [G29/J29 PT-CAN](https://thesecretingredient.neocities.org/bmw/can/g29/) tables. The script generates the local decoder tables at build time.
 
 ## Optional native rebuild
 
-The default build copies [the versioned ARM reader](../native/scanner/most-v0.1.2.qnx) into the scanner's generated data directory. Its SHA-256 is `331b7583005eb4259832a13f0f1215a2bea146f6099f3c2aa1eac4d6fd159f39`. It handles a fixed list of reads to DME 0x12. It runs on the head unit only in MOST mode.
+Scanner v0.1.3 reuses the unchanged v0.1.2 reader. The default build copies [the versioned ARM reader](../native/scanner/most-v0.1.2.qnx) into the scanner's generated data directory. Its SHA-256 is `331b7583005eb4259832a13f0f1215a2bea146f6099f3c2aa1eac4d6fd159f39`. It handles a fixed list of reads to DME 0x12. It runs on the head unit only in MOST mode.
 
 To rebuild that helper from source, use `./tools/build-scanner.ps1 -RebuildHelper` with Ubuntu WSL and the [native build prerequisites](../README.md#development). The script regenerates the allowlist, runs the host helper against fake DSI and cross-compiles for ARM. The result is used for that build only. Optional parameters are `-Go`, `-Python`, `-Inputs` (absolute path to local-inputs) and `-Distro`. To repeat the offline demonstration, run the EXE with `-mode demo -out <directory>`.

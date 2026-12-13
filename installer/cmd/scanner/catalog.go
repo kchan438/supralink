@@ -6,6 +6,7 @@ import (
 	"embed"
 	"encoding/hex"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -75,6 +76,44 @@ func loadCatalog() catalog {
 	return c
 }
 
+// A matching positive reply may contain both useful and unavailable fields.
+type requestResult struct {
+	status   string
+	decoded  bool
+	warnings []string
+}
+
+func (c catalog) assess(q string, s sample) requestResult {
+	if s.Issue != "" {
+		return requestResult{status: s.Issue}
+	}
+	r := requestResult{status: "Positive"}
+	for _, f := range c.Fields {
+		if f.Req != q {
+			continue
+		}
+		_, status := decode(f, s.Raw)
+		switch status {
+		case "Decoded":
+			r.decoded = true
+		case "Check sentinel", "Unexpected length", "Sensor absent":
+			if !slices.Contains(r.warnings, status) {
+				r.warnings = append(r.warnings, status)
+			}
+		default:
+			return requestResult{status: status}
+		}
+	}
+	return r
+}
+
+func (r requestResult) label() string {
+	if len(r.warnings) == 0 {
+		return r.status
+	}
+	return r.status + " / " + strings.Join(r.warnings, " / ")
+}
+
 func decode(f field, raw string) (float64, string) {
 	req, _ := hex.DecodeString(f.Req)
 	b, e := hex.DecodeString(raw)
@@ -105,6 +144,16 @@ func decode(f field, raw string) (float64, string) {
 		n = n<<8 | int64(x)
 	}
 	limit := int64(1) << (8 * f.Width)
+	// In the parked survey these three DIDs repeatedly returned the same
+	// suspect maximum. Other signals use 7FFF as a legitimate midpoint.
+	if n == 0x7fff {
+		switch f.Req {
+		case "224ACC", "224ACD", "2255A5":
+			return 0, "Check sentinel"
+		case "225572":
+			return 0, "Decoded" // 32767 * 0.05 - 1638.35, exactly zero amps
+		}
+	}
 	if n == limit-1 {
 		switch f.Req {
 		case "225624", "2259FA", "2259FD", "225910", "224306", "2258EA":

@@ -21,6 +21,8 @@ type sample struct {
 }
 type reader func(string) (sample, error)
 
+var errNotSent = errors.New("request not sent")
+
 func demoRead(q string) (sample, error) {
 	raw := map[string]string{"224807": "6248071388", "224205": "62420531FB", "010C": "410C1AF8", "0105": "41055E", "224A49": "624A49FFE8", "225910": "62591000", "2258ED": "6258EDFF", "0167": "4167036061", "010D": "410D00", "0142": "414236B0", "224300": "6243000E24"}[q]
 	if q == "224306" {
@@ -80,6 +82,10 @@ scan:
 		default:
 		}
 		s, e := read(q)
+		if errors.Is(e, errNotSent) {
+			stop = e
+			break
+		}
 		s.Request = q
 		s.At = time.Now().UTC().Format(time.RFC3339Nano)
 		if e != nil {
@@ -105,14 +111,12 @@ scan:
 		} else {
 			issues = 0
 		}
-		status := s.Issue
-		if status == "" {
-			_, status = decode(c.first(q), s.Raw)
-		}
+		result := c.assess(q, s)
+		status := result.label()
 		if source == "MOST" && received == 0 {
 			fmt.Printf("  DME %s    %s    %d ms\n", q, status, s.MS)
 		}
-		if status == "Decoded" {
+		if result.decoded {
 			received++
 		}
 		if received > 0 && (source != "SIMULATED" || i%100 == 0 || i == len(order)-1) {

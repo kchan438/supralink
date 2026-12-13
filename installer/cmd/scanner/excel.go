@@ -40,17 +40,17 @@ func export(path, source string, start time.Time, c catalog, samples map[string]
 		if !ok {
 			continue
 		}
-		status := s.Issue
-		if status == "" {
-			_, status = decode(c.first(q), s.Raw)
-		}
-		bucket := status
-		if strings.HasPrefix(status, "NRC ") {
+		result := c.assess(q, s)
+		bucket := result.status
+		if bucket == "Positive" {
+			bucket = "Positive replies"
+		} else if strings.HasPrefix(bucket, "NRC ") {
 			bucket = "Negative reply"
 		}
 		counts[bucket]++
-		raw.row(source, s.At, "DME 0x12", q, s.MS, status, s.Raw)
+		raw.row(source, s.At, "DME 0x12", q, s.MS, result.label(), s.Raw)
 	}
+	warnings := map[string]int{}
 	for _, f := range c.Fields {
 		s, ok := samples[f.Req]
 		v, status := decode(f, s.Raw)
@@ -65,6 +65,8 @@ func export(path, source string, start time.Time, c catalog, samples map[string]
 		}
 		if status == "Decoded" {
 			value = v
+		} else if ok && s.Issue == "" {
+			warnings[status]++
 		}
 		row := []any{f.Req, f.Name, status, value, f.Unit, ms, s.Raw, f.Offset, f.Width, fmt.Sprint(f.Signed), f.Mul, f.Div, f.Add, source, s.At}
 		if len(f.Req) == 4 {
@@ -90,7 +92,12 @@ func export(path, source string, start time.Time, c catalog, samples map[string]
 	summary.row("Attempted requests", len(samples))
 	summary.row("Unqueried requests", len(c.Requests)-len(samples))
 	summary.row("Decoded measurements", len(working.rows)-1)
-	for _, key := range []string{"Negative reply", "Timeout", "Route refused", "Unexpected length", "Check sentinel", "Link error", "Wrong echo", "Pending", "Malformed", "Sensor absent"} {
+	for _, key := range []string{"Unexpected length", "Check sentinel", "Sensor absent"} {
+		if warnings[key] > 0 {
+			summary.row(key+" (measurements)", warnings[key])
+		}
+	}
+	for _, key := range []string{"Positive replies", "Negative reply", "Timeout", "Route refused", "Link error", "Wrong echo", "Pending", "Malformed"} {
 		if counts[key] > 0 {
 			summary.row(key+" (requests)", counts[key])
 		}
@@ -169,11 +176,11 @@ func workbook(path string, sheets []sheet) error {
 					style = 1
 				} else if x, ok := v.(string); ok {
 					switch {
-					case x == "Decoded":
+					case x == "Decoded" || x == "Positive":
 						style = 2
 					case strings.HasPrefix(x, "NRC ") || x == "Link error":
 						style = 3
-					case x == "SIMULATED" || x == "Timeout" || x == "Check sentinel" || x == "Route refused":
+					case strings.HasPrefix(x, "Positive / ") || x == "Unexpected length" || x == "Sensor absent" || x == "SIMULATED" || x == "Timeout" || x == "Check sentinel" || x == "Route refused":
 						style = 4
 					}
 				}
