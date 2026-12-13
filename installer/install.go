@@ -378,7 +378,9 @@ var apps = []plugin{
 
 // SupraLink keeps these files in its plugin folder. An upgrade carries them
 // over from the previous SupraLink, including one in the legacy BoostDeck slot.
-var supraLinkSettings = []string{"tire-profile", "supralink.prefs", "warning-limits", "bar-colors", "value-display", "peak-markers", "shift-points", "head-unit-stats", "mg-flasher-profile"}
+// free-notice counts the head unit starts that showed the notice that SupraLink
+// is free (native/supralink/free_notice.h), so an update does not show it again.
+var supraLinkSettings = []string{"tire-profile", "supralink.prefs", "warning-limits", "bar-colors", "value-display", "peak-markers", "shift-points", "head-unit-stats", "mg-flasher-profile", "free-notice"}
 
 // tuningSetting gives SupraLink its tuning page: the 32-bit word 1 shows MHD+,
 // 2 Bootmod3, 3 MG Flasher (native/supralink/tuning_option.h). It is not carried over like

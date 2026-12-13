@@ -15,6 +15,7 @@ extern "C" int count_page_inflation(unsigned char *dst,unsigned long *length,
 #define uncompress count_page_inflation
 #include "topic_screen.h"
 #undef uncompress
+#include "free_notice.h"
 
 static topics::Screen screen;
 static void check_slide(const snapshot& s,uint64_t start,bool forward) {
@@ -628,6 +629,61 @@ static void check_stats_page() {
     assert(display.footerLeft()==topics::Screen::FOOTER_LEFT-topics::Screen::BUTTON_PITCH);
     assert(display.render(empty,false,1500) && display.next[seven]==display.ink(4) && display.next[six]!=display.ink(4));
 }
+// The notice that SupraLink is free covers whichever page is selected with its
+// own opaque backplate and no footer markers; closing it brings the page back.
+// free_notice.h counts the head unit starts that showed it.
+static void check_free_notice() {
+    static topics::DashboardScreen display;
+    static unsigned char plate[topics::PIXELS];
+    unsigned long size=topics::PIXELS;
+    assert(uncompress(plate,&size,topics::noticeBackplate.data,topics::noticeBackplate.size)==0 && size==topics::PIXELS);
+    assert(!memchr(plate,0,topics::PIXELS));   // no transparent pixel: Overview stays hidden below it
+    mhdui::View view=mhdui::idle();
+    display.mhd=&view;
+    display.list=pagelist::MHD;
+    display.markers[1]=4;
+    const unsigned marker=topics::WIDTH*(topics::HEIGHT-3)+display.footerLeft()+topics::Screen::BUTTON_PITCH+8+24;
+    snapshot data={};
+    display.notice=true;
+    assert(display.render(data,false,1000) && !memcmp(display.next,plate,topics::PIXELS));
+    capture("host-free-notice.png",display.encode(),display);
+    assert(!display.render(data,false,1001));
+    data.valid=BIT(RPM); data.value[RPM]=3000;
+    display.render(data,false,1002);
+    assert(!memcmp(display.next,plate,topics::PIXELS));
+    // Closed on Overview: the transparent page and its markers again.
+    display.notice=false;
+    assert(display.render(data,false,1100) && display.next[marker]==display.ink(4) && !display.next[topics::WIDTH*200+600]);
+    // On the tuning page it covers the tiles and gives them back when closed.
+    display.select(pagelist::MHD_PAGE,1200);
+    display.notice=true;
+    assert(display.render(data,false,1200) && !memcmp(display.next,plate,topics::PIXELS));
+    display.notice=false;
+    assert(display.render(data,false,1300) && memcmp(display.next,plate,topics::PIXELS) && display.next[marker]==display.ink(4));
+
+    const char path[]="free-notice-test", temporary[]="free-notice-test.tmp";
+    remove(path);
+    assert(freenotice::load(path)==0);
+    {
+        // A start that only showed the preview in My Vehicle does not count.
+        freenotice::Starts preview;
+        assert(preview.due(path) && !preview.due(path) && freenotice::load(path)==0);
+    }
+    for(unsigned start=1;start<=freenotice::SHOWS;++start) {
+        freenotice::Starts starts;
+        assert(starts.due(path) && !starts.due(path));   // once per start
+        starts.opened(path,temporary); starts.opened(path,temporary);
+        assert(freenotice::load(path)==start);
+    }
+    freenotice::Starts later;
+    assert(!later.due(path) && freenotice::load(path)==freenotice::SHOWS);
+    // A damaged count shows the notice again rather than never.
+    FILE* f=fopen(path,"wb");
+    assert(f && fputs("x",f)>=0 && !fclose(f));
+    assert(freenotice::load(path)==0);
+    assert(!freenotice::save(path,temporary,freenotice::SHOWS+1));
+    remove(path);
+}
 // The MHD+ page: the DME-accepted map filled and ringed in green, a request in
 // flight ringed in amber, engine speed beside Max Cooling, and its own footers.
 static void checkMhdPage() {
@@ -1026,6 +1082,7 @@ int main() {
     checkMhdPage();
     checkBm3Page();
     checkMgPage();
+    check_free_notice();
     check_peak_markers();
     check_peaks_clear_of_stale();
     check_ignition_table();

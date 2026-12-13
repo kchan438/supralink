@@ -51,9 +51,10 @@ def export(out, font):
     g_reference.putpalette(palette+[0]*(768-len(palette)))
     opaque=bytes(i if 0<i<len(palette)//3 else black+1 for i in range(256))
     # G Meter, MHD+, Head unit stats, Bootmod3 and MG Flasher (page-7 and
-    # page-8, shown on the MHD+ page when the installer chose them) map
-    # straight onto the complete palette.
-    for page in (4,5,6,7,8):
+    # page-8, shown on the MHD+ page when the installer chose them) and the
+    # notice that SupraLink is free (page-9, free_notice.h) map straight onto
+    # the complete palette.
+    for page in (4,5,6,7,8,9):
         indices=Image.open(ART/f"page-{page}.png").convert("RGB").quantize(
             palette=g_reference,dither=Image.Dither.NONE).tobytes()
         code+=array(f"background{page}",zlib.compress(indices.translate(opaque),9))
@@ -69,6 +70,7 @@ def export(out, font):
         f'{{background{i},sizeof background{i}}}' for i in range(1,7))+'};\n'
     code+='static const Backplate bm3Backplate={background7,sizeof background7};\n'
     code+='static const Backplate mgBackplate={background8,sizeof background8};\n'
+    code+='static const Backplate noticeBackplate={background9,sizeof background9};\n'
     face=ImageFont.truetype(font,64)
     mask=bytearray(); widths=[]
     for char in SYMBOLS:

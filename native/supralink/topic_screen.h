@@ -67,10 +67,14 @@ struct Screen {
     const bm3ui::View* bm3;
     // MG Flasher (set by the plugin): the settings read or verified, likewise.
     const mgui::View* mg;
+    // The notice that SupraLink is free (set by the plugin, free_notice.h):
+    // its backplate covers the page, whichever is selected, without markers.
+    bool notice, paintedNotice;
+    enum { NOTICE_BACKGROUND=-1 };
     int footerLeft() const { return (WIDTH-(tabs()*64+(tabs()-1)*32))/2; }
     Screen():page(0),direction(0),backgroundPage(0),began(0),painted(),lastHash(0),meterHash(0),hasFrame(false),force(true),
              bar(false),boostPeakPsi(0),paintedBoostPeakPsi(0),paintedUnits(-1),staleChannels(0),paintedStale(0),watch(0),paintedRevision(0),
-             list(0),paintedList(0),stats(0),statsHash(0),mhd(0),mhdHash(0),bm3(0),mg(0) {
+             list(0),paintedList(0),stats(0),statsHash(0),mhd(0),mhdHash(0),bm3(0),mg(0),notice(false),paintedNotice(false) {
         memset(next,0,PIXELS); memset(back,0,PIXELS);
         memset(markers,0,sizeof markers); memset(paintedMarkers,0,sizeof paintedMarkers);
     }
@@ -710,16 +714,18 @@ struct Screen {
         }
         for(int i=0;i<pagelist::MAX_TABS;++i) if(markers[i]!=paintedMarkers[i]) changed=true;
         if(list!=paintedList) changed=true;
+        if(notice!=paintedNotice) changed=true;
         if(!force && !direction && !changed) return false;
-        if(backgroundPage!=page) {
+        const int background=notice?int(NOTICE_BACKGROUND):page;
+        if(backgroundPage!=background) {
             // Read the latest selected page once even if several detents arrived
             // between presentations.
             unsigned long size=PIXELS;
-            const Backplate& plate=page!=pagelist::MHD_PAGE?art[page]:bm3ui::shown()?bm3Backplate:
-                                   mgui::shown()?mgBackplate:art[page];
-            if(!page || uncompress(back,&size,plate.data,plate.size)!=0 || size!=PIXELS)
+            const Backplate& plate=notice?noticeBackplate:page!=pagelist::MHD_PAGE?art[page]:
+                                   bm3ui::shown()?bm3Backplate:mgui::shown()?mgBackplate:art[page];
+            if((!notice && !page) || uncompress(back,&size,plate.data,plate.size)!=0 || size!=PIXELS)
                 memset(back,0,PIXELS);
-            backgroundPage=page;
+            backgroundPage=background;
         }
         if(force || changed) {
             memcpy(next,back,PIXELS);
@@ -728,7 +734,10 @@ struct Screen {
             paintedRailDifference=railDifference;
             paintedTankLitres=tankLitres;
             paintedBoostPeakPsi=boostPeakPsi;
-            if(page==G_METER_PAGE) {
+            paintedNotice=notice;
+            if(notice) {
+                // The backplate is the whole notice.
+            } else if(page==G_METER_PAGE) {
                 static const gm::View missing={};
                 paintMeter(meter?*meter:missing);
             } else if(page==hustats::STATS_PAGE) {
@@ -758,7 +767,7 @@ struct Screen {
                     if(slots[i].page==page) paint(slots[i],values,fahrenheit);
                 if(watch) paintPeaks(fahrenheit);
             }
-            paintMarkers();
+            if(!notice) paintMarkers();
             memcpy(paintedMarkers,markers,sizeof markers);
             paintedList=list;
             paintedRevision=revision;

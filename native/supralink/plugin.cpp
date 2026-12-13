@@ -24,6 +24,7 @@
 #include "peak_markers.h"
 #include "home_peaks.h"
 #include "app_identity.h"
+#include "free_notice.h"
 
 namespace bmw {
 // F32 libCoreFramework.A stores the image path followed by its 24-byte buffer.
@@ -66,6 +67,9 @@ const char tuningPreference[]=SUPRALINK_APP_DIR "tuning-suite";
 // The MG Flasher DME profile (mg_view.h), chosen under Options and read by its worker.
 char mgProfilePath[]=SUPRALINK_APP_DIR "mg-flasher-profile";
 const char mgProfileTemporary[]=SUPRALINK_APP_DIR "mg-flasher-profile.tmp";
+// How many head unit starts showed the notice that SupraLink is free (free_notice.h).
+const char noticePath[]=SUPRALINK_APP_DIR "free-notice";
+const char noticeTemporary[]=SUPRALINK_APP_DIR "free-notice.tmp";
 const unsigned poll_key=0x53554c4b;
 const unsigned sample_key=0x53554c53;
 const unsigned page_frame_key=0x53554c50;
@@ -180,6 +184,17 @@ class SupraLink: public bmw::PluginApp {
     unsigned statsSerial, statsOpenSerial;
     uint64_t statsBuiltAt;
     bool statsOpen;
+    // The notice that SupraLink is free (free_notice.h) and when the
+    // dashboard showing it last appeared or took focus.
+    freenotice::Starts noticeStarts;
+    uint64_t noticeSince;
+    void closeNotice() {
+        if(!topics.notice || milliseconds()<noticeSince+freenotice::GRACE_MS) return;
+        topics.notice=false;
+        topics.force=true;
+        queuePageFrame();
+        trace_event("SupraLink free notice closed\n");
+    }
     void invalidateFrame() {
         memset(previous_band,0xff,sizeof previous_band);
         memset(images,0,sizeof images);
@@ -1056,6 +1071,7 @@ public:
         control[0]=control[1]=-1; topics.watch=&watch; topics.stats=&statsView; topics.mhd=&mhd; topics.bm3=&bm3; topics.mg=&mg;
         focusedLimit=warnings::NoField;
         shiftSettings=shiftpoints::defaults(); focusedShift=shiftpoints::NoField;
+        noticeSince=0;
     }
     ~SupraLink() { onFinalize(); }
     bool onFinalize() {
@@ -1103,6 +1119,10 @@ public:
         if(dashboardFocusKnown && focused==dashboardFocused) return true;
         dashboardFocusKnown=true;
         dashboardFocused=focused;
+        if(focused && topics.notice) {
+            noticeSince=milliseconds();
+            noticeStarts.opened(noticePath,noticeTemporary);
+        }
         // Back from a direct Options child focuses the dashboard underneath
         // the factory overlay. Restore it once, so its own Back exits normally.
         if(focused && returnToOptions) {
@@ -1129,6 +1149,12 @@ public:
         footerFocus.visibility(shown && (!dashboardFocusKnown || dashboardFocused));
         if(shown && !wasShown) {
             invalidateFrame();
+            noticeSince=milliseconds();
+            if(noticeStarts.due(noticePath)) {
+                topics.notice=true;
+                trace_event("SupraLink free notice shown\n");
+            }
+            if(topics.notice && dashboardFocusKnown && dashboardFocused) noticeStarts.opened(noticePath,noticeTemporary);
             if(footerFocus.needsFocus(topics.page)) focusPage();
             statsOpen=false;
             bm3Entry();
@@ -1216,6 +1242,8 @@ public:
         int gesture;
         if(!p.readInt32(gesture)) return false;
         if(!footerFocus.enabled()) return true;
+        // A tap or swipe on the notice only closes it.
+        if(topics.notice) { closeNotice(); return true; }
         // The native widget commits exactly one value on release. On the
         // tuning page the Overview targets 320-326 (actions 47, 41-46) are its tiles.
         if(gesture==1 && topics.page==pagelist::MHD_PAGE)
@@ -1240,7 +1268,12 @@ public:
     template<unsigned Page> bool rotarySelect(const bmw::Parcel&) {
         // RHMI invokes selectAction on a detent, without a gained/lost flag.
         if(!pagelist::shown(Page,topics.list)) return true;
-        if(footerFocus.selects(Page)) select(Page);
+        // The HMI also selects the current tab when the dashboard appears: only
+        // a detent onto another tab closes the notice.
+        if(footerFocus.selects(Page)) {
+            if(int(Page)!=topics.page) closeNotice();
+            select(Page);
+        }
         return true;
     }
     // When the Units submenu opens, show the current setting as the radio indicator.
@@ -1298,6 +1331,7 @@ public:
             // while the installer has turned it on.
             const int page=A==17?int(hustats::STATS_PAGE):int(pagelist::MHD_PAGE);
             if(!pagelist::shown(page,topics.list)) return true;
+            closeNotice();
             footerFocus.takeFocus();
             select(page);
             focusPage();
@@ -1307,6 +1341,7 @@ public:
             // The former Coolant action (50) opens the combined Oil & Cooling page.
             const unsigned page=A==8?OVERVIEW_PAGE:A<=10?OIL_PAGE:A==11?INTAKE_PAGE:
                                 A==12?IGNITION_PAGE:G_METER_PAGE;
+            closeNotice();
             footerFocus.takeFocus();
             select(page);
             focusPage();
