@@ -82,10 +82,11 @@ Leave **Connection settings** as they are. The installer finds the head unit on 
 
 ### 4. Install
 
-1. Choose **Install SupraLink** and confirm.
-2. Enter the head unit password from your SSH tool, or leave the field empty to sign in with a key loaded in this PC's SSH agent. **Connection settings → Check this PC for a saved key** shows whether the PC has one.
-3. Watch the steps: staging, backup, publishing and file verification. Keep iDrive awake until the installer reports success.
-4. **Write down the backup path** shown at the end, for example `/var/opt/hmi/data/ID5/GaugeDeck-…`. It holds the version that was replaced and is your way back.
+1. If your Supra is flashed with MHD, pick **MHD+** under **Tuning page**. It adds a page for maps 1–4, Max Cooling and the exhaust flap. Leave it at **None** otherwise. The check selects the page the installed SupraLink already shows, and an install with **None** removes it. The page is not tested on a car with SupraLink yet.
+2. Choose **Install SupraLink** and confirm.
+3. Enter the head unit password from your SSH tool, or leave the field empty to sign in with a key loaded in this PC's SSH agent. **Connection settings → Check this PC for a saved key** shows whether the PC has one.
+4. Watch the steps: staging, backup, publishing and file verification. Keep iDrive awake until the installer reports success.
+5. **Write down the backup path** shown at the end, for example `/var/opt/hmi/data/ID5/GaugeDeck-…`. It holds the version that was replaced and is your way back.
 
 The installer copies the dashboard into `/var/opt/hmi/data/ID5/Plugins/SupraLink`. Besides that folder it only creates the backup folder and, if you come from v0.1.0-beta.6 or older, moves the old copy out of BoostDeck's folder into that backup. If publishing fails, the installer attempts to restore the previous state. If it reports that rollback needs inspection, save the error and backup path and stop before retrying.
 
@@ -133,7 +134,7 @@ If something does not work, see [Troubleshooting](#troubleshooting). If it works
 
 ## Updating
 
-**Windows installer.** Update the installer and download the new dashboard release at home as in [step 1](#1-prepare-at-home). At the car, run **Check compatibility** and **Install SupraLink** again, then restart iDrive. The installer carries all SupraLink settings over: units, colors, peak markers, warning limits, tire profiles, shift points and the developer settings. The replaced version goes into a new backup folder.
+**Windows installer.** Update the installer and download the new dashboard release at home as in [step 1](#1-prepare-at-home). At the car, run **Check compatibility** and **Install SupraLink** again, then restart iDrive. The installer carries all SupraLink settings over: units, colors, peak markers, warning limits, tire profiles, shift points and the developer settings. The tuning page stays when you keep the **Tuning page** the check selects. The replaced version goes into a new backup folder.
 
 **NBTApps.** Update SupraLink in the NBTApps app. Your settings stay.
 

@@ -13,6 +13,8 @@
 
 #define COUNT(a) (sizeof(a)/sizeof((a)[0]))
 int run_factory_tires(int parent);
+int run_mhd_maps(int argc, char **argv);
+int run_exhaust_flap(int argc, char **argv);
 
 enum { DME_TIMEOUT_MS=650, CHASSIS_TIMEOUT_MS=150, CHASSIS_RETRY_MS=10000 };
 enum { COLLECT_RETRY=-1, COLLECT_STOP, COLLECT_RESTORED, COLLECT_CHASSIS_FAILED };
@@ -707,6 +709,31 @@ link_lost:
     }
     return COLLECT_RETRY;
 }
+/* iDriveDeck's tuning workers, each run once per request. Like iDriveDeck's
+   plugins, the collector passes the gateway the telemetry uses, and each
+   worker keeps its own transport rule whatever Options > Developers options >
+   Connection says. With "--host" first, the worker's own arguments pass
+   unchanged, as the host tests do. */
+static const struct { const char *mode; int (*run)(int,char**); } tuning_workers[]={
+    {"--mhd-maps",run_mhd_maps},{"--exhaust-flap",run_exhaust_flap}};
+static int run_tuning(int (*worker)(int,char**),int argc,char **argv) {
+    if(argc>=3 && !strcmp(argv[2],"--host")) return worker(argc-1,argv+1);
+    if(argc>10) return 2;
+#if !defined(SUPRALINK_INSTALLER_GATEWAY) && !defined(VEHICLE_GATEWAY_BYTES)
+    const unsigned port=46801;
+#else
+    const unsigned port=6801;
+#endif
+    char host[16], port_text[8], host_option[]="--host", port_option[]="--port", *args[16];
+    const struct enet_target target=gateway_target();
+    snprintf(host,sizeof host,"%u.%u.%u.%u",target.ip[0],target.ip[1],target.ip[2],target.ip[3]);
+    snprintf(port_text,sizeof port_text,"%u",port);
+    int n=0;
+    args[n++]=argv[1]; args[n++]=host_option; args[n++]=host;
+    for(int i=2;i<argc;++i) args[n++]=argv[i];
+    args[n++]=port_option; args[n++]=port_text; args[n]=NULL;
+    return worker(n,args);
+}
 int main(int argc,char **argv) {
     if(argc==2 && !strcmp(argv[1],"--build-info")) {
         fputs("SupraLink G-meter polling collector v3\n" SUPRALINK_SNAPSHOT_ABI "\n",stderr);
@@ -719,6 +746,9 @@ int main(int argc,char **argv) {
     if(argc==2 && !strcmp(argv[1],"--factory-tires")) return run_factory_tires(parent);
     trace_event("SupraLink collector started\n");
     struct diag_link_cfg cfg={NULL,6801,DIAG_PREFER_MOST,DIAG_LOOP,"supralink",0};
+    /* One tuning request, then exit. The telemetry loop below stays read-only. */
+    for(unsigned i=0;argc>=2 && i<COUNT(tuning_workers);++i)
+        if(!strcmp(argv[1],tuning_workers[i].mode)) return run_tuning(tuning_workers[i].run,argc,argv);
     if(argc>1 && strcmp(argv[1],"--transport")) return 2;
     if(argc>=2 && !strcmp(argv[1],"--transport")) {
         if(argc!=3) return 2;

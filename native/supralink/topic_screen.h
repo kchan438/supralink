@@ -9,6 +9,8 @@ extern "C" int snprintf(char*,__SIZE_TYPE__,const char*,...);
 #include "value_display.h"
 #include "peak_markers.h"
 #include "head_unit_stats.h"
+#include "mhd_view.h"
+#include "tuning_option.h"
 namespace topics {
 enum { WIDTH=1172, HEIGHT=400, PIXELS=WIDTH*HEIGHT };
 enum PageMotion { Slide, Immediate };
@@ -46,17 +48,22 @@ struct Screen {
     const drive::Watch* watch;
     unsigned paintedRevision;
     // Footer tabs: footer_layout.py places the buttons BUTTON_PITCH apart,
-    // centred: FOOTER_TABS of them, or one more with Head unit stats shown.
+    // centred: FOOTER_TABS of them, and one more for each optional page the
+    // list holds (page_list.h). Markers are indexed by tab position.
     enum { FOOTER_TABS=G_METER_PAGE+1, FOOTER_LEFT=(WIDTH-(FOOTER_TABS*64+(FOOTER_TABS-1)*32))/2, BUTTON_PITCH=96 };
-    unsigned char markers[hustats::MAX_TABS], paintedMarkers[hustats::MAX_TABS];
-    int tabs, paintedTabs;
+    unsigned char markers[pagelist::MAX_TABS], paintedMarkers[pagelist::MAX_TABS];
+    unsigned list, paintedList;
+    int tabs() const { return pagelist::tabs(list); }
     // Head unit stats (set by the plugin): what the page shows.
     const hustats::View* stats;
     unsigned long statsHash;
-    int footerLeft() const { return (WIDTH-(tabs*64+(tabs-1)*32))/2; }
+    // MHD+ (set by the plugin): the last requests and what the DME accepted.
+    const mhdui::View* mhd;
+    unsigned long mhdHash;
+    int footerLeft() const { return (WIDTH-(tabs()*64+(tabs()-1)*32))/2; }
     Screen():page(0),direction(0),backgroundPage(0),began(0),painted(),lastHash(0),meterHash(0),hasFrame(false),force(true),
              bar(false),boostPeakPsi(0),paintedBoostPeakPsi(0),paintedUnits(-1),staleChannels(0),paintedStale(0),watch(0),paintedRevision(0),
-             tabs(FOOTER_TABS),paintedTabs(FOOTER_TABS),stats(0),statsHash(0) {
+             list(0),paintedList(0),stats(0),statsHash(0),mhd(0),mhdHash(0) {
         memset(next,0,PIXELS); memset(back,0,PIXELS);
         memset(markers,0,sizeof markers); memset(paintedMarkers,0,sizeof paintedMarkers);
     }
@@ -633,7 +640,7 @@ struct Screen {
     }
     // Footer warning markers: a short bar above each footer tab.
     void paintMarkers() {
-        for(int i=0;i<tabs && i<hustats::MAX_TABS;++i)
+        for(int i=0;i<tabs() && i<pagelist::MAX_TABS;++i)
             if(markers[i]) pill(footerLeft()+BUTTON_PITCH*i+8,HEIGHT-5,48,4,ink(markers[i]));
     }
     // Held readings that carry the STALE tag: none with Options > Developers options > Show STALE off.
@@ -644,6 +651,8 @@ struct Screen {
     }
     void paintMeter(const gm::View&);
     void paintStats(const hustats::View&);
+    void paintMhd(const snapshot&,const mhdui::View&);
+    void statusLines(int x,int y,int band,const char* text,int available);
     void statsBar(int row,unsigned char filled,unsigned char band);
     int measure(const char* s,int size) const {
         int width=0;
@@ -683,14 +692,20 @@ struct Screen {
             if(hash!=statsHash) changed=true;
             statsHash=hash;
         }
-        for(int i=0;i<hustats::MAX_TABS;++i) if(markers[i]!=paintedMarkers[i]) changed=true;
-        if(tabs!=paintedTabs) changed=true;
+        if(page==pagelist::MHD_PAGE) {
+            const unsigned long hash=mhd?crc32(0,(const unsigned char*)mhd,sizeof *mhd):0;
+            if(hash!=mhdHash) changed=true;
+            mhdHash=hash;
+        }
+        for(int i=0;i<pagelist::MAX_TABS;++i) if(markers[i]!=paintedMarkers[i]) changed=true;
+        if(list!=paintedList) changed=true;
         if(!force && !direction && !changed) return false;
         if(backgroundPage!=page) {
             // Read the latest selected page once even if several detents arrived
             // between presentations.
             unsigned long size=PIXELS;
-            if(!page || uncompress(back,&size,art[page].data,art[page].size)!=0 || size!=PIXELS)
+            const Backplate& plate=art[page];
+            if(!page || uncompress(back,&size,plate.data,plate.size)!=0 || size!=PIXELS)
                 memset(back,0,PIXELS);
             backgroundPage=page;
         }
@@ -706,6 +721,10 @@ struct Screen {
                 paintMeter(meter?*meter:missing);
             } else if(page==hustats::STATS_PAGE) {
                 if(stats) paintStats(*stats);
+            } else if(page==pagelist::MHD_PAGE) {
+                // Built in place: a copied view would call __aeabi_memcpy4, which the plugin lacks.
+                if(mhd) paintMhd(data,*mhd);
+                else { const mhdui::View none=mhdui::idle(); paintMhd(data,none); }
             } else if(page) {
                 Values values(data,comparable,stale);
                 if(page==INTAKE_PAGE) {
@@ -721,7 +740,7 @@ struct Screen {
             }
             paintMarkers();
             memcpy(paintedMarkers,markers,sizeof markers);
-            paintedTabs=tabs;
+            paintedList=list;
             paintedRevision=revision;
             painted=data;
             painted.ignition.comparable=comparable;
@@ -771,10 +790,13 @@ struct Screen {
 // Native rotary, touch and swipe callbacks all select a complete dashboard page.
 struct DashboardScreen : Screen {
     void select(int target,uint64_t now) { Screen::select(target,now,Immediate); }
-    // 52010 on: the footers of the six-tab list with Head unit stats.
-    unsigned footerImage() const { return (tabs>FOOTER_TABS?52010u:52000u)+page; }
+    // One footer image per page list and tab: 52000+10*list+slot (page_list.h).
+    unsigned footerImage() const {
+        return 52000u+10u*list+unsigned(pagelist::slot(page,list));
+    }
 };
 }
 #include "g_meter_screen.h"
 #include "stats_screen.h"
+#include "mhd_screen.h"
 #endif

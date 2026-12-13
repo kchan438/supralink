@@ -110,9 +110,9 @@ int diag_hsfz_exchange(int fd, unsigned ecu, const unsigned char *uds, unsigned 
 }
 
 /* A DSI send has no timeout, so once MOST is in use SIGALRM's default action bounds every loop and the
- * shutdown. */
+ * shutdown. A one-shot waits 3 s for the lease, as in iDriveDeck at 9c947a5, whose tuning workers run here. */
 enum { LOOP_FAILS_TO_MOST = 5, MOST_OPEN_MS = 2000, MOST_RETRY_MS = 30000, MOST_WAIT_MIN_MS = 2000,
-       LOOP_WATCHDOG_S = 60, STOP_WATCHDOG_S = 15, LOOP_LEASE_WAIT_MS = 300, ONESHOT_LEASE_WAIT_MS = 2000,
+       LOOP_WATCHDOG_S = 60, STOP_WATCHDOG_S = 15, LOOP_LEASE_WAIT_MS = 300, ONESHOT_LEASE_WAIT_MS = 3000,
        LEASE_POLL_MS = 20, MOST_YIELD_MS = 100 };
 static volatile sig_atomic_t most_armed;
 

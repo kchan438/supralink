@@ -17,6 +17,9 @@ type request struct {
 	Fullscreen, EntryNav                bool
 	Version, DisplayResolution          string
 	WiFi, CheckOnly, Uninstall, CarPlay bool
+	// TuningSuite adds the page of one tuning suite, "MHD+" (tuningSetting);
+	// empty for none.
+	TuningSuite string
 }
 
 type outcome struct {
@@ -29,6 +32,8 @@ type outcome struct {
 	CompatibilityReport                               string `json:",omitempty"`
 	ReportURL                                         string `json:",omitempty"`
 	RelatedReportsURL                                 string `json:",omitempty"`
+	// TuningSuite names, after a check, the suite whose page the installed SupraLink shows.
+	TuningSuite string `json:",omitempty"`
 }
 
 func choose(names []string) ([]plugin, error) {
@@ -83,6 +88,14 @@ func perform(in request, build dashboardBuild) (response outcome) {
 	selection, err := installMenus(in)
 	if err != nil {
 		return fail(err)
+	}
+	if in.TuningSuite != "" && !in.CheckOnly {
+		if tuningWord(in.TuningSuite) == nil {
+			return fail(errors.New("Choose None or MHD+ as the tuning page."))
+		}
+		if !supportsTuning(build.source, in.TuningSuite) {
+			return fail(fmt.Errorf("This dashboard release has no %s page. Choose a newer release or set Tuning page to None.", in.TuningSuite))
+		}
 	}
 	in.normalizeAddresses()
 	if _, err := usableIP(in.Gateway); err != nil {
@@ -144,17 +157,25 @@ func perform(in request, build dashboardBuild) (response outcome) {
 		if result.Version != testedFirmware {
 			message += " SupraLink is tested on " + testedFirmware + " only."
 		}
-		return outcome{State: "checked", Message: message}
+		return outcome{State: "checked", Message: message, TuningSuite: installedTuning(runner)}
 	}
-	backup, err := installWithProgress(runner, build.source, target.Gateway, result.screen, false, in.progress, selection...)
+	var chosen map[string][]byte
+	if in.TuningSuite != "" {
+		chosen = map[string][]byte{tuningSetting: tuningWord(in.TuningSuite)}
+	}
+	backup, err := installWithSettings(runner, build.source, target.Gateway, result.screen, false, in.progress, chosen, selection...)
 	if err != nil {
 		if backup != "" {
 			return fail(fmt.Errorf("%w. Head-unit transaction folder %s", err, backup))
 		}
 		return fail(err)
 	}
+	installed := "SupraLink installed"
+	if in.TuningSuite != "" {
+		installed += " with the " + in.TuningSuite + " page"
+	}
 	return outcome{State: "installed", Message: fmt.Sprintf(
-		"SupraLink installed. Save your backup path: %s", backup)}
+		"%s. Save your backup path: %s", installed, backup)}
 }
 
 func removeShiftDeck(runner remoteRunner, selection []plugin) outcome {

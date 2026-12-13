@@ -210,13 +210,38 @@ class DashboardPackageTest(unittest.TestCase):
         original = path.read_bytes()
         for selector, attribute, value in (
                 ("hmiStates/hmiState[@id='4270']/components/checkbox[@id='4470']", "action", "63"),
-                ("hmiStates/hmiState[@id='100']/components/button[@id='355']", "action", "54"),
-                ("actions/raAction[@id='57']", "id", "58")):
+                ("hmiStates/hmiState[@id='100']/components/button[@id='356']", "action", "54"),
+                ("actions/raAction[@id='57']", "id", "59")):
             with self.subTest(selector=selector):
                 layout = ElementTree.fromstring(original)
                 layout.find(f"pluginApp/{selector}").set(attribute, value)
                 path.write_bytes(ElementTree.tostring(layout, encoding="utf-8"))
                 self.assertBothReject("Expected the Show head unit stats checkbox and the Head unit stats tab")
+
+    def test_mhd_plus_needs_its_tab_and_controls(self):
+        path = self.payload / "SupraLink.xml"
+        original = path.read_bytes()
+        for selector, attribute, value in (
+                ("hmiStates/hmiState[@id='100']/components/button[@id='355']", "action", "54"),
+                ("actions/raAction[@id='58']", "id", "59"),
+                ("hmiStates/hmiState[@id='100']/optionComponents/button[@id='3761']", "text", "MHD"),
+                ("hmiStates/hmiState[@id='3750']", "parentId", "4270")):
+            with self.subTest(selector=selector):
+                layout = ElementTree.fromstring(original)
+                layout.find(f"pluginApp/{selector}").set(attribute, value)
+                path.write_bytes(ElementTree.tostring(layout, encoding="utf-8"))
+                self.assertBothReject("Expected the MHD+ tab and the MHD+ controls in dashboard Options")
+
+    def test_dashboard_state_holds_at_most_sixty_components(self):
+        path = self.payload / "SupraLink.xml"
+        layout = ElementTree.fromstring(path.read_bytes())
+        components = layout.find("pluginApp/hmiStates/hmiState[@id='100']/components")
+        count = len(list(components))
+        self.assertLessEqual(count, 60)
+        for extra in range(61 - count):
+            ElementTree.SubElement(components, "label", id=str(9999 - extra))
+        path.write_bytes(ElementTree.tostring(layout, encoding="utf-8"))
+        self.assertBothReject("more than 60 components")
 
     def test_manifest_must_use_supralinks_own_connector(self):
         # Connector 100 is BoostDeck's. SupraLink has its own so both can be installed.

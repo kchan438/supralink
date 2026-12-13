@@ -115,6 +115,7 @@ dialog:not([open]){display:none}
 <span id="key-result" role="status"></span>
 </div>
 </details>
+<label>Tuning page<select id="tuning" aria-describedby="tuningHelp"><option value="">None</option><option value="MHD+">MHD+</option></select><small id="tuningHelp">Leave this at None unless your Supra is flashed with MHD. The check selects the page your installed SupraLink already shows.</small></label>
 <div class="actions"><button id="check" type="button" disabled>Check compatibility</button><button id="install" class="primary" type="button" disabled>Install SupraLink</button></div>
 <p class="hash-result" id="hashResult" role="status" hidden><span class="hash-icon" id="hashIcon" aria-hidden="true"></span><span id="match"></span></p>
 <p class="status message" id="vehicleStatus" role="status"></p>
@@ -145,6 +146,12 @@ dialog:not([open]){display:none}
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
+// The text under Tuning page describes the selected choice.
+const tuningHelp = {
+  '': 'Leave this at None unless your Supra is flashed with MHD. The check selects the page your installed SupraLink already shows.',
+  'MHD+': 'For a Supra flashed with MHD: switch maps 1–4, Max Cooling and the exhaust flap from iDrive. Not tested on a car yet. The check selects MHD+ when your installed SupraLink already shows the page.'
+};
+function describeTuning() { $('tuningHelp').textContent = tuningHelp[$('tuning').value] || ''; }
 const release = $('release'), dialog = $('operation');
 let saved = new Map(), online = [], busy = false, checked = null;
 let promptAction = null, preparing = '', chartDigest = '', checkVersion = 0;
@@ -168,6 +175,7 @@ function controls() {
   for(const id of ['refresh','update']) $(id).disabled = !!preparing;
   release.disabled = busy || !libraryLoaded;
   $('connection').inert = busy;
+  $('tuning').disabled = busy;
 }
 const changedInputs = 'Dashboard or compatibility chart changed. Check compatibility again.';
 function clearCheck(reason='') {
@@ -352,6 +360,7 @@ async function run(request, version=checkVersion) {
       return;
     }
     checked=r.State==='checked'?{...request}:null;
+    if(r.State==='checked' && r.TuningSuite){$('tuning').value=r.TuningSuite;describeTuning()}
     $('restart').hidden=r.State!=='installed';
     showReport(r);
     const success=r.State==='checked'||r.State==='installed';
@@ -365,6 +374,7 @@ async function run(request, version=checkVersion) {
   } catch(e){checked=null;dismiss();displayStatus('vehicleStatus',e.message,'fail')}
   finally {if(!promptAction){busy=false;controls()}}
 }
+$('tuning').onchange=describeTuning;
 $('check').onclick=()=>{
   if(busy)return;
   clearCheck();
@@ -373,9 +383,10 @@ $('check').onclick=()=>{
 };
 $('install').onclick=()=>{
   if(!checked || busy)return;
-  const request={...checked,CheckOnly:false};
+  const suite=$('tuning').value;
+  const request={...checked,CheckOnly:false,TuningSuite:suite};
   busy=true;controls();
-  showPrompt('Confirm installation','Back up the current dashboard and install '+release.selectedOptions[0].textContent+'?','Confirm installation',()=>{
+  showPrompt('Confirm installation','Back up the current dashboard and install '+release.selectedOptions[0].textContent+(suite?' with the '+suite+' page':' without a tuning page')+'?','Confirm installation',()=>{
     showPrompt('Head unit password','Enter the service password, or leave it blank to use an authorized key on this laptop.','Install',()=>run({...request,ServicePassword:$('password').value}),true);
   });
 };

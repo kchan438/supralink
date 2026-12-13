@@ -66,6 +66,7 @@ def required_dashboard_images(layout):
         (51450, 44), (51500, 44),  # temperature bars for the other Bar colors modes
         (51900, 5), (52000, 5),    # tire colors and selected footer tab
         (52010, 6),                # footer tabs with Head unit stats shown
+        (52020, 6), (52030, 7),    # with MHD+, and with MHD+ and Head unit stats
         (53000, 299), (53300, 299),  # pedal bars
     )
     ids = {5100, 5101}            # imperial and metric Overview faces
@@ -110,13 +111,23 @@ def validate_dashboard_menu(layout):
                 or app.find(f"models/raBoolModel[@id='{model}']") is None):
             raise ValueError(f"Expected the Shift lights checkbox '{label}' with its native action and model")
 
-    # head_unit_stats.h: the option in Developers options, and the hidden sixth tab it shows.
+    # head_unit_stats.h: the option in Developers options, and the hidden last tab it shows.
     stats = app.findall("hmiStates/hmiState[@id='4270'][@parentId='100']/components/checkbox[@text='Show head unit stats']")
-    tab = dashboard.find("components/button[@id='355']")
+    tab = dashboard.find("components/button[@id='356']")
     if (len(stats) != 1 or stats[0].get("action") != "4472" or stats[0].get("model") != "4471"
             or app.find("actions/raAction[@id='4472']") is None or app.find("models/raBoolModel[@id='4471']") is None
             or tab is None or tab.get("action") != "57" or app.find("actions/raAction[@id='57']") is None):
         raise ValueError("Expected the Show head unit stats checkbox and the Head unit stats tab")
+
+    # mhd_menu.py: the hidden tuning tab, shown when the installer wrote
+    # tuning-suite, and its Options row; ID6 takes no more than 60 components in one state.
+    mhd = dashboard.find("components/button[@id='355']")
+    row = dashboard.find("optionComponents/button[@text='MHD+ controls']")
+    if (mhd is None or mhd.get("action") != "58" or app.find("actions/raAction[@id='58']") is None
+            or row is None or app.find("hmiStates/hmiState[@id='3750'][@parentId='100']") is None):
+        raise ValueError("Expected the MHD+ tab and the MHD+ controls in dashboard Options")
+    if len(list(dashboard.find("components"))) > 60:
+        raise ValueError("The SupraLink dashboard holds more than 60 components")
 
 
 def read_dashboard_payload(directory):

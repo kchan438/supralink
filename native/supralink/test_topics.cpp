@@ -562,7 +562,7 @@ static void check_stats_page() {
     context.baseline=true; context.baselineTenths=99; context.baselinePage="G Meter";
     hustats::build(sample,context,view);
 
-    display.tabs=hustats::tabs(true);
+    display.list=pagelist::STATS;
     display.stats=&view;
     display.select(hustats::STATS_PAGE,1000);
     assert(display.footerImage()==52015u);
@@ -589,16 +589,57 @@ static void check_stats_page() {
     display.markers[2]=4;
     assert(display.render(empty,false,1200) && display.next[six]==display.ink(4));
     // Turned off on the page: the plugin selects the page before it.
-    display.tabs=hustats::tabs(false);
-    display.select(hustats::keep(hustats::STATS_PAGE,false),1300);
+    display.list=0;
+    display.select(pagelist::keep(hustats::STATS_PAGE,0),1300);
     assert(display.page==G_METER_PAGE && display.footerImage()==52000u+G_METER_PAGE);
     assert(display.render(empty,false,1300));
     const unsigned five=w*(topics::HEIGHT-3)+topics::Screen::FOOTER_LEFT+topics::Screen::BUTTON_PITCH*2+8+24;
     assert(display.next[five]==display.ink(4) && display.next[six]!=display.ink(4));
     // The tab count alone repaints the footer markers.
-    display.tabs=hustats::tabs(true);
+    display.list=pagelist::STATS;
     assert(display.render(empty,false,1400) && display.next[six]==display.ink(4));
     assert(display.footerImage()==52010u+G_METER_PAGE);
+    // With MHD+ the list holds seven tabs; Head unit stats moves to the seventh.
+    display.list=pagelist::STATS|pagelist::MHD;
+    display.select(hustats::STATS_PAGE,1500);
+    assert(display.footerImage()==52036u);
+    const unsigned seven=w*(topics::HEIGHT-3)+display.footerLeft()+topics::Screen::BUTTON_PITCH*2+8+24;
+    assert(display.footerLeft()==topics::Screen::FOOTER_LEFT-topics::Screen::BUTTON_PITCH);
+    assert(display.render(empty,false,1500) && display.next[seven]==display.ink(4) && display.next[six]!=display.ink(4));
+}
+// The MHD+ page: the DME-accepted map filled and ringed in green, a request in
+// flight ringed in amber, engine speed beside Max Cooling, and its own footers.
+static void checkMhdPage() {
+    static topics::DashboardScreen display;
+    snapshot data={};
+    mhdui::View view=mhdui::idle();
+    display.list=pagelist::MHD;
+    display.mhd=&view;
+    display.select(pagelist::MHD_PAGE,1000);
+    assert(display.footerImage()==52025u);
+    display.list=pagelist::MHD|pagelist::STATS;
+    assert(display.footerImage()==52035u);
+    display.list=pagelist::MHD;
+    assert(display.render(data,false,1000));
+    assert(!display.render(data,false,1001));
+    const topics::mhd::Box& map2=topics::mhd::tiles[1];
+    const topics::mhd::Box& map3=topics::mhd::tiles[2];
+    assert(!count_band(display,map2.x,map2.y,map2.w,map2.h,2) && !count_band(display,map2.x,map2.y,map2.w,map2.h,3));
+    mhdui::sending(view,mhdui::MAP,3);
+    assert(display.render(data,false,1100));
+    assert(count_band(display,map3.x,map3.y,map3.w,map3.h,3)>100);   // amber ring while sending
+    mhdui::finish(view,"Accepted by DME: Map 3");
+    mhdui::sending(view,mhdui::MAP,2);
+    assert(display.render(data,false,1200));
+    assert(count_band(display,map3.x,map3.y,map3.w,map3.h,2)>1000);  // map 3 accepted: green
+    assert(count_band(display,map2.x,map2.y,map2.w,map2.h,3)>100);   // map 2 on the wire: amber
+    data.valid=BIT(RPM); data.value[RPM]=850;
+    assert(display.render(data,false,1300));
+    capture("host-mhd.png",display.encode(),display);
+    // The worker's line as it is: a long one wraps onto two lines under the tiles.
+    mhdui::finish(view,"Start the engine first. Max Cooling ON needs live RPM.");
+    assert(display.render(data,false,1400));
+    assert(count_band(display,41,300,510,26,3)>50 && count_band(display,41,328,510,26,3)>50);
 }
 // Options > Peak markers: a pointer at the drive peak of every bar, gone with
 // the option off while the drive peak values stay. Oil pressure marks the
@@ -876,6 +917,7 @@ int main() {
     check_intake_fuel();
     check_peaks_and_markers();
     check_stats_page();
+    checkMhdPage();
     check_peak_markers();
     check_peaks_clear_of_stale();
     check_ignition_table();

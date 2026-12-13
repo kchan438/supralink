@@ -11,7 +11,10 @@ enum channel { BOOST, RPM, PEDAL, BRAKE, AFR, INTAKE, OUTSIDE, OIL, COOLANT, TRA
 #define BIT(ch) ((uint64_t)1 << (ch))
 #define WHEEL_BITS ((uint64_t)255 << FL_P)
 enum { OVERVIEW_PAGE = 0, OIL_PAGE = 1, INTAKE_PAGE = 2, IGNITION_PAGE = 3,
-       G_METER_PAGE = 4, LAST_PAGE = G_METER_PAGE };
+       G_METER_PAGE = 4, LAST_PAGE = G_METER_PAGE,
+       /* Optional, after the dashboard pages (page_list.h). The plugin asks the
+        * collector for the Overview set there: its engine speed gates Max Cooling. */
+       MHD_PAGE = LAST_PAGE + 1 };
 static inline int swipe_page(int page,int gesture,int tabs) {
     if(gesture!=0 && gesture!=2) return page;
     const int next=page+(gesture==0?1:-1);
@@ -29,6 +32,7 @@ static inline uint64_t page_channels(unsigned page) {
                               BIT(PRE_THROTTLE)|BIT(FUEL_TEMP)|BIT(FUEL_FLOW)|BIT(RAIL_ACTUAL)|BIT(RAIL_TARGET);
     case IGNITION_PAGE: return ((BIT(IGN_TARGET)<<1)-BIT(CYL1));
     case G_METER_PAGE: return BIT(RPM)|BIT(PRESSURE);
+    case MHD_PAGE: return BIT(RPM);
     default: return 0;
     }
 }

@@ -8,8 +8,10 @@ from zipfile import ZipFile
 import zlib
 
 from PIL import Image
-from footer_layout import BUTTON_GAP, BUTTON_WIDTH, CONTENT_WIDTH, FOOTER_ACTIONS, button_left
+from footer_layout import BUTTON_GAP, BUTTON_WIDTH, CONTENT_WIDTH, FOOTER_ACTIONS, TAB_ACTIONS, button_left
 from swipe_widget import WIDGET_NAME
+from mhd_art import TILES
+from mhd_menu import BODY_TARGETS
 
 
 def add_view(app):
@@ -80,12 +82,22 @@ def build(payload, dest):
             rect = tuple(props[key] for key in ("20", "21", "9", "10"))
             out.write("{%s,{%s},{%s}},\n" % (button.get("id"), *bounds(rect)))
         out.write("};\n")
-        # The footer buttons with Head unit stats shown: six tabs, centred.
-        out.write("static const ButtonBounds statsFooterBounds[]={\n")
-        for tab in range(len(FOOTER_ACTIONS)):
-            left = button_left(tab, len(FOOTER_ACTIONS), CONTENT_WIDTH) - BUTTON_GAP // 2
-            rect = (left + 24, 413, BUTTON_WIDTH + BUTTON_GAP, 46)
-            out.write("{%d,{%s},{%s}},\n" % (350 + tab, *bounds(rect)))
+        # Footer tab bounds by list length (five dashboard tabs plus none, one
+        # or both optional pages, page_list.h) and tab position, centred.
+        base, most = len(TAB_ACTIONS), len(FOOTER_ACTIONS)
+        out.write("static const ButtonBounds footerBounds[%d][%d]={\n" % (most - base + 1, most))
+        for count in range(base, most + 1):
+            rows = []
+            for slot in range(most):
+                left = button_left(min(slot, count - 1), count, CONTENT_WIDTH) - BUTTON_GAP // 2
+                rect = (left + 24, 413, BUTTON_WIDTH + BUTTON_GAP, 46)
+                rows.append("{0,{%s},{%s}}" % tuple(bounds(rect)))
+            out.write("{" + ",".join(rows) + "},\n")
+        out.write("};\n")
+        # On the tuning page the Overview body targets cover its tiles (mhd_menu.py).
+        out.write("static const ButtonBounds tileBounds[]={\n")
+        for j, (x, y, w, h) in enumerate(TILES):
+            out.write("{%d,{%s},{%s}},\n" % (BODY_TARGETS + j, *bounds((x + 24, y + 13, w, h))))
         out.write("};\n")
 
 

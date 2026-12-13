@@ -7,16 +7,19 @@ from menu_help import add_help
 CHECKBOX, MODEL, ACTION, HELP = 4470, 4471, 4472, 4480
 NAME = "Show head unit stats"
 DEVELOPERS = 4270   # Options > Developers options (resources.add_developer_menu)
-# The tab follows the five dashboard tabs: button 355, focus event 2505 and
-# rotary selection 2485 (fullscreen_art.add_view), images 52010-52015.
-STATS_TAB = len(TAB_ACTIONS)
+# The tab is page 6, after the five dashboard tabs and MHD+ (page_list.h):
+# button 356, focus event 2506 and rotary selection 2486 (fullscreen_art.add_view).
+# Without MHD+ it takes the sixth position: images 52010-52015.
+STATS_TAB = len(TAB_ACTIONS) + 1
 BUTTON = 350 + STATS_TAB
 FOOTER_IMAGES = 52010
 
 
 def add_stats_tab(component, width):
-    """The tab's button, hidden until the option shows it; placed for six tabs."""
-    left = button_left(STATS_TAB, STATS_TAB + 1, width) - BUTTON_GAP // 2
+    """The tab's button, hidden until the option shows it; placed for six tabs,
+    which the plugin adjusts to the list it shows."""
+    slot = len(TAB_ACTIONS)
+    left = button_left(slot, slot + 1, width) - BUTTON_GAP // 2
     props = component("button", BUTTON, left, 400, BUTTON_WIDTH + BUTTON_GAP, 46,
                       action=str(STATS_ACTION), selectAction=str(STATS_ACTION), text=" ")
     ET.SubElement(props, "property", id="25", value="1")
