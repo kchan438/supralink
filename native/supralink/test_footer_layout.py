@@ -25,7 +25,8 @@ class FooterLayoutTest(unittest.TestCase):
         self.assertEqual({item.get("text") for item in root.findall("optionComponents/*")},
                          {"Tire profile", "Shift lights", "SupraLink on full screen", "Units",
                           "Color coding", "Peak markers",
-                          "Developers options", "Warning limits", "Reset peak values", "MHD+ controls"})
+                          "Developers options", "Warning limits", "Reset peak values", "MHD+ controls",
+                          "Bootmod3 controls"})
 
     def test_back_can_reopen_the_factory_options_overlay(self):
         event = self.app.find("events/focusEvent[@id='4401']")

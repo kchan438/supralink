@@ -380,8 +380,8 @@ var apps = []plugin{
 // over from the previous SupraLink, including one in the legacy BoostDeck slot.
 var supraLinkSettings = []string{"tire-profile", "supralink.prefs", "warning-limits", "bar-colors", "value-display", "peak-markers", "shift-points", "head-unit-stats"}
 
-// tuningSetting gives SupraLink its tuning page: the 32-bit word 1 shows MHD+
-// (native/supralink/tuning_option.h). It is not carried over like
+// tuningSetting gives SupraLink its tuning page: the 32-bit word 1 shows MHD+,
+// 2 Bootmod3 (native/supralink/tuning_option.h). It is not carried over like
 // the settings above: the installer writes it for the suite chosen in its
 // list and leaves it out for None, so every install decides it again.
 const tuningSetting = "tuning-suite"
@@ -393,6 +393,7 @@ var tuningSuites = []struct {
 	word      byte
 }{
 	{"MHD+", "MHD+ controls", 1},
+	{"Bootmod3", "Bootmod3 controls", 2},
 }
 
 // tuningWord is the tuning-suite file for a suite, nil for an unknown name.

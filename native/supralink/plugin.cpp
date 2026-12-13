@@ -61,7 +61,7 @@ const char peakPreference[]=SUPRALINK_APP_DIR "peak-markers";
 const char peakTemporary[]=SUPRALINK_APP_DIR "peak-markers.tmp";
 const char statsPreference[]=SUPRALINK_APP_DIR "head-unit-stats";
 const char statsTemporary[]=SUPRALINK_APP_DIR "head-unit-stats.tmp";
-// Written by the Windows installer only (tuning_option.h): MHD+ or nothing.
+// Written by the Windows installer only (tuning_option.h): MHD+, Bootmod3 or neither.
 const char tuningPreference[]=SUPRALINK_APP_DIR "tuning-suite";
 const unsigned poll_key=0x53554c4b;
 const unsigned sample_key=0x53554c53;
@@ -142,6 +142,13 @@ class SupraLink: public bmw::PluginApp {
     unsigned mhdUsed;
     char mhdOutput[mhdui::TEXT];
     uint64_t mhdStarted, mhdClearAt;
+    // Bootmod3 requests run one at a time in the collector's one-shot --bm3
+    // mode, as iDriveDeck's Bootmod3 Suite runs its worker (bootmod3_suite.cpp).
+    bm3ui::View bm3;
+    int bm3Child, bm3Input;
+    unsigned bm3Used;
+    char bm3Output[bm3ui::TEXT];
+    uint64_t bm3Started;
     expanded::View fullscreen;
     bool dashboardVisible, pageFramePending;
     uint64_t hideAt;
@@ -440,10 +447,107 @@ class SupraLink: public bmw::PluginApp {
         return true;
     }
     // A tile tap on the page; a lit right-hand tile releases its setting.
+    // Bootmod3 uses the same tiles when the installer chose it.
     bool tuningTile(unsigned tile) {
         if(topics.page!=pagelist::MHD_PAGE || tile>=mhdui::TILES) return true;
-        const unsigned request=mhdui::press(mhd,tile);
-        if(request<mhdui::REQUESTS) sendMhd(mhdui::requests[request].function,mhdui::requests[request].value);
+        if(bm3ui::shown()) {
+            const unsigned request=bm3ui::press(bm3,tile);
+            if(request<bm3ui::REQUESTS) sendBm3(bm3ui::requests[request].function,bm3ui::requests[request].value);
+        } else {
+            const unsigned request=mhdui::press(mhd,tile);
+            if(request<mhdui::REQUESTS) sendMhd(mhdui::requests[request].function,mhdui::requests[request].value);
+        }
+        return true;
+    }
+    // Options > Bootmod3 controls: radio indicators and each group's status line.
+    void bm3Models() {
+        for(unsigned i=0;i<bm3ui::REQUESTS;++i) updateModel(4600u+i,bm3ui::active(bm3,i));
+        updateModel(4502u+10u*bm3.group,bmw::BasicString<char>(bm3.text));
+    }
+    void sendBm3(unsigned function,unsigned value) {
+        // Only for cars whose owner chose Bootmod3 in the installer.
+        if(!bm3ui::shown()) return;
+        if(worker_process::finished(bm3Child)) bm3Child=-1;
+        // One request at a time. A map chosen while the entry read runs
+        // follows it; any other press meanwhile is ignored.
+        if(bm3Input>=0 || bm3Child>0) {
+            if(function==bm3ui::MAP && bm3.function==bm3ui::CURRENT_MAP) bm3.queued=value;
+            return;
+        }
+        const uint64_t now=milliseconds();
+        bm3ui::sending(bm3,function,value);
+        int nullfd=open("/dev/null",2), ends[2];
+        if(nullfd>=0 && !pipe(ends)) {
+            // The worker picks its own route: HSFZ first, then MOST; burbles HSFZ only.
+            char option[]="--bm3", mode[16], argument[]={char('0'+value),0};
+            snprintf(mode,sizeof mode,"%s",bm3ui::mode(function));
+            char *args[]={collectorPath,option,mode,argument,0}, *env[]={collectorLibs,0};
+            int descriptors[]={nullfd,ends[1],nullfd};
+            bm3Child=spawn(collectorPath,3,descriptors,0,args,env);
+            close(ends[1]);
+            if(bm3Child>0) { bm3Input=ends[0]; bm3Used=0; bm3Started=now; }
+            else close(ends[0]);
+        }
+        if(nullfd>=0) close(nullfd);
+        if(bm3Input<0) {
+            bm3ui::notStarted(bm3,function);
+            trace_event("SupraLink Bootmod3 worker launch failed\n");
+        }
+        bm3Models();
+        if(dashboardVisible) refresh(now);
+    }
+    // The worker's line ends with its output: the original plugin waits for end of file.
+    void finishBm3() {
+        if(bm3Input>=0) close(bm3Input);
+        bm3Input=-1;
+        while(bm3Used && (bm3Output[bm3Used-1]=='\n' || bm3Output[bm3Used-1]=='\r')) --bm3Used;
+        bm3Output[bm3Used]=0;
+        bm3Used=0;
+        bm3ui::finish(bm3,bm3Output);
+        bm3Models();
+        trace_event(bm3.band==2?"SupraLink Bootmod3 request confirmed\n":"SupraLink Bootmod3 request not confirmed\n");
+        if(dashboardVisible) refresh(milliseconds());
+    }
+    void serviceBm3(uint64_t now) {
+        for(unsigned i=0;bm3Input>=0 && i<4;++i) {
+            pollfd f={bm3Input,1,0};
+            if(poll(&f,1,0)<=0) break;
+            const int n=read(bm3Input,bm3Output+bm3Used,sizeof bm3Output-1-bm3Used);
+            if(n>0) bm3Used+=n;
+            else finishBm3();
+        }
+        // The worker bounds its own MOST waits; this only ends a run that hangs.
+        if(bm3Input>=0 && now-bm3Started>90000) {
+            if(bm3Child>0) kill(bm3Child,15);
+            bm3Used=0;
+            finishBm3();
+        }
+        if(worker_process::finished(bm3Child)) bm3Child=-1;
+        if(bm3Input<0 && bm3Child<=0 && bm3.queued!=bm3ui::None) {
+            const unsigned value=bm3.queued;
+            bm3.queued=bm3ui::None;
+            sendBm3(bm3ui::MAP,value);
+        }
+    }
+    template<unsigned I> bool bm3Action(const bmw::Parcel&) {
+        sendBm3(bm3ui::requests[I].function,bm3ui::requests[I].value);
+        return true;
+    }
+    // Like the original main menu, the page reads the active map when it opens.
+    void bm3Entry() {
+        if(bm3ui::shown() && dashboardVisible && topics.page==pagelist::MHD_PAGE) sendBm3(bm3ui::CURRENT_MAP,0);
+    }
+    bool bm3MenuShown(const bmw::Parcel& p) {
+        bool shown;
+        if(p.readBool(shown) && shown) bm3Models();
+        return true;
+    }
+    // Options > Bootmod3 controls reads the map while it is still unknown.
+    bool bm3MapsShown(const bmw::Parcel& p) {
+        bool shown;
+        if(!p.readBool(shown) || !shown) return true;
+        bm3Models();
+        if(bm3.map==bm3ui::None && !bm3ui::busy(bm3)) sendBm3(bm3ui::CURRENT_MAP,0);
         return true;
     }
     bool mhdMenuShown(const bmw::Parcel& p) {
@@ -813,9 +917,9 @@ public:
               const bmw::Bundle& cfg,const bmw::Bundle& res)
        : PluginApp(d,n,a,b,v,cfg,res),child(-1),input(-1),watcher(0),streamGeneration(0),watching(false),sentPage(0),sentGeneration(0),load(),sentFullLoad(false),newGVisit(false),tireSettings(),focusedTireField(tires::NoField),tireState(0),used(0),pending(),primary(),
          tireChild(-1),tireInput(-1),tireUsed(0),tireRetry(0),tireCompleteAt(0),tirePending(),factory(),visible(false),preferences(),
-         generation(0),images(),pedals(),fuel(milliseconds),acceleration(accelerationChanged,this),meterSince(0),cdsFault(0),retry(0),peak(),data(),boostArcNeedsPublish(true),mhd(mhdui::idle()),mhdChild(-1),mhdInput(-1),mhdUsed(0),mhdStarted(0),mhdClearAt(0),dashboardVisible(false),pageFramePending(false),hideAt(0),dashboardFocused(false),dashboardFocusKnown(false),fullscreenVisible(false),footerLayout(0),returnToOptions(false),
+         generation(0),images(),pedals(),fuel(milliseconds),acceleration(accelerationChanged,this),meterSince(0),cdsFault(0),retry(0),peak(),data(),boostArcNeedsPublish(true),mhd(mhdui::idle()),mhdChild(-1),mhdInput(-1),mhdUsed(0),mhdStarted(0),mhdClearAt(0),bm3(bm3ui::idle()),bm3Child(-1),bm3Input(-1),bm3Used(0),bm3Started(0),dashboardVisible(false),pageFramePending(false),hideAt(0),dashboardFocused(false),dashboardFocusKnown(false),fullscreenVisible(false),footerLayout(0),returnToOptions(false),
          statsSample(),statsView(),statsSerial(0),statsOpenSerial(0),statsBuiltAt(0),statsOpen(false),previous_text(),previous_band() {
-        control[0]=control[1]=-1; topics.watch=&watch; topics.stats=&statsView; topics.mhd=&mhd;
+        control[0]=control[1]=-1; topics.watch=&watch; topics.stats=&statsView; topics.mhd=&mhd; topics.bm3=&bm3;
         focusedLimit=warnings::NoField;
         shiftSettings=shiftpoints::defaults(); focusedShift=shiftpoints::NoField;
     }
@@ -828,6 +932,7 @@ public:
         statsSampler.finalize();
         // A request already on the wire finishes on its own; only its result is dropped.
         if(mhdInput>=0) { close(mhdInput); mhdInput=-1; }
+        if(bm3Input>=0) { close(bm3Input); bm3Input=-1; }
         visible=false; ++generation; stopChild(); stopTires(); reap();
 
         return true;
@@ -891,7 +996,10 @@ public:
             invalidateFrame();
             if(footerFocus.needsFocus(topics.page)) focusPage();
             statsOpen=false;
+            bm3Entry();
         }
+        // As in the original plugin, leaving drops a map that waits for the entry read.
+        if(!shown) bm3.queued=bm3ui::None;
         if(!shown) { dashboardFocusKnown=false; dashboardFocused=false; returnToOptions=false; }
         updateFullscreenWindow();
         uint64_t now=milliseconds();
@@ -964,6 +1072,7 @@ public:
             if(previous==owner || page==owner) setProperty(360+i,3,bmw::Parcel(page==owner));
         }
         if(previous==pagelist::MHD_PAGE || page==pagelist::MHD_PAGE) setTouchBounds(fullscreenVisible);
+        if(page==pagelist::MHD_PAGE) bm3Entry();
         trace_event("SupraLink page changed\n");
     }
     template<unsigned TapAction> bool bodyGesture(const bmw::Parcel& p) {
@@ -1442,8 +1551,20 @@ public:
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::mhdMenuShown>;
         addHandler(3750,11,h);
         mhdModels();
-        // Without the installer's choice the Options row stays out of the list.
+        // Bootmod3 requests from the Options radiobuttons (4560-4572); the
+        // page tiles are the MHD+ tiles (tuningTile).
+#define BM3(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::bm3Action<i> >; addHandler(4560+i,h)
+        BM3(0); BM3(1); BM3(2); BM3(3); BM3(4); BM3(5); BM3(6); BM3(7); BM3(8); BM3(9); BM3(10); BM3(11); BM3(12);
+#undef BM3
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::bm3MapsShown>;
+        addHandler(4510,11,h);
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::bm3MenuShown>;
+        addHandler(4520,11,h); addHandler(4530,11,h); addHandler(4540,11,h);
+        for(unsigned i=1;i<=4;++i) updateModel(4502u+10u*i,bmw::BasicString<char>(""));
+        bm3Models();
+        // Without the installer's choice the Options rows stay out of the list.
         setProperty(3761,3,bmw::Parcel(mhdui::shown()));
+        setProperty(4501,3,bmw::Parcel(bm3ui::shown()));
         // Units submenu visibility (both dashboards) -> refresh the radio indicator.
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::unitsMenuShown>;
         addHandler(3700,11,h);
@@ -1536,7 +1657,7 @@ public:
             if(dashboardVisible && topics.page==G_METER_PAGE) acceleration.connect(*this,now);
             start(now);
         }
-        if(!ready) { schedule(); serviceStats(now); serviceMhd(now); }
+        if(!ready) { schedule(); serviceStats(now); serviceMhd(now); serviceBm3(now); }
         for(unsigned i=0;visible && input>=0 && i<16;++i) {
             pollfd f={input,1,0};
             if(poll(&f,1,0)<=0) break;

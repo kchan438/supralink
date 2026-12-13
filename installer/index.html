@@ -115,7 +115,7 @@ dialog:not([open]){display:none}
 <span id="key-result" role="status"></span>
 </div>
 </details>
-<label>Tuning page<select id="tuning" aria-describedby="tuningHelp"><option value="">None</option><option value="MHD+">MHD+</option></select><small id="tuningHelp">Leave this at None unless your Supra is flashed with MHD. The check selects the page your installed SupraLink already shows.</small></label>
+<label>Tuning page<select id="tuning" aria-describedby="tuningHelp"><option value="">None</option><option value="MHD+">MHD+</option><option value="Bootmod3">Bootmod3</option></select><small id="tuningHelp">Leave this at None unless your Supra is flashed with MHD or Bootmod3. The check selects the page your installed SupraLink already shows.</small></label>
 <div class="actions"><button id="check" type="button" disabled>Check compatibility</button><button id="install" class="primary" type="button" disabled>Install SupraLink</button></div>
 <p class="hash-result" id="hashResult" role="status" hidden><span class="hash-icon" id="hashIcon" aria-hidden="true"></span><span id="match"></span></p>
 <p class="status message" id="vehicleStatus" role="status"></p>
@@ -148,8 +148,9 @@ dialog:not([open]){display:none}
 const $ = id => document.getElementById(id);
 // The text under Tuning page describes the selected choice.
 const tuningHelp = {
-  '': 'Leave this at None unless your Supra is flashed with MHD. The check selects the page your installed SupraLink already shows.',
-  'MHD+': 'For a Supra flashed with MHD: switch maps 1–4, Max Cooling and the exhaust flap from iDrive. Not tested on a car yet. The check selects MHD+ when your installed SupraLink already shows the page.'
+  '': 'Leave this at None unless your Supra is flashed with MHD or Bootmod3. The check selects the page your installed SupraLink already shows.',
+  'MHD+': 'For a Supra flashed with MHD: switch maps 1–4, Max Cooling and the exhaust flap from iDrive. Not tested on a car yet. The check selects MHD+ when your installed SupraLink already shows the page.',
+  'Bootmod3': 'For a Supra flashed with Bootmod3: switch maps 1–4, Active Sound and the exhaust flap from iDrive, and set burbles under Options. Burbles need an ENET connection. Not tested on a car yet. The check selects Bootmod3 when your installed SupraLink already shows the page.'
 };
 function describeTuning() { $('tuningHelp').textContent = tuningHelp[$('tuning').value] || ''; }
 const release = $('release'), dialog = $('operation');

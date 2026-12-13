@@ -2,7 +2,8 @@
 
 The page is for cars with an MHD flash. The Windows installer turns it on
 with the word 1 in the tuning-suite file (tuning_option.h); until then the
-plugin hides the tab and takes the Options row out of the list.
+plugin hides the tab and takes the Options row out of the list. With the
+word 2 the tab serves Bootmod3 instead (bm3_menu.py).
 
 The page adds no touch targets of its own: ID6 handles only 60 dashboard
 components. Its seven tiles (mhd_art.TILES) reuse the seven Overview body

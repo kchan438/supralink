@@ -149,22 +149,25 @@ func TestSupraLinkInstallsNextToBoostDeck(t *testing.T) {
 }
 
 func TestSupraLinkTuningPageFollowsTheInstallerList(t *testing.T) {
-	if !supportsTuning(bundled, "MHD+") {
-		t.Fatal("the bundled dashboard has no MHD+ page")
+	for _, suite := range []string{"MHD+", "Bootmod3"} {
+		if !supportsTuning(bundled, suite) {
+			t.Fatalf("the bundled dashboard has no %s page", suite)
+		}
 	}
-	if supportsTuning(bundled, "Bootmod3") || tuningWord("Bootmod3") != nil {
+	if supportsTuning(bundled, "MG Flasher") || tuningWord("MG Flasher") != nil {
 		t.Fatal("accepted a tuning suite the installer does not offer")
 	}
 	older := fstest.MapFS{"payload/SupraLink/SupraLink.xml": {Data: []byte(`<pluginApps><pluginApp text="SupraLink"/></pluginApps>`)}}
-	if supportsTuning(older, "MHD+") || supportsTuning(fstest.MapFS{}, "MHD+") {
+	mhdOnly := fstest.MapFS{"payload/SupraLink/SupraLink.xml": {Data: []byte(`<button text="MHD+ controls"/>`)}}
+	if supportsTuning(older, "MHD+") || supportsTuning(fstest.MapFS{}, "Bootmod3") || supportsTuning(mhdOnly, "Bootmod3") {
 		t.Fatal("found a tuning page in a dashboard without one")
 	}
-	message := perform(request{Apps: []string{"SupraLink"}, TuningSuite: "MHD+"}, dashboardBuild{source: older}).Message
-	if !strings.Contains(message, "no MHD+ page") {
-		t.Fatalf("installed MHD+ from a release without the page: %q", message)
+	message := perform(request{Apps: []string{"SupraLink"}, TuningSuite: "Bootmod3"}, dashboardBuild{source: mhdOnly}).Message
+	if !strings.Contains(message, "no Bootmod3 page") {
+		t.Fatalf("installed Bootmod3 from a release without the page: %q", message)
 	}
-	message = perform(request{Apps: []string{"SupraLink"}, TuningSuite: "Bootmod3"}, dashboardBuild{source: bundled}).Message
-	if !strings.Contains(message, "Choose None or MHD+") {
+	message = perform(request{Apps: []string{"SupraLink"}, TuningSuite: "MG Flasher"}, dashboardBuild{source: bundled}).Message
+	if !strings.Contains(message, "Choose None, MHD+ or Bootmod3") {
 		t.Fatalf("installed an unknown tuning suite: %q", message)
 	}
 	dir := shellFixtureDir(t)
@@ -175,7 +178,7 @@ func TestSupraLinkTuningPageFollowsTheInstallerList(t *testing.T) {
 	if installedTuning(runner) != "" {
 		t.Fatal("a tuning page was reported before it was installed")
 	}
-	for _, suite := range []string{"MHD+"} {
+	for _, suite := range []string{"MHD+", "Bootmod3"} {
 		chosen := map[string][]byte{tuningSetting: tuningWord(suite)}
 		if _, err := installWithSettings(runner, bundled, "169.254.76.53", panel{1280, 480}, false, nil, chosen, apps[0]); err != nil {
 			t.Fatal(err)
@@ -186,7 +189,7 @@ func TestSupraLinkTuningPageFollowsTheInstallerList(t *testing.T) {
 			t.Fatalf("read back %q after installing %s", got, suite)
 		}
 	}
-	if !bytes.Equal(tuningWord("MHD+"), []byte{1, 0, 0, 0}) {
+	if !bytes.Equal(tuningWord("MHD+"), []byte{1, 0, 0, 0}) || !bytes.Equal(tuningWord("Bootmod3"), []byte{2, 0, 0, 0}) {
 		t.Fatal("the tuning words no longer match native/supralink/tuning_option.h")
 	}
 	// The list decides on every install: None removes the page.
@@ -197,7 +200,7 @@ func TestSupraLinkTuningPageFollowsTheInstallerList(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(slot, tuningSetting)); !os.IsNotExist(err) || installedTuning(runner) != "" {
 		t.Fatalf("the tuning page stayed after an install with None: %v", err)
 	}
-	for _, word := range [][]byte{{0, 0, 0, 0}, {2, 0, 0, 0}, {1, 0, 0, 0, 0}} {
+	for _, word := range [][]byte{{0, 0, 0, 0}, {3, 0, 0, 0}, {1, 0, 0, 0, 0}} {
 		if err := os.WriteFile(filepath.Join(slot, tuningSetting), word, 0644); err != nil {
 			t.Fatal(err)
 		}

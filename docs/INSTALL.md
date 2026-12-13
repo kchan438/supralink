@@ -82,7 +82,7 @@ Leave **Connection settings** as they are. The installer finds the head unit on 
 
 ### 4. Install
 
-1. If your Supra is flashed with MHD, pick **MHD+** under **Tuning page**. It adds a page for maps 1–4, Max Cooling and the exhaust flap. Leave it at **None** otherwise. The check selects the page the installed SupraLink already shows, and an install with **None** removes it. The page is not tested on a car with SupraLink yet.
+1. If your Supra is flashed with MHD or Bootmod3, pick that tool under **Tuning page**. **MHD+** adds a page for maps 1–4, Max Cooling and the exhaust flap. **Bootmod3** adds a page for maps 1–4 with the active map read back, Active Sound and the exhaust flap, and burbles under **Options → Bootmod3 controls**. Leave it at **None** otherwise. The check selects the page the installed SupraLink already shows, and an install with **None** removes it. Neither page is tested on a car with SupraLink yet.
 2. Choose **Install SupraLink** and confirm.
 3. Enter the head unit password from your SSH tool, or leave the field empty to sign in with a key loaded in this PC's SSH agent. **Connection settings → Check this PC for a saved key** shows whether the PC has one.
 4. Watch the steps: staging, backup, publishing and file verification. Keep iDrive awake until the installer reports success.

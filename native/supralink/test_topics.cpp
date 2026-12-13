@@ -641,6 +641,51 @@ static void checkMhdPage() {
     assert(display.render(data,false,1400));
     assert(count_band(display,41,300,510,26,3)>50 && count_band(display,41,328,510,26,3)>50);
 }
+// The Bootmod3 page on the MHD+ tab: its own backplate and footer title, the
+// map the DME reports in green, a request in flight in amber, the Active Sound
+// and flap states, and a status line that wraps when it is long.
+static void checkBm3Page() {
+    static topics::DashboardScreen display;
+    snapshot data={};
+    bm3ui::View view=bm3ui::idle();
+    tuning::setting()=tuning::Bootmod3;
+    display.list=pagelist::MHD;
+    display.bm3=&view;
+    display.select(pagelist::MHD_PAGE,1000);
+    assert(display.footerImage()==52040u);
+    display.list=pagelist::MHD|pagelist::STATS;
+    assert(display.footerImage()==52041u);
+    display.select(1,1000);
+    assert(display.footerImage()==52031u);
+    display.select(pagelist::MHD_PAGE,1000);
+    display.list=pagelist::MHD;
+    assert(display.render(data,false,1000));
+    assert(!display.render(data,false,1001));
+    const topics::mhd::Box& map2=topics::mhd::tiles[1];
+    const topics::mhd::Box& map3=topics::mhd::tiles[2];
+    const topics::mhd::Box& open=topics::mhd::tiles[5];
+    assert(!count_band(display,map2.x,map2.y,map2.w,map2.h,2) && !count_band(display,map2.x,map2.y,map2.w,map2.h,3));
+    bm3ui::sending(view,bm3ui::MAP,3);
+    assert(display.render(data,false,1100));
+    assert(count_band(display,map3.x,map3.y,map3.w,map3.h,3)>100);   // amber ring and tag while sending
+    bm3ui::finish(view,"Map 3 verified by DME readback.");
+    bm3ui::sending(view,bm3ui::FLAP,1);
+    assert(display.render(data,false,1200));
+    assert(count_band(display,map3.x,map3.y,map3.w,map3.h,2)>1000);  // map 3 reported: green
+    assert(count_band(display,open.x,open.y,open.w,open.h,3)>100);   // flap open on the wire: amber
+    bm3ui::finish(view,"This Bootmod3 CustomROM is outside the supported profile list.");
+    assert(display.render(data,false,1300));
+    // The long line wraps onto a second line below the first.
+    assert(count_band(display,topics::mhd::StatusX,topics::mhd::StatusY+topics::mhd::LineGap,
+                      topics::mhd::StatusWidth,26,3)>40);
+    view.sound=1; view.flap=2;
+    assert(display.render(data,false,1400));
+    capture("host-bm3.png",display.encode(),display);
+    // MHD+ again: the MHD+ backplate and painter, and its footer.
+    tuning::setting()=tuning::Mhd;
+    assert(display.footerImage()==52025u);
+    tuning::setting()=tuning::None;
+}
 // Options > Peak markers: a pointer at the drive peak of every bar, gone with
 // the option off while the drive peak values stay. Oil pressure marks the
 // pressure of the lowest margin.
@@ -918,6 +963,7 @@ int main() {
     check_peaks_and_markers();
     check_stats_page();
     checkMhdPage();
+    checkBm3Page();
     check_peak_markers();
     check_peaks_clear_of_stale();
     check_ignition_table();

@@ -20,7 +20,8 @@ from value_menu import add_value_checkbox
 from stats_menu import add_stats_option, add_stats_tab
 from swipe_widget import WIDGET_NAME, write_widget_db
 from mhd_menu import add_mhd_controls, add_mhd_tab
-from stats_footer import SETS as FOOTER_SETS
+from bm3_menu import add_bm3_controls
+from stats_footer import BM3_SETS, SETS as FOOTER_SETS, PAGES as BASE_PAGES
 W, H = 1172, 400
 BG, PANEL, EDGE, TRACK = "#000000", "#010303", "#175363", "#0D252D"
 
@@ -237,6 +238,9 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
         for stem,first,extras in FOOTER_SETS:
             for i in range(len(TAB_ACTIONS)+len(extras)):
                 z.write(ART/f"{stem}-{i}.png",f"{first+i}.png")
+        # Bootmod3 on the MHD+ tab: its page's own title (page_list.h BM3_FOOTER).
+        for stem,image,_ in BM3_SETS:
+            z.write(ART/f"{stem}-{BASE_PAGES}.png",f"{image}.png")
     ET.SubElement(models,"raImageModel",id="151")
     component("image",281,0,400,W,46,model="151")
     # The native CID routes drags through the RHMI scene in both display modes.
@@ -287,6 +291,7 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
     add_display_options(app)
     add_stats_option(app)
     add_mhd_controls(app)
+    add_bm3_controls(app)
     if len(components) > 60:
         raise ValueError(f"ID6 handles only 60 dashboard components, not {len(components)}")
     order_options(app)

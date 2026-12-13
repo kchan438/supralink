@@ -2,15 +2,17 @@
 #define SUPRALINK_PAGE_LIST_H
 #include "dashboard.h"
 
-// The footer's page list: the five dashboard pages, then MHD+ when the
-// installer turned it on (tuning_option.h) and Head unit stats when Options
-// shows it. Page numbers are fixed: button 350+page, focus event 2500+page
+// The footer's page list: the five dashboard pages, then the tuning page
+// (MHD+ or Bootmod3) when the installer turned it on (tuning_option.h) and
+// Head unit stats when Options shows it. MHD_PAGE and the MHD list bit stand
+// for the tuning page with either suite. Page numbers are fixed: button 350+page, focus event 2500+page
 // and rotary selection 2480+page belong to a page wherever its tab sits.
 namespace pagelist {
 enum { MHD_PAGE=::MHD_PAGE, STATS_PAGE=MHD_PAGE+1, MAX_TABS=STATS_PAGE+1, BASE_TABS=LAST_PAGE+1 };
 // The optional pages a list holds. The value also numbers the footer image
-// set: 52000+10*list+slot (resources.py, stats_footer.py).
-enum { STATS=1, MHD=2, LISTS=4 };
+// set: 52000+10*list+slot (resources.py, stats_footer.py). Bootmod3 replaces
+// the tuning page's own image: BM3_FOOTER for six tabs, BM3_FOOTER+1 for seven.
+enum { STATS=1, MHD=2, LISTS=4, BM3_FOOTER=52040 };
 inline unsigned list(bool mhd,bool stats) { return (stats?unsigned(STATS):0u)|(mhd?unsigned(MHD):0u); }
 inline bool shown(int page,unsigned list) {
     return page>=0 && (page<=LAST_PAGE || (page==MHD_PAGE && (list&MHD)) || (page==STATS_PAGE && (list&STATS)));

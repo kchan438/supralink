@@ -13,6 +13,8 @@ int fputs(const char*,FILE*),fclose(FILE*),fprintf(FILE*,const char*,...),vfprin
 extern FILE _Stdout;
 #define stdout (&_Stdout)
 int printf(const char*,...),puts(const char*),fflush(FILE*),dup2(int,int);
+/* For iDriveDeck's Bootmod3 Suite worker (bootmod3_suite_worker.c). */
+int isalnum(int);
 unsigned long strtoul(const char*,char**,int);
 void exit(int);
 void *memcpy(void*,const void*,size_t),*memset(void*,int,size_t),*memchr(const void*,int,size_t);

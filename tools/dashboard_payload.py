@@ -67,6 +67,7 @@ def required_dashboard_images(layout):
         (51900, 5), (52000, 5),    # tire colors and selected footer tab
         (52010, 6),                # footer tabs with Head unit stats shown
         (52020, 6), (52030, 7),    # with MHD+, and with MHD+ and Head unit stats
+        (52040, 2),                # the Bootmod3 page's own footer, six and seven tabs
         (53000, 299), (53300, 299),  # pedal bars
     )
     ids = {5100, 5101}            # imperial and metric Overview faces
@@ -126,6 +127,12 @@ def validate_dashboard_menu(layout):
     if (mhd is None or mhd.get("action") != "58" or app.find("actions/raAction[@id='58']") is None
             or row is None or app.find("hmiStates/hmiState[@id='3750'][@parentId='100']") is None):
         raise ValueError("Expected the MHD+ tab and the MHD+ controls in dashboard Options")
+    # bm3_menu.py: Bootmod3 on the same tab, with its Options row and the maps state.
+    bm3 = dashboard.find("optionComponents/button[@text='Bootmod3 controls']")
+    if (bm3 is None or bm3.get("id") != "4501"
+            or app.find("actions/hmiAction[@id='4500'][@target='4510']") is None
+            or app.find("hmiStates/hmiState[@id='4510'][@parentId='100']") is None):
+        raise ValueError("Expected the Bootmod3 controls in dashboard Options")
     if len(list(dashboard.find("components"))) > 60:
         raise ValueError("The SupraLink dashboard holds more than 60 components")
 

@@ -7,6 +7,8 @@ and Head unit stats with its chip, which Options > Developers options > Show
 head unit stats selects. It writes artwork/footer6-{0..5}.png (Head unit
 stats, images 52010-52015), footer6m-{0..5}.png (MHD+, 52020-52025) and
 footer7-{0..6}.png (both, 52030-52036); topic_screen.h footerImage picks one.
+Bootmod3 shares the MHD+ tab and icon; footer6b-5.png (52040) and
+footer7b-5.png (52041) give its own page the title Bootmod3.
 
 Usage (Python with Pillow):  python3 stats_footer.py [--fonts DIR]
 """
@@ -71,21 +73,25 @@ EXTRAS = {"mhd": ("MHD+", mhd_icon), "stats": (TITLE, stats_icon)}
 # The footer sets beside footer-{0..4}: file stem, first image (52000+10*list)
 # and the optional pages the list holds.
 SETS = (("footer6", 52010, ("stats",)), ("footer6m", 52020, ("mhd",)), ("footer7", 52030, ("mhd", "stats")))
+# Bootmod3 on the MHD+ tab (tuning_option.h): only the title of the tuning
+# page's own image differs. File stem, image (page_list.h BM3_FOOTER) and list.
+BM3_TITLE = "Bootmod3"
+BM3_SETS = (("footer6b", 52040, ("mhd",)), ("footer7b", 52041, ("mhd", "stats")))
 
 
-def draw_set(old, fonts, stem, extras):
+def draw_set(old, fonts, stem, extras, titles=None, pages=None):
     bold = ImageFont.truetype(str(fonts / "segoeuib.ttf"), 19)
     regular = ImageFont.truetype(str(fonts / "segoeui.ttf"), 17)
     tabs = PAGES + len(extras)
     written = []
-    for page in range(tabs):
+    for page in range(tabs) if pages is None else pages:
         footer = Image.new("RGBA", (WIDTH, HEIGHT), BAR)
         ImageDraw.Draw(footer).line((0, 0, WIDTH - 1, 0), fill=RULE)
         if page < PAGES:
             footer.paste(old[page].crop((0, 1, TITLE_RIGHT, HEIGHT)), (0, 1))
         else:
             # Offsets measured against the Qt-rendered titles of the other pages.
-            title = EXTRAS[extras[page - PAGES]][0]
+            title = (titles or {}).get(extras[page - PAGES], EXTRAS[extras[page - PAGES]][0])
             ImageDraw.Draw(footer).text((5.5, 25), title, font=bold, fill=TITLE_INK, anchor="lm")
         for tab in range(PAGES):
             # The tab as it looks selected on its own page, idle on another.
@@ -115,6 +121,8 @@ def draw(fonts):
     written = []
     for stem, _, extras in SETS:
         written += draw_set(old, fonts, stem, extras)
+    for stem, _, extras in BM3_SETS:
+        written += draw_set(old, fonts, stem, extras, {"mhd": BM3_TITLE}, (PAGES,))
     return written
 
 
