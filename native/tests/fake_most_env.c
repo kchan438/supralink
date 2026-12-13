@@ -6,7 +6,11 @@
  * "up" also answers iDriveDeck's Bootmod3 requests for CustomROM 011000; "bm3-unknown" reports a ROM
  * outside the profile list (both as in iDriveDeck's fake_most_env.c).
  * ID6_FAKE_MOST_DELAY_MS (0-2000) slows each reply and the close by that much.
- * Each bind prints a marker the tests look for. */
+ * ID6_FAKE_MOST_GROUPS adds the multi-DID replies of the dashboard groups and cylinders 2-6 alone. "busy"
+ * refuses the Overview group once with 7F 22 21, "refuse-ignition" refuses the six-angle group with
+ * 7F 22 31, "ignore-ignition" never answers it, and "retard" reports cylinder 3 at 1.0 degree in the
+ * six-angle group only.
+ * Each bind prints a marker the tests look for; the exit line counts the six-angle group requests. */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
 #include <stdlib.h>
@@ -15,11 +19,13 @@
 #include "fake_dme.h"
 
 int fake_most_binds;   /* most_fake_bind calls in this process */
+#define IGNITION_GROUP "224A494A4A4A4C4A4D4A4E4A4F"
 
 static void report(void)
 {
     fprintf(stderr, "FAKE-MOST exit unregister_target=%d unregister_client=%d free=%d\n",
             fake_dsi_req_count(0x05), fake_dsi_req_count(0x10), fake_free_calls);
+    fprintf(stderr, "FAKE-MOST ignition groups=%d\n", fake_dme_count(IGNITION_GROUP));
 }
 
 /* 59 02, the status mask, 127 codes of four bytes, then padding to n bytes. */
@@ -79,12 +85,20 @@ int most_fake_bind(void)
         static const uint8_t rail[] = {0x62,0x56,0x58,0x13,0x87,0x56,0xc1,0x15,0x8c};
         static const uint8_t ignition[] = {0x62,0x4a,0x49,0,0x66,0x4a,0x4a,0,0x68,
             0x4a,0x4c,0,0x6a,0x4a,0x4d,0,0x6c,0x4a,0x4e,0,0x6e,0x4a,0x4f,0,0x70};
-        if (!strcmp(getenv("ID6_FAKE_MOST_GROUPS"), "busy"))
+        const char *groups = getenv("ID6_FAKE_MOST_GROUPS");
+        uint8_t six[sizeof ignition];
+        memcpy(six, ignition, sizeof six);
+        if (!strcmp(groups, "retard")) six[12] = 0x0a;
+        if (!strcmp(groups, "busy"))
             fake_dme_refuse("22420548074436", 0x21, 1);
+        if (!strcmp(groups, "refuse-ignition"))
+            fake_dme_refuse(IGNITION_GROUP, 0x31, 0);
+        if (!strcmp(groups, "ignore-ignition"))
+            fake_dme_ignore(IGNITION_GROUP);
         fake_dme_raw("22420548074436", overview, sizeof overview);
         fake_dme_raw("2248074436", oil, sizeof oil);
         fake_dme_raw("22565856C1", rail, sizeof rail);
-        fake_dme_raw("224A494A4A4A4C4A4D4A4E4A4F", ignition, sizeof ignition);
+        fake_dme_raw(IGNITION_GROUP, six, sizeof six);
         /* Cylinder 1 already has a single reply. Offer both paths for 2-6. */
         for (i = 5; i < sizeof ignition; i += 4)
             fake_dme_plain((ignition[i] << 8) | ignition[i+1], ignition+i+2, 2);

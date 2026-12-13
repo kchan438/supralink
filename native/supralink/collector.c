@@ -245,6 +245,11 @@ static int collect(struct diag_link *link,struct enet_target target,int parent,s
     struct ignition_sweep ignition={0};
     unsigned next_cylinder=CYL1;
     uint64_t sweep_finished=0;
+    /* MOST Ignition: individual cylinder reads since one last completed a
+     * comparison, and the clock of the grouped comparison read. */
+    unsigned serial_misses=0, comparison_ms=0;
+    uint64_t comparison_due=0;
+    int comparison_followup=0;
     uint64_t single_cost[CHANNELS]={0};
     uint64_t single_values=0, rail_singles=0;
     uint64_t primed=0,carried=0;
@@ -283,6 +288,8 @@ static int collect(struct diag_link *link,struct enet_target target,int parent,s
                 if(subscription->full_load && !was) {
                     const uint64_t soon=now+watch_sweep_interval(1,sweep_ms);
                     if(watch_sweep_due>soon) watch_sweep_due=soon;
+                    const uint64_t compare=now+comparison_group_interval(1,comparison_ms);
+                    if(comparison_due>compare) comparison_due=compare;
                 }
             } else if(got==1 && selected<=G_METER_PAGE) {
                 /* A repeated G-meter selection can represent a new visit after
@@ -299,6 +306,9 @@ static int collect(struct diag_link *link,struct enet_target target,int parent,s
                 ignition.seen=0;
                 next_cylinder=CYL1;
                 sweep_finished=0;
+                serial_misses=0;
+                comparison_due=0;
+                comparison_followup=0;
                 primed=rail_singles=0;
                 deferred=0;
                 slow_groups=0;
@@ -489,24 +499,73 @@ static int collect(struct diag_link *link,struct enet_target target,int parent,s
                 cylinder_turn=1;
             }
         }
+        /* MOST streams the angles one by one. Once two sweeps in a row have
+         * missed the comparison window, a grouped read of all six on its own
+         * clock supplies the comparison: one reply carries the six angles
+         * from one moment, however long the tunnel takes. A temporary failure
+         * waits for the next visit; a refused or malformed group, or a first
+         * one that times out, leaves this transport to individual sweeps. */
+        const uint64_t cylinders=fast_group(IGNITION_PAGE);
+        const int comparison_group=on_most && sample.page==IGNITION_PAGE && serial_misses>=12 &&
+                                   !deferred && !(*disabled_groups & page_bit);
+        if(comparison_group && comparison_due<earliest) earliest=comparison_due;
+        const int comparison_turn=comparison_group && now>=comparison_due;
         const int continuing=watch_follow>=0 || watch_cylinder;
         const int visible_sweep=sample.page==IGNITION_PAGE && !grouped && next_cylinder!=CYL1;
         const int idle=!best && visible_due>=now+(on_most ? 20 : watch_cost);
         /* Overview with separate reads already shares its third turn
          * between all other gauges on HSFZ. MOST protects due turns above. */
         const int lend=now>=busy_lend_at && (on_most || sample.page!=0 || grouped);
-        const int spare=background>=0 && !reserved_selected && !visible_sweep &&
+        const int spare=background>=0 && !reserved_selected && !visible_sweep && !comparison_turn &&
             (continuing || idle || lend || cylinder_turn);
         if(spare && !continuing && !idle && !cylinder_turn) busy_lend_at=now+busy_lend_ms;
-        if(!spare && !best) {
+        if(!spare && !best && !comparison_turn) {
             /* A due watch read that does not fit waits for the visible read. */
             const uint64_t until=background>=0 ? visible_due : earliest;
             const unsigned wait=until>now ? (unsigned)(until-now) : 0;
             poll(NULL,0,wait<20?(int)wait:20);
             continue;
         }
-        uint64_t read_channels=spare || chassis ? 0 : BIT(channels[selected].channel);
-        if(spare) {
+        uint64_t read_channels=spare || chassis || comparison_turn ? 0 : BIT(channels[selected].channel);
+        if(comparison_turn) {
+            int result=read_fast_group(link,cylinders,cylinders,&sample,last,now);
+            if(result==GROUP_TEMPORARY) {
+                /* A busy route says nothing about group support, but a
+                 * tunnel that lets its first group time out may drop them:
+                 * one stall per session is enough. */
+                if(link->request_timed_out && !(confirmed_groups & page_bit)) *disabled_groups |= page_bit;
+                else deferred=1;
+                continue;
+            }
+            if(result<=0) {
+                if(result==0 || !(confirmed_groups & page_bit)) *disabled_groups |= page_bit;
+                if(result<0) goto link_lost;
+                continue;
+            }
+            confirmed_groups |= page_bit;
+            read_channels=cylinders;
+            const uint64_t completed=bd_mono_ms();
+            comparison_ms=(unsigned)(completed-now);
+            const unsigned interval=comparison_group_interval(subscription->full_load,comparison_ms);
+            /* The 125 ms window bounds the skew of a serial sweep. The six
+             * grouped angles share one timestamp and stay current until the
+             * next group is safely due. */
+            int compared=0;
+            ignition.seen=0;
+            if((sample.valid & cylinders)==cylinders) {
+                for(unsigned ch=CYL1;ch<=CYL6;++ch)
+                    compared=record_cylinder(&ignition,&sample,ch,completed);
+                if(compared) sample.ignition.hold=2*interval;
+            } else sample.ignition.time=0;
+            /* A large deviation counts only when the next reply repeats it. */
+            if(compared && ignition.candidates && !comparison_followup) {
+                comparison_followup=1;
+                comparison_due=completed;
+            } else {
+                comparison_followup=0;
+                comparison_due=now+interval;
+            }
+        } else if(spare) {
             const struct scalar *r=channels+background;
             int swept=0;
             read_channels=BIT(r->channel);
@@ -674,7 +733,8 @@ static int collect(struct diag_link *link,struct enet_target target,int parent,s
                     rail_singles &= ~(read_channels & ~sample.valid);
                 }
                 if(r->channel>=CYL1 && r->channel<=CYL6) {
-                    record_cylinder(&ignition,&sample,r->channel,bd_mono_ms());
+                    if(record_cylinder(&ignition,&sample,r->channel,bd_mono_ms())) serial_misses=0;
+                    else if(serial_misses<12) ++serial_misses;
                     next_cylinder=r->channel==CYL6 ? CYL1 : r->channel+1;
                     if(r->channel==CYL6) sweep_finished=bd_mono_ms();
                 }

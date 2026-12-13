@@ -188,6 +188,27 @@ static void check_common_timing_ramp() {
         assert(screen.color(simultaneous,topics::IGN_FIRE_ANGLE_CYL_6)==(pass==0?1:4));
     }
 }
+// A grouped MOST reply: six angles with one timestamp and the hold the
+// collector gives it until its next group is due.
+static void check_grouped_comparison_hold() {
+    snapshot s={};
+    ignition_sweep sweep={};
+    for(unsigned i=0;i<6;++i) put(&s,CYL1+i,i==2?1.0:10.2+.2*i);
+    int compared=0;
+    for(unsigned i=0;i<6;++i) compared=record_cylinder(&sweep,&s,CYL1+i,5000);
+    assert(compared && s.ignition.time==5000 && s.ignition.hold==0);
+    // Without a confirming reply the outlier is not comparable yet.
+    assert(s.ignition.comparable==(63u&~4u) && sweep.candidates==4u);
+    s.ignition.hold=2000;
+    assert(comparable_cylinders(&s,6900)==(63u&~4u) && !comparable_cylinders(&s,7001));
+    // The next reply repeats it while the first is still current, however far
+    // apart: a 250 ms window would have expired.
+    for(unsigned i=0;i<6;++i) compared=record_cylinder(&sweep,&s,CYL1+i,6000);
+    assert(compared && s.ignition.comparable==63u && s.ignition.hold==0);
+    assert(s.ignition.deviation[2]<-9.5 && s.ignition.deviation[2]>-9.7);
+    // A serial or HSFZ comparison keeps the 250 ms window.
+    assert(comparable_cylinders(&s,6250) && !comparable_cylinders(&s,6251));
+}
 static void check_metric_pressure() {
     static topics::Screen display;
     snapshot s={};
@@ -1009,6 +1030,7 @@ int main() {
     check_peaks_clear_of_stale();
     check_ignition_table();
     check_common_timing_ramp();
+    check_grouped_comparison_hold();
     snapshot s={};
     put(&s,PRESSURE,70); put(&s,::RPM,5977); put(&s,OIL,105);
     put(&s,COOLANT,(201.-32)/1.8); put(&s,RADIATOR,(186.-32)/1.8);

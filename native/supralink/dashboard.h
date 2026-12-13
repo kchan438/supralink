@@ -3,7 +3,7 @@
 #include <stdint.h>
 
 /* Bump whenever the collector/plugin pipe record layout changes. */
-#define SUPRALINK_SNAPSHOT_ABI "SupraLink snapshot ABI: 9"
+#define SUPRALINK_SNAPSHOT_ABI "SupraLink snapshot ABI: 10"
 
 enum channel { BOOST, RPM, PEDAL, BRAKE, AFR, INTAKE, OUTSIDE, OIL, COOLANT, TRANS,
                FL_P, FL_T, FR_P, FR_T, RL_P, RL_T, RR_P, RR_T,
@@ -63,10 +63,21 @@ static inline unsigned watch_sweep_interval(int full_load,unsigned sweep_ms) {
     if(!full_load) return normal;
     return spaced<fastest ? fastest : spaced>normal ? normal : spaced;
 }
+/* On MOST the visible Ignition page streams the angles individually. Where
+ * that sweep misses the comparison window, a grouped reply on this clock
+ * supplies the comparison: the same one second and 250 ms at full load as the
+ * watch sweep, but never more than a fifth of the link time. */
+static inline unsigned comparison_group_interval(int full_load,unsigned group_ms) {
+    const unsigned spaced=5*group_ms, normal=spaced>watch_interval(CYL1) ? spaced : watch_interval(CYL1);
+    if(!full_load) return normal;
+    return spaced<FULL_LOAD_SWEEP_MS ? (unsigned)FULL_LOAD_SWEEP_MS : spaced;
+}
 /* Comparisons are derived from one complete cylinder sweep. Raw angles in
- * value[] continue to update on each individual reply. */
+ * value[] continue to update on each individual reply. hold is how long the
+ * comparison stays current in ms; 0 means IGNITION_MAX_AGE_MS. */
 struct ignition_comparison {
-    uint64_t time, comparable;
+    uint64_t time;
+    uint32_t comparable, hold;
     double median, deviation[6];
 };
 /* The Cooling probe keeps the bytes following the echoed DID. Length is the

@@ -29,6 +29,7 @@ static struct {
     int n_refuse;
     struct { char prefix[HEX_MAX]; uint8_t reply[REPLY_MAX]; size_t n; } raw[MAX_RAW];
     int n_raw;
+    char ignore[HEX_MAX];
     int silent_from, silent_n, tunnel_refused, drop_at, pending, hold_ms;
     uint8_t slot[REQ_MAX];
     size_t slot_n;
@@ -229,7 +230,8 @@ static void answer(const uint8_t *rq, size_t n, int seq)
     pthread_mutex_lock(&g_mu);
     drop = g.drop_at && seq >= g.drop_at;
     if (drop) g.drop_at = 0;
-    silent = g.silent_from > 0 && seq >= g.silent_from && (g.silent_n < 0 || seq < g.silent_from + g.silent_n);
+    silent = (g.silent_from > 0 && seq >= g.silent_from && (g.silent_n < 0 || seq < g.silent_from + g.silent_n)) ||
+             (g.ignore[0] && starts_with(hex, g.ignore));
     refused = g.tunnel_refused > 0 && seq >= g.tunnel_refused;
     pend = g.pending;
     hold = g.hold_ms;
@@ -360,6 +362,13 @@ void fake_dme_refuse(const char *hex_prefix, uint8_t nrc, int times)
         g.refuse[g.n_refuse].left = times == 0 ? -1 : times;
         g.n_refuse++;
     }
+    pthread_mutex_unlock(&g_mu);
+}
+
+void fake_dme_ignore(const char *hex_prefix)
+{
+    pthread_mutex_lock(&g_mu);
+    snprintf(g.ignore, HEX_MAX, "%s", hex_prefix);
     pthread_mutex_unlock(&g_mu);
 }
 
