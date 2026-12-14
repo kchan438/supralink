@@ -28,10 +28,27 @@ inline int clamp(int value, int low, int high) {
     return value < low ? low : value > high ? high : value;
 }
 
+// The settings keep whole degrees F and tenths of a PSI. With Options > Units
+// set to Metric the menu shows and turns whole degrees C and 0.05 bar steps.
+inline int roundHalf(double v) { return int(v<0?v-.5:v+.5); }
+inline int celsiusFromF(int f) { return roundHalf((f-32)/1.8); }
+inline int fFromCelsius(int c) { return roundHalf(c*1.8+32); }
+inline int centibarFromPsi10(int psi10) { return roundHalf(psi10/1.450377); }
+inline int psi10FromCentibar(int centibar) { return roundHalf(centibar*1.450377); }
+inline int shownTemperature(int f,bool metric) { return metric?celsiusFromF(f):f; }
+// "2.35 bar" or "34.1 PSI" without the unit.
+inline void pressureText(char *out,unsigned size,int psi10,bool metric) {
+    if(metric) {
+        const int cb=centibarFromPsi10(psi10);
+        snprintf(out,size,"%d.%02d",cb/100,cb%100);
+    } else snprintf(out,size,"%d.%d",psi10/10,psi10%10);
+}
+
 // Native RHMI labels use a narrow column and read BasicString<char> as
 // single-byte text. Keep each complete summary on one line, including units.
-inline void temperatureSummary(char *out,unsigned size,const Settings& s) {
-    snprintf(out,size,"Cold <%d  Warm %d+  Hot %d+ F",s.warmF,s.warmF,s.hotF);
+inline void temperatureSummary(char *out,unsigned size,const Settings& s,bool metric=false) {
+    const int warm=shownTemperature(s.warmF,metric), hot=shownTemperature(s.hotF,metric);
+    snprintf(out,size,"Cold <%d  Warm %d+  Hot %d+ %s",warm,warm,hot,metric?"C":"F");
 }
 
 // raGaugeModel values use whole degrees F or tenths of a PSI. An unset pressure
@@ -60,29 +77,33 @@ public:
     }
 };
 
-inline void pressureSummary(char *out,unsigned size,const Settings& s,unsigned axle,Field focus=NoField) {
+inline void pressureSummary(char *out,unsigned size,const Settings& s,unsigned axle,Field focus=NoField,
+                            bool metric=false) {
+    const char *unit=metric?"bar":"PSI";
     if(s.mode==Off || axle>1) {
         snprintf(out,size,"Pressure coloring: Off");
         return;
     }
     const Range& r=s.ranges[s.mode-1][axle];
     if(focus>=FrontLow && focus<=RearHigh && axleFor(focus)==axle && !(isLow(focus)?r.low:r.high)) {
-        int cursor=gaugeValue(s,focus);
-        snprintf(out,size,"%s: %s %d.%d PSI (unset)",modeName(s.mode),isLow(focus)?"Low":"High",
-                 cursor/10,cursor%10);
+        char cursor[16];
+        pressureText(cursor,sizeof cursor,gaugeValue(s,focus),metric);
+        snprintf(out,size,"%s: %s %s %s (unset)",modeName(s.mode),isLow(focus)?"Low":"High",cursor,unit);
         return;
     }
     if(!r.low && !r.high) {
         // Initial automatic focus does not always carry a component event.
-        snprintf(out,size,"%s PSI: unset (dial 30.0)",modeName(s.mode));
+        char cursor[16];
+        pressureText(cursor,sizeof cursor,300,metric);
+        snprintf(out,size,"%s %s: unset (dial %s)",modeName(s.mode),unit,cursor);
         return;
     }
-    char low[24], high[24];
-    int lowDial=gaugeValue(s,axle==0?FrontLow:RearLow);
-    int highDial=gaugeValue(s,axle==0?FrontHigh:RearHigh);
-    snprintf(low,sizeof low,r.low?"%d.%d":"-- (%d.%d)",lowDial/10,lowDial%10);
-    snprintf(high,sizeof high,r.high?"%d.%d":"-- (%d.%d)",highDial/10,highDial%10);
-    snprintf(out,size,"%s PSI: %s to %s",modeName(s.mode),low,high);
+    char lowDial[16], highDial[16], low[24], high[24];
+    pressureText(lowDial,sizeof lowDial,gaugeValue(s,axle==0?FrontLow:RearLow),metric);
+    pressureText(highDial,sizeof highDial,gaugeValue(s,axle==0?FrontHigh:RearHigh),metric);
+    snprintf(low,sizeof low,r.low?"%s":"-- (%s)",lowDial);
+    snprintf(high,sizeof high,r.high?"%s":"-- (%s)",highDial);
+    snprintf(out,size,"%s %s: %s to %s",modeName(s.mode),unit,low,high);
 }
 
 inline bool commit(const char *path, Settings& current, const Settings& candidate) {
@@ -112,10 +133,16 @@ public:
         active = field;
         return true;
     }
-    bool rotate(const Settings& settings,Field field,int detents) {
+    // One detent is one displayed step: 1 degree F or C, 0.1 PSI or 0.05 bar.
+    bool rotate(const Settings& settings,Field field,int detents,bool metric=false) {
         if(!detents) return true;
         int from=active==field?tentative:gaugeValue(settings,field);
-        return turn(settings,field,from+detents);
+        if(!metric) return turn(settings,field,from+detents);
+        if(field==WarmStart || field==HotStart)
+            return turn(settings,field,fFromCelsius(celsiusFromF(from)+detents));
+        // Snap to the 0.05 bar grid first, so every value it shows is a step.
+        const int grid=roundHalf(centibarFromPsi10(from)/5.)*5;
+        return turn(settings,field,psi10FromCentibar(grid+5*detents));
     }
     Settings preview(const Settings& current) const {
         Settings result = current;
