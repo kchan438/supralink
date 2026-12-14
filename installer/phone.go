@@ -19,7 +19,8 @@ import (
 // onPhone is true in the Android app. A phone reaches the head unit over
 // Ethernet tethering, an ENET adapter or Wi-Fi, never through the diagnostic
 // gateway. Like an install over MHD Wi-Fi, it finds the head unit by its SSH
-// port and skips the gateway check; the dashboard reads over MOST first.
+// port. When the car's gateway answers the phone, as on an ENET adapter, it
+// checks the gateway as a laptop does; otherwise it skips the check.
 var onPhone = runtime.GOOS == "android"
 
 // phoneLink is an IPv4 address of one of the phone's network interfaces.
@@ -117,15 +118,64 @@ func answersSSH(candidates []endpoint, limit time.Duration) []endpoint {
 	return found
 }
 
-func findHeadOnPhone(gateway string) (endpoint, error) {
+// broadcastAddress is where a phone sends the vehicle identification request:
+// 169.254.255.255 on a link-local address, as the laptop does, otherwise the
+// broadcast address of the interface's network.
+func broadcastAddress(local netip.Prefix) net.IP {
+	if local.Addr().IsLinkLocalUnicast() {
+		return net.IPv4(169, 254, 255, 255)
+	}
+	octets := local.Masked().Addr().As4()
+	host := uint32(1)<<(32-local.Bits()) - 1
+	for i := range octets {
+		octets[i] |= byte(host >> (24 - 8*i))
+	}
+	return net.IP(octets[:])
+}
+
+// phoneGateway looks for the car's diagnostic gateway on each wired interface
+// as the laptop installer does: it sends the vehicle identification broadcast
+// and asks the gateway that answers for the head unit's address. Head stays
+// empty when the gateway does not name one.
+func phoneGateway(links []phoneLink) (endpoint, bool) {
+	for _, link := range links {
+		name := strings.ToLower(link.name)
+		local := link.local.Addr().String()
+		if _, err := usableIP(local); err != nil || hasAnyPrefix(name, phoneSkipped) || !hasAnyPrefix(name, phoneWired) {
+			continue
+		}
+		gateways, heads := broadcastTo(local, broadcastAddress(link.local))
+		if len(gateways) != 1 {
+			continue
+		}
+		head := headIP(local, gateways[0])
+		if head == "" && len(heads) == 1 {
+			head = heads[0]
+		}
+		return endpoint{Gateway: gateways[0], Head: head, Local: local}, true
+	}
+	return endpoint{}, false
+}
+
+// findHeadOnPhone finds the head unit from the phone. When the car's gateway
+// answers on a wired interface, the installer uses it as on a laptop, and
+// viaGateway tells perform to check the gateway before installing. Otherwise it
+// looks for the head unit's SSH port and keeps the default gateway.
+func findHeadOnPhone(gateway string) (target endpoint, viaGateway bool, err error) {
 	links, err := phoneLinks()
 	if err != nil {
-		return endpoint{}, err
+		return endpoint{}, false, err
+	}
+	if found, ok := phoneGateway(links); ok {
+		gateway, viaGateway = found.Gateway, true
+		if found.Head != "" && len(answersSSH([]endpoint{found}, time.Second)) == 1 {
+			return found, true, nil
+		}
 	}
 	for _, tier := range phoneTiers(links, gateway) {
 		found := answersSSH(tier, 600*time.Millisecond)
 		if len(found) == 1 {
-			return found[0], nil
+			return found[0], viaGateway, nil
 		}
 		if len(found) > 1 {
 			heads := make([]string, 0, len(found))
@@ -133,10 +183,10 @@ func findHeadOnPhone(gateway string) (endpoint, error) {
 				heads = append(heads, peer.Head)
 			}
 			sort.Strings(heads)
-			return endpoint{}, fmt.Errorf("Several devices answered on the SSH port. Enter your head unit IP in Connection settings. Found %s.", strings.Join(heads, ", "))
+			return endpoint{}, false, fmt.Errorf("Several devices answered on the SSH port. Enter your head unit IP in Connection settings. Found %s.", strings.Join(heads, ", "))
 		}
 	}
-	return endpoint{}, errors.New("No head unit with SSH enabled answered. Connect this phone to the car as you do to turn on SSH access, or enter the head unit IP in Connection settings.")
+	return endpoint{}, false, errors.New("No head unit with SSH enabled answered. Connect this phone to the car as you do to turn on SSH access, or enter the head unit IP in Connection settings.")
 }
 
 // phoneDNSServers reads the name servers that the Android app writes for the

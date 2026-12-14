@@ -94,10 +94,12 @@ func perform(in request, build dashboardBuild) (response outcome) {
 	}
 	var target endpoint
 	if in.Head == "" && onPhone {
-		target, err = findHeadOnPhone(in.Gateway)
+		var viaGateway bool
+		target, viaGateway, err = findHeadOnPhone(in.Gateway)
 		if err != nil {
 			return fail(err)
 		}
+		in.WiFi = !viaGateway
 	} else if in.Head == "" {
 		target, err = findHead(in.WiFi, in.Gateway)
 		if err != nil {
@@ -153,6 +155,10 @@ func perform(in request, build dashboardBuild) (response outcome) {
 			return fail(err)
 		}
 		message := fmt.Sprintf("Compatibility check passed. Gateway %s is reachable. You can install SupraLink.", target.Gateway)
+		if in.WiFi {
+			// Without the gateway check, the message does not claim the gateway answered.
+			message = "Compatibility check passed. You can install SupraLink."
+		}
 		if result.Version != testedFirmware {
 			message += " SupraLink is tested on " + testedFirmware + " only."
 		}

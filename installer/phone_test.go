@@ -71,3 +71,15 @@ func TestPhoneDNSServers(t *testing.T) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 }
+
+func TestPhoneBroadcastAddress(t *testing.T) {
+	for prefix, want := range map[string]string{
+		"169.254.12.34/16": "169.254.255.255",
+		"10.13.27.137/24":  "10.13.27.255",
+		"192.168.42.1/23":  "192.168.43.255",
+	} {
+		if got := broadcastAddress(netip.MustParsePrefix(prefix)).String(); got != want {
+			t.Fatalf("%s: broadcast %s, want %s", prefix, got, want)
+		}
+	}
+}
