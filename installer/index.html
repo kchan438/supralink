@@ -45,6 +45,9 @@ main table{width:100%;border-collapse:collapse;text-align:left;font-size:14px;co
 main th,main td{padding:6px 4px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 main thead th{font-size:12px;font-weight:500;color:var(--muted)}
 main .result{border-left:3px solid var(--blue);padding-left:12px}
+main .free-notice{display:grid;gap:6px;margin-top:14px;padding:12px 16px;background:#2a2414;border:1px solid #6b5a2a;border-left:4px solid #f2c46d;border-radius:9px}
+main .free-notice strong{color:#f2c46d}
+main .free-notice a{color:var(--blue);text-underline-offset:3px}
 main .hash-result{display:flex;align-items:baseline;gap:.55em;font-weight:600;color:var(--muted)}
 main [data-state="pass"]{color:#86e2a7}
 main [data-state="fail"]{color:#ff9999}
@@ -80,6 +83,9 @@ dialog:not([open]){display:none}
 </style></head><body><main>
 <div class="inner">
 <header><h2>SupraLink Installer</h2></header>
+<aside class="free-notice" aria-labelledby="freeNoticeTitle">
+<p><strong id="freeNoticeTitle">SupraLink is free.</strong> Nobody needs to pay for it. If someone sold you SupraLink or an installer package for it, you may have been scammed. Please email <a href="mailto:supralinkgithub@gmail.com?subject=SupraLink%20was%20sold%20to%20me">supralinkgithub@gmail.com</a> and say where you bought it. Ask the seller for a refund and report the listing. Get SupraLink only from <a href="https://github.com/kchan438/supralink" target="_blank" rel="noopener noreferrer">its GitHub page</a>.</p>
+</aside>
 <div class="workspace">
 <div class="steps">
 <section class="prep stack release">
