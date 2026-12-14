@@ -1,6 +1,7 @@
 import unittest
 from pathlib import Path
 from xml.etree import ElementTree as ET
+from option_order import folder_of, order_options
 from tire_menu import add_tire_menus
 
 
@@ -29,8 +30,8 @@ class TireMenuTest(unittest.TestCase):
                 self.assertIsNotNone(self.app.find(f"actions/raAction[@id='{gauge.get(event)}']"))
 
     def test_dashboard_opens_rotary_editors_and_returns_to_the_origin(self):
-        home = self.app.find("hmiStates/hmiState[@id='100']")
-        profile = self.target(home, "Tire profile", "optionComponents")
+        home = self.app.find(f"hmiStates/hmiState[@id='{folder_of('Tire profile')}']")
+        profile = self.target(home, "Tire profile")
         self.assertEqual([row.get("text") for row in profile.find("components")],
                          ["Tire temperature", "Tire pressure"])
         temp = self.target(profile, "Tire temperature")
@@ -51,11 +52,13 @@ class TireMenuTest(unittest.TestCase):
                                  "<hmiState id='100'><optionComponents/></hmiState>"
                                  "</hmiStates></pluginApp>")
         add_tire_menus(skeleton)
+        order_options(skeleton)
         ids = [n.get("id") for n in self.app.iter() if n.tag != "property" and "id" in n.attrib]
         self.assertEqual(len(ids), len(set(ids)))
         for group in ("actions", "models", "hmiStates"):
             for item in skeleton.findall(f"{group}/*"):
-                if item.get("id") == "100":
+                # Options and the Alerts and limits folder also hold rows from other generators.
+                if item.get("id") in ("100", folder_of("Tire profile")):
                     continue
                 shipped = self.app.find(f"{group}/{item.tag}[@id='{item.get('id')}']")
                 self.assertIsNotNone(shipped)

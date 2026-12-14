@@ -79,6 +79,21 @@ def required_dashboard_images(layout):
     return names
 
 
+def options_row(app, dashboard, text):
+    """A button in Options or in one of its folders, and the id of the state that shows it."""
+    row = dashboard.find(f"optionComponents/button[@text='{text}']")
+    if row is not None:
+        return row, dashboard.get("id")
+    for folder in dashboard.findall("optionComponents/button[@action]"):
+        opener = app.find(f"actions/hmiAction[@id='{folder.get('action')}']")
+        state = None if opener is None else app.find(
+            f"hmiStates/hmiState[@id='{opener.get('target')}'][@parentId='{dashboard.get('id')}']")
+        row = None if state is None else state.find(f"components/button[@text='{text}']")
+        if row is not None:
+            return row, state.get("id")
+    return None, None
+
+
 def validate_dashboard_menu(layout):
     title = "SupraLink"
     apps = layout.findall("pluginApp")
@@ -100,8 +115,10 @@ def validate_dashboard_menu(layout):
         raise ValueError("Expected the SupraLink fullscreen checkbox in dashboard Options")
 
     # The plugin handles focus on state 4410 and binds each setting by action and model ID.
-    group = dashboard.find("optionComponents/button[@text='Shift lights']")
-    menu = app.find("hmiStates/hmiState[@id='4410'][@parentId='100']")
+    # Its row sits in Options or in an Options folder (option_order.py), and Back from the
+    # submenu returns to that row.
+    group, holder = options_row(app, dashboard, "Shift lights")
+    menu = app.find(f"hmiStates/hmiState[@id='4410'][@parentId='{holder}']")
     routes = {route.get("id") for route in app.findall("actions/hmiAction[@target='4410'][@id]")}
     if menu is None or group is None or group.get("action") not in routes:
         raise ValueError("Expected the Shift lights submenu in dashboard Options")

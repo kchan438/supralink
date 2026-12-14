@@ -2,6 +2,7 @@ import unittest
 from pathlib import Path
 from xml.etree import ElementTree as ET
 from limit_menu import LIMITS, add_limit_menus
+from option_order import folder_of, order_options
 
 
 class LimitMenuTest(unittest.TestCase):
@@ -25,7 +26,8 @@ class LimitMenuTest(unittest.TestCase):
 
     def test_options_open_the_limits_and_reset_the_peaks(self):
         home = self.app.find("hmiStates/hmiState[@id='100']")
-        limits = self.target(home, "Warning limits", "optionComponents")
+        alerts = self.app.find(f"hmiStates/hmiState[@id='{folder_of('Warning limits')}']")
+        limits = self.target(alerts, "Warning limits")
         models = {self.summary(limits)}
         self.assertIsNotNone(limits.find("components/button[@text='Restore defaults']"))
         gauges = []
@@ -60,20 +62,23 @@ class LimitMenuTest(unittest.TestCase):
                                  "<hmiState id='100'><optionComponents/></hmiState>"
                                  "</hmiStates></pluginApp>")
         add_limit_menus(skeleton)
+        order_options(skeleton)
+        # Options and the Alerts and limits folder also hold rows from other generators.
+        shared = ("100", folder_of("Warning limits"))
         ids = [n.get("id") for n in self.app.iter() if n.tag != "property" and "id" in n.attrib]
         self.assertEqual(len(ids), len(set(ids)))
         for group in ("actions", "models", "hmiStates"):
             for item in skeleton.findall(f"{group}/*"):
-                if item.get("id") == "100":
+                if item.get("id") in shared:
                     continue
                 shipped = self.app.find(f"{group}/{item.tag}[@id='{item.get('id')}']")
                 self.assertIsNotNone(shipped, item.get("id"))
                 self.assertEqual([(n.tag, n.attrib) for n in shipped.iter()],
                                  [(n.tag, n.attrib) for n in item.iter()])
-        options = skeleton.find("hmiStates/hmiState[@id='100']/optionComponents")
-        for button in options:
-            shipped = self.app.find(f"hmiStates/hmiState[@id='100']/optionComponents/button[@id='{button.get('id')}']")
-            self.assertEqual(shipped.attrib, button.attrib)
+        for state in shared:
+            for button in skeleton.find(f"hmiStates/hmiState[@id='{state}']")[0]:
+                shipped = self.app.find(f"hmiStates/hmiState[@id='{state}']/*/button[@id='{button.get('id')}']")
+                self.assertEqual(shipped.attrib, button.attrib)
         gauges = list(skeleton.iter("gauge"))
         for key in ("model", "action", "changeAction"):
             self.assertEqual(len({g.get(key) for g in gauges}), len(LIMITS))

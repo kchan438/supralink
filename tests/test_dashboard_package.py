@@ -114,7 +114,8 @@ class DashboardPackageTest(unittest.TestCase):
     def test_shift_lights_require_a_reachable_submenu(self):
         path = self.payload / "SupraLink.xml"
         layout = ElementTree.parse(path)
-        options = layout.find("pluginApp/hmiStates/hmiState[@id='100']/optionComponents")
+        # The row sits in Options or in an Options folder (option_order.py).
+        options = next(rows for rows in layout.iter() if rows.find("button[@text='Shift lights']") is not None)
         options.remove(options.find("button[@text='Shift lights']"))
         ElementTree.SubElement(options, "checkbox", text="Shift lights", action="40", model="3636")
         layout.write(path, encoding="utf-8")
