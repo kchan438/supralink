@@ -10,7 +10,7 @@ import threading
 import time
 
 from fixture import payload
-from test_replay import EXCHANGE_OFFSET, IGNITION_OFFSET, CYLINDER_GROUP, EXCHANGE, FRAME, OIL_GROUP, OVERVIEW_GROUP, RAIL_GROUP, packets
+from test_replay import EXCHANGE_OFFSET, IGNITION, IGNITION_OFFSET, CYLINDER_GROUP, EXCHANGE, FRAME, OIL_GROUP, OVERVIEW_GROUP, RAIL_GROUP, packets
 
 
 # Change these signals on every read so repeated snapshots cannot hide old data.
@@ -24,7 +24,6 @@ SIGNALS = {
 }
 CYLINDERS = tuple(SIGNALS[f"ign{i}"][1] for i in range(6))
 CYLINDER_BITS = 63 << 25
-IGNITION = struct.Struct("<QQ7d")
 
 
 class PacedECU(socketserver.StreamRequestHandler):

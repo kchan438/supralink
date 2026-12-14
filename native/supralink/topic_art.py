@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw, ImageFont
 ART=Path(__file__).with_name("artwork")
 WIDTH, HEIGHT = 1172,400
 # New glyphs go at the end so the indices of the others stay put.
-SYMBOLS="~0123456789-+.,^% ABCDEFGHIKLMNOPQRSTUVWYabcdefghijklmnopqrstuvwxyz/:()?&#"
+SYMBOLS="~0123456789-+.,^% ABCDEFGHIKLMNOPQRSTUVWYabcdefghijklmnopqrstuvwxyz/:()?&#JXZ;"
 KEYS=("OIL_PRESSURE OIL_PRESSURE_MIN OIL_PRESSURE_MARGIN OIL_TEMP RPM COOLANT_TEMP_F "
       "RADIATOR_OUTLET_TEMP COOLANT_RADIATOR_DELTA FAN_REQUEST_PERCENT TURBO_PUMP_TARGET_RPM "
       "TURBO_PUMP_SPEED_RPM TURBO_PUMP_CURRENT_AMPS INTAKE_TEMP AMBIENT_TEMP HEAT_SOAK_DELTA "
@@ -50,8 +50,11 @@ def export(out, font):
     g_reference=Image.new("P",(1,1))
     g_reference.putpalette(palette+[0]*(768-len(palette)))
     opaque=bytes(i if 0<i<len(palette)//3 else black+1 for i in range(256))
-    # G Meter and Head unit stats map straight onto the complete palette.
-    for page in (4,5):
+    # G Meter, MHD+, Head unit stats, Bootmod3 and MG Flasher (page-7 and
+    # page-8, shown on the MHD+ page when the installer chose them) and the
+    # notice that SupraLink is free (page-9, free_notice.h) map straight onto
+    # the complete palette.
+    for page in (4,5,6,7,8,9):
         indices=Image.open(ART/f"page-{page}.png").convert("RGB").quantize(
             palette=g_reference,dither=Image.Dither.NONE).tobytes()
         code+=array(f"background{page}",zlib.compress(indices.translate(opaque),9))
@@ -64,7 +67,10 @@ def export(out, font):
         bands.append(index)
     code+="enum {{ METER_BAND_OUTER={}, METER_BAND_MIDDLE={}, METER_BAND_INNER={} }};\n".format(*bands)
     code+='static const Backplate art[]={{0,0},'+','.join(
-        f'{{background{i},sizeof background{i}}}' for i in range(1,6))+'};\n'
+        f'{{background{i},sizeof background{i}}}' for i in range(1,7))+'};\n'
+    code+='static const Backplate bm3Backplate={background7,sizeof background7};\n'
+    code+='static const Backplate mgBackplate={background8,sizeof background8};\n'
+    code+='static const Backplate noticeBackplate={background9,sizeof background9};\n'
     face=ImageFont.truetype(font,64)
     mask=bytearray(); widths=[]
     for char in SYMBOLS:

@@ -90,7 +90,7 @@ The vehicle readings are simulated. Oil & Cooling and Ignition come from SupraLi
 
 **Drive peaks.** The detail pages keep the peaks of the drive, and small pointers mark them on the bars. The boost dial keeps its peak, and the G meter keeps the area you have reached. **Options → Reset peak values** clears them all for the next session.
 
-**Dashboard polling.** The dashboard sends only diagnostic read requests. It reads what the open page shows, checks the warning values of the other pages in spare turns, and stops its diagnostic worker when the dashboard is hidden. While Head unit stats is open, the collector continues polling the previous page. The stats sampler uses local system readings.
+**Dashboard polling.** The dashboard sends only diagnostic read requests. The one exception is the optional tuning page for cars flashed with MHD, Bootmod3 or MG Flasher: only when you choose a map or a setting there, it sends that request to the DME. It reads what the open page shows, checks the warning values of the other pages in spare turns, and stops its diagnostic worker when the dashboard is hidden. While Head unit stats is open, the collector continues polling the previous page. The stats sampler uses local system readings.
 
 ## Install
 
@@ -142,9 +142,12 @@ Open **My Vehicle → SupraLink**.
 | **Shift lights → RPM shift lights** | Shows the twelve-segment shift strip across the top of Home. | On |
 | **Shift lights → Shift points** | **Lights from**, **Red from** and **Flash from**, in steps of 100 RPM. | 4,500, 6,200 and 6,500 RPM |
 | **Shift lights → Flash for red alerts** | Flashes the strip red while a reading is red. | Off |
-| **Developers options → Diagnostic connection** | **Auto** reads over MOST and falls back to ENET. **MOST only** and **ENET only** keep one route. | Auto |
+| **Developers options → Diagnostic connection** | **Auto** reads over MOST and falls back to ENET. **MOST only** and **ENET only** keep one route. Applies to the dashboard readings only; tuning page requests keep the routes of iDriveDeck. | Auto |
 | **Developers options → Show STALE** | Tags a held reading STALE until it expires. | On |
-| **Developers options → Show head unit stats** | Adds the Head unit stats page after G Meter. | Off |
+| **Developers options → Show head unit stats** | Adds the Head unit stats page as the last tab. | Off |
+| **MHD+ controls** | Map 1–4, Max Cooling and the exhaust flap as radio buttons. Shown only with the MHD+ page, which the Windows installer adds when **Tuning page** is set to MHD+. | Not installed |
+| **Bootmod3 controls** | Map 1–4, Exhaust flap, Active Sound and Burbles, as in iDriveDeck's Bootmod3 Suite. Shown only with the Bootmod3 page, which the Windows installer adds when **Tuning page** is set to Bootmod3. | Not installed |
+| **MG Flasher controls** | Refresh current settings, the DME profile, map slots, burbles, Max Cooling, antilag RPM, exhaust flap, valet mode, ethanol override and the radiator flap, as in iDriveDeck's MG Flasher menu. Shown only with the MG Flasher page, which the Windows installer adds when **Tuning page** is set to MG Flasher. | Not installed |
 
 SupraLink keeps these settings in its plugin folder. The Windows installer carries them over to a new release.
 
@@ -256,6 +259,6 @@ Please do not commit head unit firmware or files copied from a car. Tests use sy
 
 ## Credits and license
 
-SupraLink builds on ID6 Apps and [iDriveDeck](https://github.com/inotbarnacle/iDriveDeck). Some native components in this repository came from the [iDriveDeck v0.7.18 Windows release](https://github.com/inotbarnacle/iDriveDeck/releases/tag/installer-v0.7.18). [NBTApps](https://github.com/tom-pryor/nbtapps) supports wireless installation of signed packages. See the [project license](LICENSE), the [upstream licenses](licenses/) and the [Windows third-party notices](windows/Licenses/).
+SupraLink builds on ID6 Apps and [iDriveDeck](https://github.com/inotbarnacle/iDriveDeck). Some native components in this repository came from the [iDriveDeck v0.7.18 Windows release](https://github.com/inotbarnacle/iDriveDeck/releases/tag/installer-v0.7.18). The Bootmod3 and MG Flasher pages run the Bootmod3 Suite worker and ROM profiles and the MG Flasher worker from the iDriveDeck source (MIT License). [NBTApps](https://github.com/tom-pryor/nbtapps) supports wireless installation of signed packages. See the [project license](LICENSE), the [upstream licenses](licenses/) and the [Windows third-party notices](windows/Licenses/).
 
 SupraLink is an independent project. It is not affiliated with, endorsed by or supported by Toyota or BMW. Toyota, GR Supra, BMW and iDrive are trademarks of their owners and are named here only to say what SupraLink works with.

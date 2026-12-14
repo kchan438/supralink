@@ -378,7 +378,59 @@ var apps = []plugin{
 
 // SupraLink keeps these files in its plugin folder. An upgrade carries them
 // over from the previous SupraLink, including one in the legacy BoostDeck slot.
-var supraLinkSettings = []string{"tire-profile", "supralink.prefs", "warning-limits", "bar-colors", "value-display", "peak-markers", "shift-points", "head-unit-stats"}
+// free-notice counts the head unit starts that showed the notice that SupraLink
+// is free (native/supralink/free_notice.h), so an update does not show it again.
+var supraLinkSettings = []string{"tire-profile", "supralink.prefs", "warning-limits", "bar-colors", "value-display", "peak-markers", "shift-points", "head-unit-stats", "mg-flasher-profile", "free-notice"}
+
+// tuningSetting gives SupraLink its tuning page: the 32-bit word 1 shows MHD+,
+// 2 Bootmod3, 3 MG Flasher (native/supralink/tuning_option.h). It is not carried over like
+// the settings above: the installer writes it for the suite chosen in its
+// list and leaves it out for None, so every install decides it again.
+const tuningSetting = "tuning-suite"
+
+// tuningSuites are the installer's choices: the name the page sends, the word
+// SupraLink reads and the Options row a dashboard with that page has.
+var tuningSuites = []struct {
+	name, row string
+	word      byte
+}{
+	{"MHD+", "MHD+ controls", 1},
+	{"Bootmod3", "Bootmod3 controls", 2},
+	{"MG Flasher", "MG Flasher controls", 3},
+}
+
+// tuningWord is the tuning-suite file for a suite, nil for an unknown name.
+func tuningWord(suite string) []byte {
+	for _, s := range tuningSuites {
+		if s.name == suite {
+			return []byte{s.word, 0, 0, 0}
+		}
+	}
+	return nil
+}
+
+// supportsTuning reports whether a dashboard build has the suite's page.
+func supportsTuning(source fs.FS, suite string) bool {
+	layout, err := fs.ReadFile(source, "payload/SupraLink/SupraLink.xml")
+	for _, s := range tuningSuites {
+		if s.name == suite {
+			return err == nil && bytes.Contains(layout, []byte(`text="`+s.row+`"`))
+		}
+	}
+	return false
+}
+
+// installedTuning names the suite whose page the SupraLink on the head unit shows, "" for none.
+func installedTuning(r remoteRunner) string {
+	path := root + "/Plugins/" + apps[0].name + "/" + tuningSetting
+	data, err := r.run("test ! -L "+path+" && test -f "+path+" && cat "+path, nil, 5)
+	for _, s := range tuningSuites {
+		if err == nil && bytes.Equal(data, tuningWord(s.name)) {
+			return s.name
+		}
+	}
+	return ""
+}
 
 func checkAppLayouts(screen panel, selection []plugin) error {
 	for _, app := range selection {
@@ -556,6 +608,12 @@ func install(r remoteRunner, source fs.FS, gateway string, screen panel, recover
 }
 
 func installWithProgress(r remoteRunner, source fs.FS, gateway string, screen panel, recoverLock bool, progress func(int, string), selection ...plugin) (string, error) {
+	return installWithSettings(r, source, gateway, screen, recoverLock, progress, nil, selection...)
+}
+
+// installWithSettings also stages settings chosen in the installer, such as
+// tuningSetting, into the new SupraLink folder.
+func installWithSettings(r remoteRunner, source fs.FS, gateway string, screen panel, recoverLock bool, progress func(int, string), settings map[string][]byte, selection ...plugin) (string, error) {
 	if progress == nil {
 		progress = func(int, string) {}
 	}
@@ -643,6 +701,15 @@ func installWithProgress(r remoteRunner, source fs.FS, gateway string, screen pa
 		filesData, err := app.payloadFiles(source, screen, gateway)
 		if err != nil {
 			return tx, err
+		}
+		if app.name == apps[0].name {
+			for name, data := range settings {
+				// The publication refuses a carried-over setting that is already staged.
+				if _, taken := filesData[name]; taken || slices.Contains(supraLinkSettings, name) {
+					return tx, fmt.Errorf("installer setting %s would replace a dashboard file", name)
+				}
+				filesData[name] = data
+			}
 		}
 		staged := 0
 		for name, data := range filesData {

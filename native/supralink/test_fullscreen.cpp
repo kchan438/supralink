@@ -263,8 +263,14 @@ static void checkFooterTapTargets(bool fullscreen, bool stats) {
     const int sixFull[] = {378,483,588,692,797,902};
     const int* centers = stats ? (fullscreen ? sixFull : sixStandard) : (fullscreen ? fullscreenIconX : standardX);
     const int count = stats ? 6 : 5;
+    // The six-tab list (page_list.h) is footerBounds row 1, here numbered by slot.
+    expanded::ButtonBounds six[6];
+    for (int slot = 0; slot < 6; ++slot) {
+        six[slot] = expanded::footerBounds[1][slot];
+        six[slot].id = 350 + slot;
+    }
     auto hit = [=](int x, int y) {
-        return stats ? footerButtonAt(fullscreen,x,y,expanded::statsFooterBounds,count)
+        return stats ? footerButtonAt(fullscreen,x,y,six,count)
                      : footerButtonAt(fullscreen,x,y,expanded::buttonBounds,count);
     };
     const int row = fullscreen ? 455 : 443;
@@ -303,6 +309,16 @@ int main() {
         checked|=1u<<page;
     }
     assert(checked==0x1f);
+    // The tuning page moves the seven Overview body targets onto its tiles.
+    assert(sizeof expanded::tileBounds/sizeof *expanded::tileBounds==7);
+    for(unsigned j=0;j<7;++j) {
+        const expanded::ButtonBounds& tile=expanded::tileBounds[j];
+        assert(tile.id==320+j && tile.standard[2]>0 && tile.standard[3]>0 && tile.fullscreen[2]>0);
+        bool overview=false;
+        for(const expanded::ButtonBounds& button : expanded::buttonBounds)
+            if(button.id==tile.id) overview=button.standard[0]!=tile.standard[0] || button.standard[1]!=tile.standard[1];
+        assert(overview);
+    }
     expanded::FooterFocus footer;
     assert(!footer.selects(0)); // initial selection may precede dashboard entry
     footer.visibility(true);

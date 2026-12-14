@@ -17,8 +17,12 @@ from color_menu import add_display_options
 from option_order import order_options
 from menu_help import add_help
 from value_menu import add_value_checkbox
-from stats_menu import FOOTER_IMAGES, add_stats_option, add_stats_tab
+from stats_menu import add_stats_option, add_stats_tab
 from swipe_widget import WIDGET_NAME, write_widget_db
+from mhd_menu import add_mhd_controls, add_mhd_tab
+from bm3_menu import add_bm3_controls
+from mg_menu import add_mg_controls
+from stats_footer import BM3_SETS, MG_SETS, SETS as FOOTER_SETS, PAGES as BASE_PAGES
 W, H = 1172, 400
 BG, PANEL, EDGE, TRACK = "#000000", "#010303", "#175363", "#0D252D"
 
@@ -231,8 +235,14 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
     with ZipFile(out/"SupraLink_ALL_Images.zip","a",ZIP_DEFLATED) as z:
         for i in range(len(TAB_ACTIONS)):
             z.write(ART/f"footer-{i}.png",f"{52000+i}.png")
-        for i in range(len(TAB_ACTIONS)+1):
-            z.write(ART/f"footer6-{i}.png",f"{FOOTER_IMAGES+i}.png")
+        # The lists with MHD+ or Head unit stats (page_list.h): 52000+10*list+slot.
+        for stem,first,extras in FOOTER_SETS:
+            for i in range(len(TAB_ACTIONS)+len(extras)):
+                z.write(ART/f"{stem}-{i}.png",f"{first+i}.png")
+        # Bootmod3 and MG Flasher on the MHD+ tab: their pages' own titles
+        # (page_list.h BM3_FOOTER and MG_FOOTER).
+        for stem,image,_ in BM3_SETS+MG_SETS:
+            z.write(ART/f"{stem}-{BASE_PAGES}.png",f"{image}.png")
     ET.SubElement(models,"raImageModel",id="151")
     component("image",281,0,400,W,46,model="151")
     # The native CID routes drags through the RHMI scene in both display modes.
@@ -255,6 +265,7 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
         props=component("button",350+i,left,400,BUTTON_WIDTH+BUTTON_GAP,46,
                         action=str(action),selectAction=str(action),text=" ")
         ET.SubElement(props,"property",id="25",value="1")
+    add_mhd_tab(component, W)
     add_stats_tab(component, W)
     # A drag can begin on any tile. Each target also retains its own tap action.
     for j,(act,box) in enumerate([(47,(0,20,407,370)),(41,(480,208,214,90)),(42,(480,302,214,90)),
@@ -281,6 +292,9 @@ def build(out, font, regular, profile_path=Path(__file__).with_name("tire_temper
     add_limit_menus(app)
     add_display_options(app)
     add_stats_option(app)
+    add_mhd_controls(app)
+    add_bm3_controls(app)
+    add_mg_controls(app)
     if len(components) > 60:
         raise ValueError(f"ID6 handles only 60 dashboard components, not {len(components)}")
     order_options(app)

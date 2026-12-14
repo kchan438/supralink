@@ -39,14 +39,27 @@ class SwitchableGateway(Handler):
                 self.server.clients.discard(self.request)
 
 
+class SingleTesterGateway(SwitchableGateway):
+    """As on the car: a second HSFZ connection gets no DME reply to a tuning request."""
+
+    def response(self, target, req, mode):
+        if target == 0x12 and req.startswith("2f01"):
+            with self.server.lock:
+                alone = len(self.server.clients) == 1
+            self.server.tuning.put(alone)
+            return bytes.fromhex("6f" + req[2:]) if alone else None
+        return super().response(target, req, mode)
+
+
 class TestGateway(Gateway):
     daemon_threads = False
 
 
 @contextmanager
-def gateway(*, chassis_delay=0):
-    with tempfile.TemporaryDirectory() as tmp, TestGateway(("127.0.0.1", 46801), SwitchableGateway) as server:
+def gateway(*, chassis_delay=0, handler=SwitchableGateway):
+    with tempfile.TemporaryDirectory() as tmp, TestGateway(("127.0.0.1", 46801), handler) as server:
         server.chassis_delay = chassis_delay
+        server.tuning = queue.Queue()
         server.delayed = queue.Queue()
         server.clients = set()
         server.lock = threading.Lock()
@@ -178,6 +191,20 @@ def chassis_timeout(executable):
     print("PASS: a late chassis reply retires only its socket and backs off chassis requests")
 
 
+def enet_yields_to_tuning(executable):
+    with gateway(handler=SingleTesterGateway) as server, \
+            worker(executable, None, ["--transport", "hsfz"]) as (frames, _):
+        wait_for(frames, full_hsfz)
+        env = {key: value for key, value in os.environ.items() if not key.startswith("ID6_FAKE_MOST")}
+        result = subprocess.run([executable, "--mhd-maps", "--host", "127.0.0.1", "--port", "46801",
+                                 "--map", "2"], capture_output=True, text=True, timeout=15, env=env)
+        done = time.monotonic_ns() // 1_000_000
+        assert result.stdout == "Accepted by DME: Map 2\n", result.stdout + result.stderr
+        assert server.tuning.get_nowait() and server.tuning.empty(), "The tuning request shared the gateway"
+        wait_for(frames, lambda frame: frame[0] > done and full_hsfz(frame), timeout=5)
+    print("PASS: ENET telemetry gives the gateway to a tuning request and reconnects after it")
+
+
 def automatic_priority(executable):
     with gateway() as server, worker(executable, "up") as (frames, _):
         wait_for(frames, dme_over_most, timeout=5)
@@ -224,6 +251,7 @@ def main(executable):
     print("PASS: factory tire worker reads status, units and both wheel properties from the fake Vehicle service")
 
     chassis_timeout(executable)
+    enet_yields_to_tuning(executable)
 
     with worker(executable, None) as (frames, logs):
         wait_for(logs, lambda line: b"FAKE-MOST bind unset" in line)

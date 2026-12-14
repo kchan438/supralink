@@ -13,6 +13,7 @@
 #include "boost_arc.h"
 #include "boost_peak.h"
 #include "topic_screen.h"
+#include "tuning_option.h"
 #include "fullscreen.h"
 #include "dashboard_preferences.h"
 #include "tire_editor.h"
@@ -23,6 +24,7 @@
 #include "peak_markers.h"
 #include "home_peaks.h"
 #include "app_identity.h"
+#include "free_notice.h"
 
 namespace bmw {
 // F32 libCoreFramework.A stores the image path followed by its 24-byte buffer.
@@ -60,6 +62,14 @@ const char peakPreference[]=SUPRALINK_APP_DIR "peak-markers";
 const char peakTemporary[]=SUPRALINK_APP_DIR "peak-markers.tmp";
 const char statsPreference[]=SUPRALINK_APP_DIR "head-unit-stats";
 const char statsTemporary[]=SUPRALINK_APP_DIR "head-unit-stats.tmp";
+// Written by the Windows installer only (tuning_option.h): MHD+, Bootmod3, MG Flasher or none.
+const char tuningPreference[]=SUPRALINK_APP_DIR "tuning-suite";
+// The MG Flasher DME profile (mg_view.h), chosen under Options and read by its worker.
+char mgProfilePath[]=SUPRALINK_APP_DIR "mg-flasher-profile";
+const char mgProfileTemporary[]=SUPRALINK_APP_DIR "mg-flasher-profile.tmp";
+// How many head unit starts showed the notice that SupraLink is free (free_notice.h).
+const char noticePath[]=SUPRALINK_APP_DIR "free-notice";
+const char noticeTemporary[]=SUPRALINK_APP_DIR "free-notice.tmp";
 const unsigned poll_key=0x53554c4b;
 const unsigned sample_key=0x53554c53;
 const unsigned page_frame_key=0x53554c50;
@@ -132,12 +142,37 @@ class SupraLink: public bmw::PluginApp {
     boost_arc::Renderer boostArc;
     bool boostArcNeedsPublish;
     topics::DashboardScreen topics;
+    // MHD+ requests run one at a time in the collector's one-shot
+    // --mhd-maps and --exhaust-flap modes (iDriveDeck's MHD+ Suite workers).
+    mhdui::View mhd;
+    int mhdChild, mhdInput;
+    unsigned mhdUsed;
+    char mhdOutput[mhdui::TEXT];
+    uint64_t mhdStarted, mhdClearAt;
+    // Bootmod3 requests run one at a time in the collector's one-shot --bm3
+    // mode, as iDriveDeck's Bootmod3 Suite runs its worker (bootmod3_suite.cpp).
+    bm3ui::View bm3;
+    int bm3Child, bm3Input;
+    unsigned bm3Used;
+    char bm3Output[bm3ui::TEXT];
+    uint64_t bm3Started;
+    // MG Flasher requests run one at a time in the collector's one-shot --mg
+    // mode, as iDriveDeck's MG Flasher runs its worker (mg_flasher.cpp). The
+    // output buffer has the original's size; Options shows all of it.
+    mgui::View mg;
+    int mgChild, mgInput;
+    unsigned mgUsed;
+    char mgOutput[512];
+    uint64_t mgStarted;
+    // The radio indicators of Options > MG Flasher controls as last sent, one bit per request.
+    unsigned mgSent[(mgui::REQUESTS+31)/32];
+    bool mgSentValid;
     expanded::View fullscreen;
     bool dashboardVisible, pageFramePending;
     uint64_t hideAt;
     expanded::FooterFocus footerFocus;
     bool dashboardFocused, dashboardFocusKnown, fullscreenVisible;
-    // The button bounds applied: 1 fullscreen, 2 six tabs (Head unit stats).
+    // The button bounds applied: bit 0 fullscreen, the page list from bit 1 on.
     unsigned footerLayout;
     bool returnToOptions;
     // Head unit stats: the sampler thread, its latest sample, the page's text
@@ -149,6 +184,17 @@ class SupraLink: public bmw::PluginApp {
     unsigned statsSerial, statsOpenSerial;
     uint64_t statsBuiltAt;
     bool statsOpen;
+    // The notice that SupraLink is free (free_notice.h) and when the
+    // dashboard showing it last appeared or took focus.
+    freenotice::Starts noticeStarts;
+    uint64_t noticeSince;
+    void closeNotice() {
+        if(!topics.notice || milliseconds()<noticeSince+freenotice::GRACE_MS) return;
+        topics.notice=false;
+        topics.force=true;
+        queuePageFrame();
+        trace_event("SupraLink free notice closed\n");
+    }
     void invalidateFrame() {
         memset(previous_band,0xff,sizeof previous_band);
         memset(images,0,sizeof images);
@@ -157,24 +203,33 @@ class SupraLink: public bmw::PluginApp {
         topics.hasFrame=false;
     }
     void setTouchBounds(bool active) {
-        const bool six=topics.tabs>topics::Screen::FOOTER_TABS;
-        const unsigned layout=(active?1u:0u)|(six?2u:0u);
+        const unsigned list=topics.list;
+        // The tuning page moves the Overview body targets onto its tiles.
+        const bool tiles=topics.page==pagelist::MHD_PAGE;
+        const unsigned layout=(active?1u:0u)|(list<<1)|(tiles?8u:0u);
         if(dashboardVisible && dashboardFocused && footerLayout!=layout) {
             // The dashboard also displays the standard RHMI layers after a
             // Screen failure. Keep the input bounds aligned to that surface.
             for(unsigned i=0;i<sizeof expanded::buttonBounds/sizeof *expanded::buttonBounds;++i) {
+                const unsigned id=expanded::buttonBounds[i].id;
                 const expanded::ButtonBounds* button=&expanded::buttonBounds[i];
-                // With Head unit stats the footer holds six centred tabs.
-                for(unsigned k=0;six && k<sizeof expanded::statsFooterBounds/sizeof *expanded::statsFooterBounds;++k)
-                    if(expanded::statsFooterBounds[k].id==button->id) button=&expanded::statsFooterBounds[k];
+                // A footer tab sits where the page list puts it: five to seven centred tabs.
+                const int page=int(id)-350;
+                if(page>=0 && page<pagelist::MAX_TABS) {
+                    if(!pagelist::shown(page,list)) continue;
+                    button=&expanded::footerBounds[pagelist::tabs(list)-pagelist::BASE_TABS][pagelist::slot(page,list)];
+                }
+                const unsigned tile=id-expanded::tileBounds[0].id;
+                if(tiles && tile<sizeof expanded::tileBounds/sizeof *expanded::tileBounds) button=&expanded::tileBounds[tile];
                 const int* bounds=active?button->fullscreen:button->standard;
                 for(unsigned j=0;j<sizeof expanded::boundsProperties/sizeof *expanded::boundsProperties;++j) {
                     bmw::Parcel value;
                     value.writeInt32(bounds[j]);
-                    setProperty(button->id,expanded::boundsProperties[j],value);
+                    setProperty(id,expanded::boundsProperties[j],value);
                 }
             }
-            setProperty(350u+hustats::STATS_PAGE,3,bmw::Parcel(six));
+            setProperty(350u+pagelist::MHD_PAGE,3,bmw::Parcel(pagelist::shown(pagelist::MHD_PAGE,list)));
+            setProperty(350u+pagelist::STATS_PAGE,3,bmw::Parcel(pagelist::shown(pagelist::STATS_PAGE,list)));
             footerLayout=layout;
         }
     }
@@ -280,6 +335,7 @@ class SupraLink: public bmw::PluginApp {
         if(dashboardVisible) refresh(milliseconds());
         return true;
     }
+    unsigned pageList() const { return pagelist::list(tuning::shown(),hustats::shown()); }
     // Options > Developers options > Show head unit stats: checkbox 4470.
     void statsModels() { updateModel(4471u,hustats::shown()); }
     bool toggleHeadUnitStats(const bmw::Parcel&) {
@@ -293,9 +349,9 @@ class SupraLink: public bmw::PluginApp {
         statsModels();
         // The footer and its buttons follow on the next refresh with focus;
         // a selection the list no longer holds becomes the preceding page.
-        topics.tabs=hustats::tabs(hustats::shown());
+        topics.list=pageList();
         hmiBaseline.restart();
-        const int page=hustats::keep(topics.page,hustats::shown());
+        const int page=pagelist::keep(topics.page,topics.list);
         if(page!=topics.page) { select(page); focusPage(); }
         topics.force=true;
         if(dashboardVisible) refresh(milliseconds());
@@ -342,13 +398,319 @@ class SupraLink: public bmw::PluginApp {
         if(!statsOpen) openStats(now);
         if(statsSampler.latest(statsSample,statsSerial) || now-statsBuiltAt>=1000) buildStats(now);
     }
+    // The MHD+ page shows engine speed from the Overview set, which the collector already polls.
+    unsigned collectorPage() const { return topics.page==pagelist::MHD_PAGE?unsigned(OVERVIEW_PAGE):unsigned(topics.page); }
+    // The Options submenu mirrors the page: radio indicators and the status line.
+    void mhdModels() {
+        for(unsigned i=0;i<mhdui::REQUESTS;++i) updateModel(3610u+i,mhdui::active(mhd,i));
+        int band;
+        updateModel(3620u,bmw::BasicString<char>(mhdui::status(mhd,band)));
+    }
+    void sendMhd(unsigned function,unsigned value) {
+        // Only for cars whose owner chose MHD+ in the installer.
+        if(!mhdui::shown()) return;
+        const uint64_t now=milliseconds();
+        if(worker_process::finished(mhdChild)) mhdChild=-1;
+        // One request at a time, as in the original plugin: a press while a
+        // worker runs, or still closes its link, is ignored.
+        if(mhdInput>=0 || mhdChild>0) return;
+        mhdui::sending(mhd,function,value);
+        mhdClearAt=0;
+        int nullfd=open("/dev/null",2), ends[2];
+        if(nullfd>=0 && !pipe(ends)) {
+            // The collector adds the gateway; the worker picks its own transport.
+            char mode[16], option[16], argument[]={char('0'+value),0};
+            snprintf(mode,sizeof mode,"%s",mhdui::mode(function));
+            snprintf(option,sizeof option,"%s",mhdui::option(function));
+            char *args[]={collectorPath,mode,option,argument,0}, *env[]={collectorLibs,0};
+            int descriptors[]={nullfd,ends[1],nullfd};
+            mhdChild=spawn(collectorPath,3,descriptors,0,args,env);
+            close(ends[1]);
+            if(mhdChild>0) { mhdInput=ends[0]; mhdUsed=0; mhdStarted=now; }
+            else close(ends[0]);
+        }
+        if(nullfd>=0) close(nullfd);
+        if(mhdInput<0) {
+            mhdui::notStarted(mhd);
+            trace_event("SupraLink MHD worker launch failed\n");
+        }
+        mhdModels();
+        if(dashboardVisible) refresh(now);
+    }
+    void finishMhd(uint64_t now) {
+        if(mhdInput>=0) close(mhdInput);
+        mhdInput=-1;
+        while(mhdUsed && (mhdOutput[mhdUsed-1]=='\n' || mhdOutput[mhdUsed-1]=='\r')) --mhdUsed;
+        mhdOutput[mhdUsed]=0;
+        mhdUsed=0;
+        mhdui::finish(mhd,mhdOutput);
+        if(mhdui::dismissed(mhd)) mhdClearAt=now+3500;
+        mhdModels();
+        trace_event(mhd.band==2?"SupraLink MHD request accepted\n":"SupraLink MHD request not accepted\n");
+        if(dashboardVisible) refresh(now);
+    }
+    void serviceMhd(uint64_t now) {
+        for(unsigned i=0;mhdInput>=0 && i<4;++i) {
+            pollfd f={mhdInput,1,0};
+            if(poll(&f,1,0)<=0) break;
+            const int n=read(mhdInput,mhdOutput+mhdUsed,sizeof mhdOutput-1-mhdUsed);
+            if(n>0) mhdUsed+=n;
+            else finishMhd(now);
+        }
+        // The worker ends on its own; this only guards against a hung one.
+        if(mhdInput>=0 && now-mhdStarted>30000) {
+            if(mhdChild>0) kill(mhdChild,15);
+            mhdUsed=0;
+            finishMhd(now);
+        }
+        if(worker_process::finished(mhdChild)) mhdChild=-1;
+        if(mhdClearAt && now>=mhdClearAt) {
+            mhdClearAt=0;
+            mhdui::clear(mhd);
+            mhdModels();
+            if(dashboardVisible) refresh(now);
+        }
+    }
+    template<unsigned I> bool mhdAction(const bmw::Parcel&) {
+        sendMhd(mhdui::requests[I].function,mhdui::requests[I].value);
+        return true;
+    }
+    // A tile tap on the page; a lit right-hand tile releases its setting.
+    // Bootmod3 uses the same tiles when the installer chose it.
+    bool tuningTile(unsigned tile) {
+        if(topics.page!=pagelist::MHD_PAGE || tile>=mhdui::TILES) return true;
+        if(bm3ui::shown()) {
+            const unsigned request=bm3ui::press(bm3,tile);
+            if(request<bm3ui::REQUESTS) sendBm3(bm3ui::requests[request].function,bm3ui::requests[request].value);
+        } else if(mgui::shown()) {
+            const unsigned request=mgui::press(mg,tile);
+            if(request<mgui::COMMANDS) sendMg(mgui::groupOf(request),mgui::valueOf(request));
+        } else {
+            const unsigned request=mhdui::press(mhd,tile);
+            if(request<mhdui::REQUESTS) sendMhd(mhdui::requests[request].function,mhdui::requests[request].value);
+        }
+        return true;
+    }
+    // Options > Bootmod3 controls: radio indicators and each group's status line.
+    void bm3Models() {
+        for(unsigned i=0;i<bm3ui::REQUESTS;++i) updateModel(4600u+i,bm3ui::active(bm3,i));
+        updateModel(4502u+10u*bm3.group,bmw::BasicString<char>(bm3.text));
+    }
+    void sendBm3(unsigned function,unsigned value) {
+        // Only for cars whose owner chose Bootmod3 in the installer.
+        if(!bm3ui::shown()) return;
+        if(worker_process::finished(bm3Child)) bm3Child=-1;
+        // One request at a time. A map chosen while the entry read runs
+        // follows it; any other press meanwhile is ignored.
+        if(bm3Input>=0 || bm3Child>0) {
+            if(function==bm3ui::MAP && bm3.function==bm3ui::CURRENT_MAP) bm3.queued=value;
+            return;
+        }
+        const uint64_t now=milliseconds();
+        bm3ui::sending(bm3,function,value);
+        int nullfd=open("/dev/null",2), ends[2];
+        if(nullfd>=0 && !pipe(ends)) {
+            // The worker picks its own route: HSFZ first, then MOST; burbles HSFZ only.
+            char option[]="--bm3", mode[16], argument[]={char('0'+value),0};
+            snprintf(mode,sizeof mode,"%s",bm3ui::mode(function));
+            char *args[]={collectorPath,option,mode,argument,0}, *env[]={collectorLibs,0};
+            int descriptors[]={nullfd,ends[1],nullfd};
+            bm3Child=spawn(collectorPath,3,descriptors,0,args,env);
+            close(ends[1]);
+            if(bm3Child>0) { bm3Input=ends[0]; bm3Used=0; bm3Started=now; }
+            else close(ends[0]);
+        }
+        if(nullfd>=0) close(nullfd);
+        if(bm3Input<0) {
+            bm3ui::notStarted(bm3,function);
+            trace_event("SupraLink Bootmod3 worker launch failed\n");
+        }
+        bm3Models();
+        if(dashboardVisible) refresh(now);
+    }
+    // The worker's line ends with its output: the original plugin waits for end of file.
+    void finishBm3() {
+        if(bm3Input>=0) close(bm3Input);
+        bm3Input=-1;
+        while(bm3Used && (bm3Output[bm3Used-1]=='\n' || bm3Output[bm3Used-1]=='\r')) --bm3Used;
+        bm3Output[bm3Used]=0;
+        bm3Used=0;
+        bm3ui::finish(bm3,bm3Output);
+        bm3Models();
+        trace_event(bm3.band==2?"SupraLink Bootmod3 request confirmed\n":"SupraLink Bootmod3 request not confirmed\n");
+        if(dashboardVisible) refresh(milliseconds());
+    }
+    void serviceBm3(uint64_t now) {
+        for(unsigned i=0;bm3Input>=0 && i<4;++i) {
+            pollfd f={bm3Input,1,0};
+            if(poll(&f,1,0)<=0) break;
+            const int n=read(bm3Input,bm3Output+bm3Used,sizeof bm3Output-1-bm3Used);
+            if(n>0) bm3Used+=n;
+            else finishBm3();
+        }
+        // The worker bounds its own MOST waits; this only ends a run that hangs.
+        if(bm3Input>=0 && now-bm3Started>90000) {
+            if(bm3Child>0) kill(bm3Child,15);
+            bm3Used=0;
+            finishBm3();
+        }
+        if(worker_process::finished(bm3Child)) bm3Child=-1;
+        if(bm3Input<0 && bm3Child<=0 && bm3.queued!=bm3ui::None) {
+            const unsigned value=bm3.queued;
+            bm3.queued=bm3ui::None;
+            sendBm3(bm3ui::MAP,value);
+        }
+    }
+    template<unsigned I> bool bm3Action(const bmw::Parcel&) {
+        sendBm3(bm3ui::requests[I].function,bm3ui::requests[I].value);
+        return true;
+    }
+    // Like the original main menu, the page reads the active map when it opens.
+    void bm3Entry() {
+        if(bm3ui::shown() && dashboardVisible && topics.page==pagelist::MHD_PAGE) sendBm3(bm3ui::CURRENT_MAP,0);
+    }
+    bool bm3MenuShown(const bmw::Parcel& p) {
+        bool shown;
+        if(p.readBool(shown) && shown) bm3Models();
+        return true;
+    }
+    // Options > Bootmod3 controls reads the map while it is still unknown.
+    bool bm3MapsShown(const bmw::Parcel& p) {
+        bool shown;
+        if(!p.readBool(shown) || !shown) return true;
+        bm3Models();
+        if(bm3.map==bm3ui::None && !bm3ui::busy(bm3)) sendBm3(bm3ui::CURRENT_MAP,0);
+        return true;
+    }
+    // Options > MG Flasher controls: the status line of a group (mg_menu.py:
+    // 4712 for Refresh, 4722 for the profile, 4722+10*group for the settings).
+    static unsigned mgStatusModel(unsigned group) { return group==mgui::STATUS?4712u:4722u+10u*group; }
+    // The radio indicators of one group (mgui::GROUPS for the profiles, None
+    // for all) as they changed, or all of them with force: the HMI flips a
+    // pressed radiobutton itself.
+    void mgIndicators(unsigned group,bool force) {
+        for(unsigned r=1;r<mgui::REQUESTS;++r) {
+            const unsigned g=r<mgui::COMMANDS?mgui::groupOf(r):unsigned(mgui::GROUPS);
+            if(group!=mgui::None && g!=group) continue;
+            const bool on=mgui::active(mg,r);
+            const unsigned bit=1u<<(r&31);
+            if(!force && mgSentValid && ((mgSent[r>>5]&bit)!=0)==on) continue;
+            mgSent[r>>5]=on?(mgSent[r>>5]|bit):(mgSent[r>>5]&~bit);
+            updateModel(5020u+r,on);
+        }
+    }
+    void sendMg(unsigned group,unsigned value) {
+        // Only for cars whose owner chose MG Flasher in the installer.
+        if(!mgui::shown()) return;
+        if(worker_process::finished(mgChild)) mgChild=-1;
+        // One request at a time, as in the original. A choice made while the
+        // page's read runs follows it; any other press meanwhile is ignored.
+        if(mgInput>=0 || mgChild>0) {
+            if(group!=mgui::STATUS && mg.group==mgui::STATUS) { mg.queuedGroup=group; mg.queuedValue=value; }
+            mgIndicators(group,true);
+            return;
+        }
+        const uint64_t now=milliseconds();
+        mgui::sending(mg,group,value);
+        updateModel(mgStatusModel(group),bmw::BasicString<char>(mgui::progress(group)));
+        int nullfd=open("/dev/null",2), ends[2];
+        if(nullfd>=0 && !pipe(ends)) {
+            // The worker uses the ENET (HSFZ) gateway only, as in the original.
+            char option[]="--mg", profile[]="--profile", mode[24], argument[8];
+            snprintf(mode,sizeof mode,"%s",mgui::mode(group));
+            snprintf(argument,sizeof argument,"%u",value);
+            char *args[]={collectorPath,option,profile,mgProfilePath,mode,argument,0}, *env[]={collectorLibs,0};
+            int descriptors[]={nullfd,ends[1],nullfd};
+            mgChild=spawn(collectorPath,3,descriptors,0,args,env);
+            close(ends[1]);
+            if(mgChild>0) { mgInput=ends[0]; mgUsed=0; mgStarted=now; }
+            else close(ends[0]);
+        }
+        if(nullfd>=0) close(nullfd);
+        if(mgInput<0) {
+            mgui::notStarted(mg);
+            updateModel(mgStatusModel(group),bmw::BasicString<char>(mgui::notStartedText));
+            trace_event("SupraLink MG Flasher worker launch failed\n");
+        }
+        mgIndicators(group,true);
+        if(dashboardVisible) refresh(now);
+    }
+    // As in the original plugin, the whole output is the group's status line.
+    void finishMg() {
+        if(mgInput>=0) close(mgInput);
+        mgInput=-1;
+        while(mgUsed && (mgOutput[mgUsed-1]=='\n' || mgOutput[mgUsed-1]=='\r')) --mgUsed;
+        mgOutput[mgUsed]=0;
+        mgUsed=0;
+        const unsigned group=mg.group;
+        mgui::finish(mg,mgOutput);
+        if(group<mgui::GROUPS)
+            updateModel(mgStatusModel(group),bmw::BasicString<char>(mgOutput[0]?mgOutput:mgui::emptyText));
+        mgIndicators(mgui::None,false);
+        trace_event(mg.band==2?"SupraLink MG Flasher request confirmed\n":"SupraLink MG Flasher request not confirmed\n");
+        if(dashboardVisible) refresh(milliseconds());
+    }
+    void serviceMg(uint64_t now) {
+        for(unsigned i=0;mgInput>=0 && i<4;++i) {
+            pollfd f={mgInput,1,0};
+            if(poll(&f,1,0)<=0) break;
+            const int n=read(mgInput,mgOutput+mgUsed,sizeof mgOutput-1-mgUsed);
+            if(n>0) mgUsed+=n;
+            else finishMg();
+        }
+        // The worker bounds its own waits; this only ends a run that hangs.
+        if(mgInput>=0 && now-mgStarted>90000) {
+            if(mgChild>0) kill(mgChild,15);
+            mgUsed=0;
+            finishMg();
+        }
+        if(worker_process::finished(mgChild)) mgChild=-1;
+        if(mgInput<0 && mgChild<=0 && mg.queuedGroup!=mgui::None) {
+            const unsigned group=mg.queuedGroup, value=mg.queuedValue;
+            mg.queuedGroup=mgui::None;
+            sendMg(group,value);
+        }
+    }
+    // The DME profile, saved for the worker as in the original (setProfile),
+    // and only while no request runs.
+    void setMgProfile(unsigned profile) {
+        if(worker_process::finished(mgChild)) mgChild=-1;
+        if(mgui::shown() && mgInput<0 && mgChild<=0) {
+            const bool saved=tuning::writeText(mgProfilePath,mgProfileTemporary,mgui::profileText(profile));
+            if(saved) mgui::setProfile(mg,profile);
+            updateModel(4722u,bmw::BasicString<char>(mgui::profileSaved(saved?profile:unsigned(mgui::None))));
+            if(dashboardVisible) refresh(milliseconds());
+        }
+        mgIndicators(mgui::GROUPS,true);
+        mgIndicators(mgui::None,false);
+    }
+    template<unsigned R> bool mgAction(const bmw::Parcel&) {
+        if(R<mgui::COMMANDS) sendMg(mgui::groupOf(R),mgui::valueOf(R));
+        else setMgProfile(R-mgui::COMMANDS);
+        return true;
+    }
+    // The page reads the settings when it opens while the slot is unknown.
+    void mgEntry() {
+        if(mgui::shown() && dashboardVisible && topics.page==pagelist::MHD_PAGE &&
+           mg.setting[mgui::MAP]==mgui::None && !mgui::busy(mg)) sendMg(mgui::STATUS,0);
+    }
+    bool mgMenuShown(const bmw::Parcel& p) {
+        bool shown;
+        if(p.readBool(shown) && shown) mgIndicators(mgui::None,false);
+        return true;
+    }
+    bool mhdMenuShown(const bmw::Parcel& p) {
+        bool shown;
+        if(p.readBool(shown) && shown) mhdModels();
+        return true;
+    }
     void sendPage() {
         // Head unit stats is no collector page: the collector keeps the
         // previous page's readings and the stats page sends no request.
-        if(topics.page>LAST_PAGE) return;
+        if(topics.page==hustats::STATS_PAGE) return;
         // One outstanding byte, acknowledged in the next collector snapshot.
         // Keep the read end open locally so a child exit cannot raise SIGPIPE.
-        unsigned char page=(unsigned char)topics.page;
+        unsigned char page=(unsigned char)collectorPage();
         if(control[1]>=0 && primary.page_generation==sentGeneration &&
            (page!=sentPage || newGVisit) && write(control[1],&page,1)==1) {
             sentPage=page; ++sentGeneration; newGVisit=false;
@@ -527,7 +889,7 @@ class SupraLink: public bmw::PluginApp {
     void warningMarkers(uint64_t now) {
         const unsigned tab=unsigned(topics.page);
         watch.seen(tab,now);
-        for(unsigned i=0;i<unsigned(topics.tabs);++i) {
+        for(unsigned i=0;i<unsigned(topics.tabs());++i) {
             bool blink=false;
             const unsigned band=i==tab ? 0 : watch.marker(i,now,blink);
             topics.markers[i]=(unsigned char)(band && (!blink || blinkOn(now)) ? band : 0);
@@ -704,11 +1066,12 @@ public:
               const bmw::Bundle& cfg,const bmw::Bundle& res)
        : PluginApp(d,n,a,b,v,cfg,res),child(-1),input(-1),watcher(0),streamGeneration(0),watching(false),sentPage(0),sentGeneration(0),load(),sentFullLoad(false),newGVisit(false),tireSettings(),focusedTireField(tires::NoField),tireState(0),used(0),pending(),primary(),
          tireChild(-1),tireInput(-1),tireUsed(0),tireRetry(0),tireCompleteAt(0),tirePending(),factory(),visible(false),preferences(),
-         generation(0),images(),pedals(),fuel(milliseconds),acceleration(accelerationChanged,this),meterSince(0),cdsFault(0),retry(0),peak(),data(),boostArcNeedsPublish(true),dashboardVisible(false),pageFramePending(false),hideAt(0),dashboardFocused(false),dashboardFocusKnown(false),fullscreenVisible(false),footerLayout(0),returnToOptions(false),
+         generation(0),images(),pedals(),fuel(milliseconds),acceleration(accelerationChanged,this),meterSince(0),cdsFault(0),retry(0),peak(),data(),boostArcNeedsPublish(true),mhd(mhdui::idle()),mhdChild(-1),mhdInput(-1),mhdUsed(0),mhdStarted(0),mhdClearAt(0),bm3(bm3ui::idle()),bm3Child(-1),bm3Input(-1),bm3Used(0),bm3Started(0),mg(mgui::idle()),mgChild(-1),mgInput(-1),mgUsed(0),mgStarted(0),mgSentValid(false),dashboardVisible(false),pageFramePending(false),hideAt(0),dashboardFocused(false),dashboardFocusKnown(false),fullscreenVisible(false),footerLayout(0),returnToOptions(false),
          statsSample(),statsView(),statsSerial(0),statsOpenSerial(0),statsBuiltAt(0),statsOpen(false),previous_text(),previous_band() {
-        control[0]=control[1]=-1; topics.watch=&watch; topics.stats=&statsView;
+        control[0]=control[1]=-1; topics.watch=&watch; topics.stats=&statsView; topics.mhd=&mhd; topics.bm3=&bm3; topics.mg=&mg;
         focusedLimit=warnings::NoField;
         shiftSettings=shiftpoints::defaults(); focusedShift=shiftpoints::NoField;
+        noticeSince=0;
     }
     ~SupraLink() { onFinalize(); }
     bool onFinalize() {
@@ -717,6 +1080,10 @@ public:
         pageFramePending=false; fullscreen.close(); dashboardVisible=false; dashboardFocused=false; dashboardFocusKnown=false; hideAt=0;
         returnToOptions=false;
         statsSampler.finalize();
+        // A request already on the wire finishes on its own; only its result is dropped.
+        if(mhdInput>=0) { close(mhdInput); mhdInput=-1; }
+        if(bm3Input>=0) { close(bm3Input); bm3Input=-1; }
+        if(mgInput>=0) { close(mgInput); mgInput=-1; }
         visible=false; ++generation; stopChild(); stopTires(); reap();
 
         return true;
@@ -752,6 +1119,10 @@ public:
         if(dashboardFocusKnown && focused==dashboardFocused) return true;
         dashboardFocusKnown=true;
         dashboardFocused=focused;
+        if(focused && topics.notice) {
+            noticeSince=milliseconds();
+            noticeStarts.opened(noticePath,noticeTemporary);
+        }
         // Back from a direct Options child focuses the dashboard underneath
         // the factory overlay. Restore it once, so its own Back exits normally.
         if(focused && returnToOptions) {
@@ -778,9 +1149,20 @@ public:
         footerFocus.visibility(shown && (!dashboardFocusKnown || dashboardFocused));
         if(shown && !wasShown) {
             invalidateFrame();
+            noticeSince=milliseconds();
+            if(noticeStarts.due(noticePath)) {
+                topics.notice=true;
+                trace_event("SupraLink free notice shown\n");
+            }
+            if(topics.notice && dashboardFocusKnown && dashboardFocused) noticeStarts.opened(noticePath,noticeTemporary);
             if(footerFocus.needsFocus(topics.page)) focusPage();
             statsOpen=false;
+            bm3Entry();
+            mgEntry();
         }
+        // As in the original plugin, leaving drops a map that waits for the entry read.
+        if(!shown) bm3.queued=bm3ui::None;
+        if(!shown) mg.queuedGroup=mgui::None;
         if(!shown) { dashboardFocusKnown=false; dashboardFocused=false; returnToOptions=false; }
         updateFullscreenWindow();
         uint64_t now=milliseconds();
@@ -844,21 +1226,32 @@ public:
         // presentation behind already delivered detents; the footer and body
         // then paint the same latest selection, including a reversal.
         queuePageFrame();
-        if((previous==0)!=(page==0))
-            for(unsigned i=0;i<7;++i) setProperty(320+i,3,bmw::Parcel(page==0));
+        // The Overview body targets also serve as the tuning page's tiles.
+        const bool targets=page==0 || page==pagelist::MHD_PAGE;
+        if((previous==0 || previous==pagelist::MHD_PAGE)!=targets)
+            for(unsigned i=0;i<7;++i) setProperty(320+i,3,bmw::Parcel(targets));
         for(unsigned i=0;i<4;++i) {
             const int owner=i<2?int(OIL_PAGE):int(INTAKE_PAGE);
             if(previous==owner || page==owner) setProperty(360+i,3,bmw::Parcel(page==owner));
         }
+        if(previous==pagelist::MHD_PAGE || page==pagelist::MHD_PAGE) setTouchBounds(fullscreenVisible);
+        if(page==pagelist::MHD_PAGE) { bm3Entry(); mgEntry(); }
         trace_event("SupraLink page changed\n");
     }
     template<unsigned TapAction> bool bodyGesture(const bmw::Parcel& p) {
         int gesture;
         if(!p.readInt32(gesture)) return false;
         if(!footerFocus.enabled()) return true;
-        // The native widget commits exactly one value on release.
+        // A tap or swipe on the notice only closes it.
+        if(topics.notice) { closeNotice(); return true; }
+        // The native widget commits exactly one value on release. On the
+        // tuning page the Overview targets 320-326 (actions 47, 41-46) are its tiles.
+        if(gesture==1 && topics.page==pagelist::MHD_PAGE)
+            return TapAction==0 || tuningTile(TapAction==7?0u:TapAction);
         if(gesture==1) return TapAction==0 || action<TapAction>(p);
-        const int page=swipe_page(topics.page,gesture,topics.tabs);
+        // A swipe moves one tab: past a page the list does not hold (page_list.h).
+        int page=swipe_page(topics.page,gesture,pagelist::MAX_TABS);
+        if(page!=topics.page) page=pagelist::step(topics.page,page>topics.page?1:-1,topics.list);
         if(page!=topics.page) {
             footerFocus.takeFocus();
             select(page);
@@ -867,15 +1260,20 @@ public:
         return true;
     }
     template<unsigned Page> bool focus(const bmw::Parcel& p) {
-        if(int(Page)>=topics.tabs) return true;  // a tab the list does not hold
+        if(!pagelist::shown(Page,topics.list)) return true;  // a tab the list does not hold
         bool gained=false;
         if(p.readBool(gained) && footerFocus.focusChanged(Page,gained)) queuePageFrame();
         return true;
     }
     template<unsigned Page> bool rotarySelect(const bmw::Parcel&) {
         // RHMI invokes selectAction on a detent, without a gained/lost flag.
-        if(int(Page)>=topics.tabs) return true;
-        if(footerFocus.selects(Page)) select(Page);
+        if(!pagelist::shown(Page,topics.list)) return true;
+        // The HMI also selects the current tab when the dashboard appears: only
+        // a detent onto another tab closes the notice.
+        if(footerFocus.selects(Page)) {
+            if(int(Page)!=topics.page) closeNotice();
+            select(Page);
+        }
         return true;
     }
     // When the Units submenu opens, show the current setting as the radio indicator.
@@ -928,11 +1326,14 @@ public:
             }
             return true;
         }
-        if(A==17) {
-            // The Head unit stats tab, while Options shows it.
-            if(!hustats::shown()) return true;
+        if(A==17 || A==18) {
+            // The Head unit stats tab while Options shows it, the MHD+ tab
+            // while the installer has turned it on.
+            const int page=A==17?int(hustats::STATS_PAGE):int(pagelist::MHD_PAGE);
+            if(!pagelist::shown(page,topics.list)) return true;
+            closeNotice();
             footerFocus.takeFocus();
-            select(hustats::STATS_PAGE);
+            select(page);
             focusPage();
             return true;
         }
@@ -940,6 +1341,7 @@ public:
             // The former Coolant action (50) opens the combined Oil & Cooling page.
             const unsigned page=A==8?OVERVIEW_PAGE:A<=10?OIL_PAGE:A==11?INTAKE_PAGE:
                                 A==12?IGNITION_PAGE:G_METER_PAGE;
+            closeNotice();
             footerFocus.takeFocus();
             select(page);
             focusPage();
@@ -1251,7 +1653,8 @@ public:
         valuedisplay::current()=valuedisplay::load(valuePreference);
         peakmarkers::current()=peakmarkers::load(peakPreference);
         hustats::current()=hustats::load(statsPreference);
-        topics.tabs=hustats::tabs(hustats::shown());
+        tuning::setting()=tuning::load(tuningPreference);
+        topics.list=pageList();
         limitText(1,"Choose limits to change");
         limitText(2,"Turn to change, press to save");
         limitText(4,"Turn to change, press to save");
@@ -1283,7 +1686,7 @@ public:
         BODY(1); BODY(2); BODY(3); BODY(4); BODY(5); BODY(6); BODY(7); BODY(13);
 #undef BODY
         REGISTER(8); REGISTER(9); REGISTER(10); REGISTER(11); REGISTER(12); REGISTER(14);
-        REGISTER(15); REGISTER(16); REGISTER(17);
+        REGISTER(15); REGISTER(16); REGISTER(17); REGISTER(18);
 #undef REGISTER
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::connectionMenuShown>;
         addHandler(4150,11,h);
@@ -1312,6 +1715,50 @@ public:
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::toggleHeadUnitStats>;
         addHandler(4472,h);
         statsModels();
+        // MHD+ requests from the Options radiobuttons (3800-3808). The page
+        // tiles arrive as taps on the Overview body targets (bodyGesture).
+#define MHD(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::mhdAction<i> >; addHandler(3800+i,h)
+        MHD(0); MHD(1); MHD(2); MHD(3); MHD(4); MHD(5); MHD(6); MHD(7); MHD(8);
+#undef MHD
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::mhdMenuShown>;
+        addHandler(3750,11,h);
+        mhdModels();
+        // Bootmod3 requests from the Options radiobuttons (4560-4572); the
+        // page tiles are the MHD+ tiles (tuningTile).
+#define BM3(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::bm3Action<i> >; addHandler(4560+i,h)
+        BM3(0); BM3(1); BM3(2); BM3(3); BM3(4); BM3(5); BM3(6); BM3(7); BM3(8); BM3(9); BM3(10); BM3(11); BM3(12);
+#undef BM3
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::bm3MapsShown>;
+        addHandler(4510,11,h);
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::bm3MenuShown>;
+        addHandler(4520,11,h); addHandler(4530,11,h); addHandler(4540,11,h);
+        for(unsigned i=1;i<=4;++i) updateModel(4502u+10u*i,bmw::BasicString<char>(""));
+        bm3Models();
+        // MG Flasher requests from Options (4820-4913): Refresh, the settings
+        // and the DME profiles. The page tiles are the MHD+ tiles (tuningTile).
+#define MG(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::mgAction<i> >; addHandler(4820+(i),h)
+#define MG10(i) MG(i); MG(i+1); MG(i+2); MG(i+3); MG(i+4); MG(i+5); MG(i+6); MG(i+7); MG(i+8); MG(i+9)
+        MG10(0); MG10(10); MG10(20); MG10(30); MG10(40); MG10(50); MG10(60); MG10(70); MG10(80);
+        MG(90); MG(91); MG(92); MG(93);
+#undef MG10
+#undef MG
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::mgMenuShown>;
+        for(unsigned state=4710;state<=4810;state+=10) addHandler(state,11,h);
+        {
+            char text[32];
+            const int size=tuning::readText(mgProfilePath,text,sizeof text);
+            mgui::setProfile(mg,size>0?mgui::parseProfile(text,unsigned(size)):unsigned(mgui::None));
+        }
+        // The original texts until the first request.
+        for(unsigned group=mgui::MAP;group<mgui::GROUPS;++group) updateModel(mgStatusModel(group),bmw::BasicString<char>(""));
+        updateModel(4712u,bmw::BasicString<char>("Select the matching DME profile, then refresh current settings."));
+        updateModel(4722u,bmw::BasicString<char>("Select only if the DME runs MG Custom Code 7.3\xe2\x80\x93" "7.3.4."));
+        mgIndicators(mgui::None,true);
+        mgSentValid=true;
+        // Without the installer's choice the Options rows stay out of the list.
+        setProperty(3761,3,bmw::Parcel(mhdui::shown()));
+        setProperty(4501,3,bmw::Parcel(bm3ui::shown()));
+        setProperty(4701,3,bmw::Parcel(mgui::shown()));
         // Units submenu visibility (both dashboards) -> refresh the radio indicator.
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::unitsMenuShown>;
         addHandler(3700,11,h);
@@ -1364,10 +1811,10 @@ public:
         TIRE_CHOICE(0); TIRE_CHOICE(1); TIRE_CHOICE(2); TIRE_CHOICE(3); TIRE_CHOICE(4);
 #undef TIRE_CHOICE
 #define FOCUS(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::focus<i> >; addHandler(350+i,1,h)
-        FOCUS(0); FOCUS(1); FOCUS(2); FOCUS(3); FOCUS(4); FOCUS(5);
+        FOCUS(0); FOCUS(1); FOCUS(2); FOCUS(3); FOCUS(4); FOCUS(5); FOCUS(6);
 #undef FOCUS
 #define ROTARY(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::rotarySelect<i> >; addHandler(2480+i,h)
-        ROTARY(0); ROTARY(1); ROTARY(2); ROTARY(3); ROTARY(4); ROTARY(5);
+        ROTARY(0); ROTARY(1); ROTARY(2); ROTARY(3); ROTARY(4); ROTARY(5); ROTARY(6);
 #undef ROTARY
         ++generation; schedule(); return true;
     }
@@ -1404,7 +1851,7 @@ public:
             if(dashboardVisible && topics.page==G_METER_PAGE) acceleration.connect(*this,now);
             start(now);
         }
-        if(!ready) { schedule(); serviceStats(now); }
+        if(!ready) { schedule(); serviceStats(now); serviceMhd(now); serviceBm3(now); serviceMg(now); }
         for(unsigned i=0;visible && input>=0 && i<16;++i) {
             pollfd f={input,1,0};
             if(poll(&f,1,0)<=0) break;
@@ -1417,7 +1864,7 @@ public:
                     watch.observe(pending);
                     if(!primary.time) trace_event("SupraLink display received telemetry\n");
                     const bool current=dashboardVisible && pending.page==sentPage &&
-                        pending.page==unsigned(topics.page) && pending.page_generation==sentGeneration;
+                        pending.page==collectorPage() && pending.page_generation==sentGeneration;
                     if(current) {
                         hold.observe(pending);
                         receiveEngine(pending,now);

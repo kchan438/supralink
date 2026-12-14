@@ -17,6 +17,7 @@ void fake_dme_stop(void);                                    /* safe with nothin
 void fake_dme_plain(uint16_t did, const uint8_t *data, size_t n);       /* 22 did -> 62 did data */
 void fake_dme_raw(const char *hex_request_prefix, const uint8_t *reply, size_t n);   /* verbatim reply */
 void fake_dme_refuse(const char *hex_prefix, uint8_t nrc, int times);   /* 0 times = always */
+void fake_dme_ignore(const char *hex_prefix);                /* requests with this prefix get no reply */
 void fake_dme_pending(int n);                                /* send n inner 7F 22 78 before each reply */
 void fake_dme_silent_window(int from_request, int n_requests);          /* n_requests < 0 = forever */
 void fake_dme_tunnel_refused(int from_request);              /* outer 7F 31 31 from this request; 0 disables */

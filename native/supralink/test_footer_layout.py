@@ -25,7 +25,8 @@ class FooterLayoutTest(unittest.TestCase):
         self.assertEqual({item.get("text") for item in root.findall("optionComponents/*")},
                          {"Tire profile", "Shift lights", "SupraLink on full screen", "Units",
                           "Color coding", "Peak markers",
-                          "Developers options", "Warning limits", "Reset peak values"})
+                          "Developers options", "Warning limits", "Reset peak values", "MHD+ controls",
+                          "Bootmod3 controls", "MG Flasher controls"})
 
     def test_back_can_reopen_the_factory_options_overlay(self):
         event = self.app.find("events/focusEvent[@id='4401']")
@@ -126,25 +127,26 @@ class FooterLayoutTest(unittest.TestCase):
         buttons = self.app.findall("hmiStates/hmiState[@id='100']/components/button")
         targets = [button for button in buttons if button.find(
             "properties/property[@id='2'][@value='false']") is None]
-        self.assertEqual([int(button.get("id")) for button in targets], list(range(350, 356)))
+        self.assertEqual([int(button.get("id")) for button in targets], list(range(350, 357)))
         for i, button in enumerate(targets):
             with self.subTest(page=i):
                 props = {int(prop.get("id")): prop.get("value")
                          for prop in button.findall("properties/property")}
-                self.assertEqual(int(button.get("action")), (48, 49, 51, 52, 54, 57)[i])
+                self.assertEqual(int(button.get("action")), (48, 49, 51, 52, 54, 58, 57)[i])
                 self.assertEqual(props[25], "1")
                 rect = tuple(int(props[key]) for key in (20, 21, 9, 10))
-                # Head unit stats starts hidden in its six-tab slot; plugin.cpp
-                # shows it and moves the five tabs when the option is on.
+                # MHD+ and Head unit stats start hidden in the sixth slot of a
+                # six-tab list; plugin.cpp shows them and moves every tab to
+                # the list it shows (page_list.h).
                 if i < 5:
                     self.assertEqual(rect, (370 + 96*i, 413, 96, 46))
                     self.assertNotIn(3, props)
                 else:
-                    self.assertEqual(rect, (322 + 96*i, 413, 96, 46))
+                    self.assertEqual(rect, (322 + 96*5, 413, 96, 46))
                     self.assertEqual(props[3], "false")
 
     def test_focus_events_target_each_page_button(self):
-        for page, action in enumerate((48,49,51,52,54,57)):
+        for page, action in enumerate((48,49,51,52,54,58,57)):
             with self.subTest(page=page):
                 event = self.app.find(f"events/focusEvent[@id='{2500 + page}']")
                 self.assertIsNotNone(event)

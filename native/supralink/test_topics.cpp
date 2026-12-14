@@ -15,6 +15,7 @@ extern "C" int count_page_inflation(unsigned char *dst,unsigned long *length,
 #define uncompress count_page_inflation
 #include "topic_screen.h"
 #undef uncompress
+#include "free_notice.h"
 
 static topics::Screen screen;
 static void check_slide(const snapshot& s,uint64_t start,bool forward) {
@@ -187,6 +188,27 @@ static void check_common_timing_ramp() {
         topics::Values simultaneous(s,comparable_cylinders(&s,now));
         assert(screen.color(simultaneous,topics::IGN_FIRE_ANGLE_CYL_6)==(pass==0?1:4));
     }
+}
+// A grouped MOST reply: six angles with one timestamp and the hold the
+// collector gives it until its next group is due.
+static void check_grouped_comparison_hold() {
+    snapshot s={};
+    ignition_sweep sweep={};
+    for(unsigned i=0;i<6;++i) put(&s,CYL1+i,i==2?1.0:10.2+.2*i);
+    int compared=0;
+    for(unsigned i=0;i<6;++i) compared=record_cylinder(&sweep,&s,CYL1+i,5000);
+    assert(compared && s.ignition.time==5000 && s.ignition.hold==0);
+    // Without a confirming reply the outlier is not comparable yet.
+    assert(s.ignition.comparable==(63u&~4u) && sweep.candidates==4u);
+    s.ignition.hold=2000;
+    assert(comparable_cylinders(&s,6900)==(63u&~4u) && !comparable_cylinders(&s,7001));
+    // The next reply repeats it while the first is still current, however far
+    // apart: a 250 ms window would have expired.
+    for(unsigned i=0;i<6;++i) compared=record_cylinder(&sweep,&s,CYL1+i,6000);
+    assert(compared && s.ignition.comparable==63u && s.ignition.hold==0);
+    assert(s.ignition.deviation[2]<-9.5 && s.ignition.deviation[2]>-9.7);
+    // A serial or HSFZ comparison keeps the 250 ms window.
+    assert(comparable_cylinders(&s,6250) && !comparable_cylinders(&s,6251));
 }
 static void check_metric_pressure() {
     static topics::Screen display;
@@ -562,7 +584,7 @@ static void check_stats_page() {
     context.baseline=true; context.baselineTenths=99; context.baselinePage="G Meter";
     hustats::build(sample,context,view);
 
-    display.tabs=hustats::tabs(true);
+    display.list=pagelist::STATS;
     display.stats=&view;
     display.select(hustats::STATS_PAGE,1000);
     assert(display.footerImage()==52015u);
@@ -589,16 +611,197 @@ static void check_stats_page() {
     display.markers[2]=4;
     assert(display.render(empty,false,1200) && display.next[six]==display.ink(4));
     // Turned off on the page: the plugin selects the page before it.
-    display.tabs=hustats::tabs(false);
-    display.select(hustats::keep(hustats::STATS_PAGE,false),1300);
+    display.list=0;
+    display.select(pagelist::keep(hustats::STATS_PAGE,0),1300);
     assert(display.page==G_METER_PAGE && display.footerImage()==52000u+G_METER_PAGE);
     assert(display.render(empty,false,1300));
     const unsigned five=w*(topics::HEIGHT-3)+topics::Screen::FOOTER_LEFT+topics::Screen::BUTTON_PITCH*2+8+24;
     assert(display.next[five]==display.ink(4) && display.next[six]!=display.ink(4));
     // The tab count alone repaints the footer markers.
-    display.tabs=hustats::tabs(true);
+    display.list=pagelist::STATS;
     assert(display.render(empty,false,1400) && display.next[six]==display.ink(4));
     assert(display.footerImage()==52010u+G_METER_PAGE);
+    // With MHD+ the list holds seven tabs; Head unit stats moves to the seventh.
+    display.list=pagelist::STATS|pagelist::MHD;
+    display.select(hustats::STATS_PAGE,1500);
+    assert(display.footerImage()==52036u);
+    const unsigned seven=w*(topics::HEIGHT-3)+display.footerLeft()+topics::Screen::BUTTON_PITCH*2+8+24;
+    assert(display.footerLeft()==topics::Screen::FOOTER_LEFT-topics::Screen::BUTTON_PITCH);
+    assert(display.render(empty,false,1500) && display.next[seven]==display.ink(4) && display.next[six]!=display.ink(4));
+}
+// The notice that SupraLink is free covers whichever page is selected with its
+// own opaque backplate and no footer markers; closing it brings the page back.
+// free_notice.h counts the head unit starts that showed it.
+static void check_free_notice() {
+    static topics::DashboardScreen display;
+    static unsigned char plate[topics::PIXELS];
+    unsigned long size=topics::PIXELS;
+    assert(uncompress(plate,&size,topics::noticeBackplate.data,topics::noticeBackplate.size)==0 && size==topics::PIXELS);
+    assert(!memchr(plate,0,topics::PIXELS));   // no transparent pixel: Overview stays hidden below it
+    mhdui::View view=mhdui::idle();
+    display.mhd=&view;
+    display.list=pagelist::MHD;
+    display.markers[1]=4;
+    const unsigned marker=topics::WIDTH*(topics::HEIGHT-3)+display.footerLeft()+topics::Screen::BUTTON_PITCH+8+24;
+    snapshot data={};
+    display.notice=true;
+    assert(display.render(data,false,1000) && !memcmp(display.next,plate,topics::PIXELS));
+    capture("host-free-notice.png",display.encode(),display);
+    assert(!display.render(data,false,1001));
+    data.valid=BIT(RPM); data.value[RPM]=3000;
+    display.render(data,false,1002);
+    assert(!memcmp(display.next,plate,topics::PIXELS));
+    // Closed on Overview: the transparent page and its markers again.
+    display.notice=false;
+    assert(display.render(data,false,1100) && display.next[marker]==display.ink(4) && !display.next[topics::WIDTH*200+600]);
+    // On the tuning page it covers the tiles and gives them back when closed.
+    display.select(pagelist::MHD_PAGE,1200);
+    display.notice=true;
+    assert(display.render(data,false,1200) && !memcmp(display.next,plate,topics::PIXELS));
+    display.notice=false;
+    assert(display.render(data,false,1300) && memcmp(display.next,plate,topics::PIXELS) && display.next[marker]==display.ink(4));
+
+    const char path[]="free-notice-test", temporary[]="free-notice-test.tmp";
+    remove(path);
+    assert(freenotice::load(path)==0);
+    {
+        // A start that only showed the preview in My Vehicle does not count.
+        freenotice::Starts preview;
+        assert(preview.due(path) && !preview.due(path) && freenotice::load(path)==0);
+    }
+    for(unsigned start=1;start<=freenotice::SHOWS;++start) {
+        freenotice::Starts starts;
+        assert(starts.due(path) && !starts.due(path));   // once per start
+        starts.opened(path,temporary); starts.opened(path,temporary);
+        assert(freenotice::load(path)==start);
+    }
+    freenotice::Starts later;
+    assert(!later.due(path) && freenotice::load(path)==freenotice::SHOWS);
+    // A damaged count shows the notice again rather than never.
+    FILE* f=fopen(path,"wb");
+    assert(f && fputs("x",f)>=0 && !fclose(f));
+    assert(freenotice::load(path)==0);
+    assert(!freenotice::save(path,temporary,freenotice::SHOWS+1));
+    remove(path);
+}
+// The MHD+ page: the DME-accepted map filled and ringed in green, a request in
+// flight ringed in amber, engine speed beside Max Cooling, and its own footers.
+static void checkMhdPage() {
+    static topics::DashboardScreen display;
+    snapshot data={};
+    mhdui::View view=mhdui::idle();
+    display.list=pagelist::MHD;
+    display.mhd=&view;
+    display.select(pagelist::MHD_PAGE,1000);
+    assert(display.footerImage()==52025u);
+    display.list=pagelist::MHD|pagelist::STATS;
+    assert(display.footerImage()==52035u);
+    display.list=pagelist::MHD;
+    assert(display.render(data,false,1000));
+    assert(!display.render(data,false,1001));
+    const topics::mhd::Box& map2=topics::mhd::tiles[1];
+    const topics::mhd::Box& map3=topics::mhd::tiles[2];
+    assert(!count_band(display,map2.x,map2.y,map2.w,map2.h,2) && !count_band(display,map2.x,map2.y,map2.w,map2.h,3));
+    mhdui::sending(view,mhdui::MAP,3);
+    assert(display.render(data,false,1100));
+    assert(count_band(display,map3.x,map3.y,map3.w,map3.h,3)>100);   // amber ring while sending
+    mhdui::finish(view,"Accepted by DME: Map 3");
+    mhdui::sending(view,mhdui::MAP,2);
+    assert(display.render(data,false,1200));
+    assert(count_band(display,map3.x,map3.y,map3.w,map3.h,2)>1000);  // map 3 accepted: green
+    assert(count_band(display,map2.x,map2.y,map2.w,map2.h,3)>100);   // map 2 on the wire: amber
+    data.valid=BIT(RPM); data.value[RPM]=850;
+    assert(display.render(data,false,1300));
+    capture("host-mhd.png",display.encode(),display);
+    // The worker's line as it is: a long one wraps onto two lines under the tiles.
+    mhdui::finish(view,"Start the engine first. Max Cooling ON needs live RPM.");
+    assert(display.render(data,false,1400));
+    assert(count_band(display,41,300,510,26,3)>50 && count_band(display,41,328,510,26,3)>50);
+}
+// The Bootmod3 page on the MHD+ tab: its own backplate and footer title, the
+// map the DME reports in green, a request in flight in amber, the Active Sound
+// and flap states, and a status line that wraps when it is long.
+static void checkMgPage() {
+    static topics::DashboardScreen display;
+    snapshot data={};
+    mgui::View view=mgui::idle();
+    tuning::setting()=tuning::MgFlasher;
+    display.list=pagelist::MHD;
+    display.mg=&view;
+    display.select(pagelist::MHD_PAGE,1000);
+    assert(display.footerImage()==52042u);
+    display.list=pagelist::MHD|pagelist::STATS;
+    assert(display.footerImage()==52043u);
+    display.select(1,1000);
+    assert(display.footerImage()==52031u);
+    display.select(pagelist::MHD_PAGE,1000);
+    display.list=pagelist::MHD;
+    assert(display.render(data,false,1000));
+    assert(!display.render(data,false,1001));
+    const topics::mhd::Box& slot2=topics::mhd::tiles[1];
+    const topics::mhd::Box& slot3=topics::mhd::tiles[2];
+    const topics::mhd::Box& closed=topics::mhd::tiles[6];
+    assert(!count_band(display,slot2.x,slot2.y,slot2.w,slot2.h,2) && !count_band(display,slot2.x,slot2.y,slot2.w,slot2.h,3));
+    mgui::sending(view,mgui::MAP,3);
+    assert(display.render(data,false,1100));
+    assert(count_band(display,slot3.x,slot3.y,slot3.w,slot3.h,3)>100);   // amber ring and tag while sending
+    mgui::finish(view,"Verified: Map slot: 3");
+    mgui::sending(view,mgui::EXHAUST,1);
+    assert(display.render(data,false,1200));
+    assert(count_band(display,slot3.x,slot3.y,slot3.w,slot3.h,2)>1000);  // slot 3 verified: green
+    assert(count_band(display,closed.x,closed.y,closed.w,closed.h,3)>100);   // flap closed on the wire: amber
+    mgui::finish(view,"Select the DME generation for MG Custom Code 7.3\xe2\x80\x93" "7.3.4 first.");
+    assert(display.render(data,false,1300));
+    // The long line wraps onto a second line below the first.
+    assert(count_band(display,topics::mhd::StatusX,topics::mhd::StatusY+topics::mhd::LineGap,
+                      topics::mhd::StatusWidth,26,3)>40);
+    mgui::finish(view,"Map slot: 3\nMax Cooling: On\nExhaust flap: Closed");
+    assert(display.render(data,false,1400));
+    capture("host-mg.png",display.encode(),display);
+    tuning::setting()=tuning::None;
+}
+
+static void checkBm3Page() {
+    static topics::DashboardScreen display;
+    snapshot data={};
+    bm3ui::View view=bm3ui::idle();
+    tuning::setting()=tuning::Bootmod3;
+    display.list=pagelist::MHD;
+    display.bm3=&view;
+    display.select(pagelist::MHD_PAGE,1000);
+    assert(display.footerImage()==52040u);
+    display.list=pagelist::MHD|pagelist::STATS;
+    assert(display.footerImage()==52041u);
+    display.select(1,1000);
+    assert(display.footerImage()==52031u);
+    display.select(pagelist::MHD_PAGE,1000);
+    display.list=pagelist::MHD;
+    assert(display.render(data,false,1000));
+    assert(!display.render(data,false,1001));
+    const topics::mhd::Box& map2=topics::mhd::tiles[1];
+    const topics::mhd::Box& map3=topics::mhd::tiles[2];
+    const topics::mhd::Box& open=topics::mhd::tiles[5];
+    assert(!count_band(display,map2.x,map2.y,map2.w,map2.h,2) && !count_band(display,map2.x,map2.y,map2.w,map2.h,3));
+    bm3ui::sending(view,bm3ui::MAP,3);
+    assert(display.render(data,false,1100));
+    assert(count_band(display,map3.x,map3.y,map3.w,map3.h,3)>100);   // amber ring and tag while sending
+    bm3ui::finish(view,"Map 3 verified by DME readback.");
+    bm3ui::sending(view,bm3ui::FLAP,1);
+    assert(display.render(data,false,1200));
+    assert(count_band(display,map3.x,map3.y,map3.w,map3.h,2)>1000);  // map 3 reported: green
+    assert(count_band(display,open.x,open.y,open.w,open.h,3)>100);   // flap open on the wire: amber
+    bm3ui::finish(view,"This Bootmod3 CustomROM is outside the supported profile list.");
+    assert(display.render(data,false,1300));
+    // The long line wraps onto a second line below the first.
+    assert(count_band(display,topics::mhd::StatusX,topics::mhd::StatusY+topics::mhd::LineGap,
+                      topics::mhd::StatusWidth,26,3)>40);
+    view.sound=1; view.flap=2;
+    assert(display.render(data,false,1400));
+    capture("host-bm3.png",display.encode(),display);
+    // MHD+ again: the MHD+ backplate and painter, and its footer.
+    tuning::setting()=tuning::Mhd;
+    assert(display.footerImage()==52025u);
+    tuning::setting()=tuning::None;
 }
 // Options > Peak markers: a pointer at the drive peak of every bar, gone with
 // the option off while the drive peak values stay. Oil pressure marks the
@@ -876,10 +1079,15 @@ int main() {
     check_intake_fuel();
     check_peaks_and_markers();
     check_stats_page();
+    checkMhdPage();
+    checkBm3Page();
+    checkMgPage();
+    check_free_notice();
     check_peak_markers();
     check_peaks_clear_of_stale();
     check_ignition_table();
     check_common_timing_ramp();
+    check_grouped_comparison_hold();
     snapshot s={};
     put(&s,PRESSURE,70); put(&s,::RPM,5977); put(&s,OIL,105);
     put(&s,COOLANT,(201.-32)/1.8); put(&s,RADIATOR,(186.-32)/1.8);

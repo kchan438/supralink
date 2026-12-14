@@ -1,4 +1,4 @@
-"""Generate artwork/page-5.png, the backplate of the optional Head unit stats page.
+"""Generate artwork/page-6.png, the backplate of the optional Head unit stats page.
 
 Five cards in the boxed look of the other pages: SYSTEM (CPU busy, memory used,
 uptime), STORAGE (the volume holding SupraLink), GPU, SUPRALINK (the workers,
@@ -70,7 +70,7 @@ def draw(fonts):
         d.text((x, SUPRALINK[1] + TITLE_BASE), text, font=light(15), fill=INK, anchor="ls")
     d.text((GPU[0] + LABEL_X, GPU_TOP + ROW_PITCH + 18), "Needs a supported read-only counter",
            font=light(15), fill=INK, anchor="ls")
-    out = ART / "page-5.png"
+    out = ART / "page-6.png"
     im.save(out)
     return out
 

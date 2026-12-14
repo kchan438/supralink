@@ -3,7 +3,7 @@
 #include <stdint.h>
 
 /* Bump whenever the collector/plugin pipe record layout changes. */
-#define SUPRALINK_SNAPSHOT_ABI "SupraLink snapshot ABI: 9"
+#define SUPRALINK_SNAPSHOT_ABI "SupraLink snapshot ABI: 10"
 
 enum channel { BOOST, RPM, PEDAL, BRAKE, AFR, INTAKE, OUTSIDE, OIL, COOLANT, TRANS,
                FL_P, FL_T, FR_P, FR_T, RL_P, RL_T, RR_P, RR_T,
@@ -11,7 +11,10 @@ enum channel { BOOST, RPM, PEDAL, BRAKE, AFR, INTAKE, OUTSIDE, OIL, COOLANT, TRA
 #define BIT(ch) ((uint64_t)1 << (ch))
 #define WHEEL_BITS ((uint64_t)255 << FL_P)
 enum { OVERVIEW_PAGE = 0, OIL_PAGE = 1, INTAKE_PAGE = 2, IGNITION_PAGE = 3,
-       G_METER_PAGE = 4, LAST_PAGE = G_METER_PAGE };
+       G_METER_PAGE = 4, LAST_PAGE = G_METER_PAGE,
+       /* Optional, after the dashboard pages (page_list.h). The plugin asks the
+        * collector for the Overview set there: its engine speed gates Max Cooling. */
+       MHD_PAGE = LAST_PAGE + 1 };
 static inline int swipe_page(int page,int gesture,int tabs) {
     if(gesture!=0 && gesture!=2) return page;
     const int next=page+(gesture==0?1:-1);
@@ -29,6 +32,7 @@ static inline uint64_t page_channels(unsigned page) {
                               BIT(PRE_THROTTLE)|BIT(FUEL_TEMP)|BIT(FUEL_FLOW)|BIT(RAIL_ACTUAL)|BIT(RAIL_TARGET);
     case IGNITION_PAGE: return ((BIT(IGN_TARGET)<<1)-BIT(CYL1));
     case G_METER_PAGE: return BIT(RPM)|BIT(PRESSURE);
+    case MHD_PAGE: return BIT(RPM);
     default: return 0;
     }
 }
@@ -59,10 +63,21 @@ static inline unsigned watch_sweep_interval(int full_load,unsigned sweep_ms) {
     if(!full_load) return normal;
     return spaced<fastest ? fastest : spaced>normal ? normal : spaced;
 }
+/* On MOST the visible Ignition page streams the angles individually. Where
+ * that sweep misses the comparison window, a grouped reply on this clock
+ * supplies the comparison: the same one second and 250 ms at full load as the
+ * watch sweep, but never more than a fifth of the link time. */
+static inline unsigned comparison_group_interval(int full_load,unsigned group_ms) {
+    const unsigned spaced=5*group_ms, normal=spaced>watch_interval(CYL1) ? spaced : watch_interval(CYL1);
+    if(!full_load) return normal;
+    return spaced<FULL_LOAD_SWEEP_MS ? (unsigned)FULL_LOAD_SWEEP_MS : spaced;
+}
 /* Comparisons are derived from one complete cylinder sweep. Raw angles in
- * value[] continue to update on each individual reply. */
+ * value[] continue to update on each individual reply. hold is how long the
+ * comparison stays current in ms; 0 means IGNITION_MAX_AGE_MS. */
 struct ignition_comparison {
-    uint64_t time, comparable;
+    uint64_t time;
+    uint32_t comparable, hold;
     double median, deviation[6];
 };
 /* The Cooling probe keeps the bytes following the echoed DID. Length is the
