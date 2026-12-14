@@ -357,6 +357,8 @@ const phone = /Android/.test(navigator.userAgent), device = phone ? 'phone' : 'P
 if(phone) {
   $('connectHint').textContent = 'Park the Supra, wake iDrive, turn on SSH access on the head unit and keep this phone connected to the car. Check compatibility before installing.';
   $('local-keys').hidden = true;
+  $('developerHint').firstChild.textContent = 'Developer mode: older releases and local builds can be installed until the installer closes.';
+  $('localHint').textContent = 'Add local build takes a dashboard ZIP on this phone, such as the one tools/package-dashboard.py writes.';
 }
 const details = $('details'), pages = $('pages');
 let pageIndex = 0, installError = null;
@@ -549,13 +551,24 @@ async function prepare(action, extra={}, auto=false) {
 // Ctrl+Shift+D turns developer mode on or off, for testing SupraLink. Until the
 // installer closes, it lists, downloads and installs older releases too, and adds
 // and installs local builds.
-document.addEventListener('keydown',e=>{
-  if(!e.ctrlKey||!e.shiftKey||e.altKey||e.code!=='KeyD'||e.repeat)return;
-  e.preventDefault();
+function toggleDeveloper() {
   if(busy||preparing||dialog.open||details.open)return;
   if(developer){prepare('developer',{On:false});return}
   showPrompt('Developer mode','Older releases can be listed, downloaded and installed, and local builds added, until the installer closes. Use this only to test SupraLink.',
     'Turn on',()=>{dismiss();prepare('developer',{On:true})});
+}
+document.addEventListener('keydown',e=>{
+  if(!e.ctrlKey||!e.shiftKey||e.altKey||e.code!=='KeyD'||e.repeat)return;
+  e.preventDefault();
+  toggleDeveloper();
+});
+// On a phone the title opens the same prompt.
+let titleTaps=[];
+document.querySelector('header h1').addEventListener('click',()=>{
+  if(!phone)return;
+  const now=Date.now();
+  titleTaps=[...titleTaps.filter(t=>now-t<4000),now];
+  if(titleTaps.length>=7){titleTaps=[];toggleDeveloper()}
 });
 $('download').onclick=()=>prepare('download');
 $('update').onclick=()=>prepare('chart');
