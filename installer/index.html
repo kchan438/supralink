@@ -149,6 +149,7 @@ li::marker{color:var(--accent);font-weight:600}
   .prep{height:100%}
   #switcher{display:flex;gap:.5rem}
   #switcher button{flex:1}
+  th,td{overflow-wrap:break-word}
   [aria-pressed="true"]{background:var(--accent);color:var(--ink)}
   .steps:not(.second) .vehicle,.steps.second .release{display:none}
 }
@@ -235,7 +236,7 @@ li::marker{color:var(--accent);font-weight:600}
     <button id="settings" class="link" data-view="connection">Connection settings</button>
   </div>
   <div class="readings">
-    <p class="hint">Park the Supra, wake iDrive and connect this PC to the car using wired ENET. Check compatibility before installing.</p>
+    <p class="hint" id="connectHint">Park the Supra, wake iDrive and connect this PC to the car using wired ENET. Check compatibility before installing.</p>
     <table aria-label="Dashboard target and vehicle readings">
       <thead><tr><th scope="col">Head unit</th><th scope="col">Target</th><th scope="col">Your Supra</th></tr></thead>
       <tbody>
@@ -351,6 +352,12 @@ const release = $('release'), dialog = $('operation');
 let saved = new Map(), online = [], busy = false, checked = null;
 let promptAction = null, preparing = '', chartDigest = '', checkVersion = 0;
 let libraryLoaded = false, developer = false;
+// The Android app has no SSH agent and reaches the car through the phone's own connection.
+const phone = /Android/.test(navigator.userAgent), device = phone ? 'phone' : 'PC';
+if(phone) {
+  $('connectHint').textContent = 'Park the Supra, wake iDrive, turn on SSH access on the head unit and keep this phone connected to the car. Check compatibility before installing.';
+  $('local-keys').hidden = true;
+}
 const details = $('details'), pages = $('pages');
 let pageIndex = 0, installError = null;
 
@@ -433,11 +440,11 @@ function selectStep(second) {
 $('firstStep').onclick = () => selectStep(false);
 $('secondStep').onclick = () => selectStep(true);
 
-// Shown when the installer could not get the newest release because the PC is offline.
+// Shown when the installer could not get the newest release because the device is offline.
 function noInternet() {
   const r=saved.get(release.value);
-  return 'No internet connection. Connect this PC to the internet and choose Get newest release to get the newest SupraLink.'+
-    (r&&!r.Local?' Until then, '+r.Tag+' saved on this PC can be installed.':'');
+  return 'No internet connection. Connect this '+device+' to the internet and choose Get newest release to get the newest SupraLink.'+
+    (r&&!r.Local?' Until then, '+r.Tag+' saved on this '+device+' can be installed.':'');
 }
 
 function displayStatus(id, text, state='') {
@@ -742,7 +749,7 @@ $('install').onclick=()=>{
   busy=true;controls();
   const local=saved.get(release.value)?.Local?' This is a local build, not a published release.':'';
   showPrompt('Confirm installation','Back up the current dashboard and install '+release.selectedOptions[0].textContent+'?'+local,'Confirm installation',()=>{
-    showPrompt('Head unit password','Enter the service password, or leave it blank to use an authorized key on this laptop.','Install',()=>run({...request,ServicePassword:$('password').value}),true);
+    showPrompt('Head unit password',phone?'Enter the service password.':'Enter the service password, or leave it blank to use an authorized key on this laptop.','Install',()=>run({...request,ServicePassword:$('password').value}),true);
   });
 };
 // Get the newest release at every start, so a saved older release is not

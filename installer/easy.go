@@ -86,11 +86,19 @@ func perform(in request, build dashboardBuild) (response outcome) {
 		return fail(err)
 	}
 	in.normalizeAddresses()
+	if onPhone {
+		in.WiFi = true
+	}
 	if _, err := usableIP(in.Gateway); err != nil {
 		return fail(err)
 	}
 	var target endpoint
-	if in.Head == "" {
+	if in.Head == "" && onPhone {
+		target, err = findHeadOnPhone(in.Gateway)
+		if err != nil {
+			return fail(err)
+		}
+	} else if in.Head == "" {
 		target, err = findHead(in.WiFi, in.Gateway)
 		if err != nil {
 			return fail(err)
@@ -111,6 +119,9 @@ func perform(in request, build dashboardBuild) (response outcome) {
 		}
 		if in.ServicePassword == "" && observed != "" && observed == in.Fingerprint &&
 			strings.Contains(err.Error(), "ssh: unable to authenticate") {
+			if onPhone {
+				return outcome{State: "password", Message: "Enter the head unit's service password."}
+			}
 			return outcome{State: "password", Message: "The head unit did not accept an SSH key from this PC."}
 		}
 		return fail(fmt.Errorf("SSH could not connect to %s. Check that temporary SSH access is enabled. %w", target.Head, err))
