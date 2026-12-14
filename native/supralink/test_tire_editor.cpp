@@ -17,7 +17,7 @@ int main() {
     assert(gaugeState(7)==3204 && menuParent(gaugeState(7))==3202);
     char summary[64];
     temperatureSummary(summary,sizeof summary,settings);
-    assert(!strcmp(summary,"Cold <95  Warm 95+  Hot 140+ F"));
+    assert(!strcmp(summary,"Cold <95  Warm 95-139  Hot 140+ F"));
     settings.mode=Warmed;
     pressureSummary(summary,sizeof summary,settings,0);
     assert(!strcmp(summary,"Warmed up PSI: unset (dial 30.0)"));
@@ -104,14 +104,25 @@ int main() {
         Settings m=defaults();
         char text[64];
         temperatureSummary(text,sizeof text,m,true);
-        assert(!strcmp(text,"Cold <35  Warm 35+  Hot 60+ C"));
+        assert(!strcmp(text,"Cold <35  Warm 35-59  Hot 60+ C"));
         Editor metric;
         assert(metric.rotate(m,WarmStart,1,true) && metric.preview(m).warmF==97);
         temperatureSummary(text,sizeof text,metric.preview(m),true);
-        assert(!strcmp(text,"Cold <36  Warm 36+  Hot 60+ C"));
+        assert(!strcmp(text,"Cold <36  Warm 36-59  Hot 60+ C"));
         assert(metric.rotate(m,WarmStart,1,true) && metric.preview(m).warmF==99);
         assert(metric.rotate(m,WarmStart,-2,true) && metric.preview(m).warmF==95);
         metric.cancel();
+        // The bands meet: turning Cold up to Hot leaves Warm one degree wide.
+        assert(metric.rotate(m,WarmStart,40,true) && celsiusFromF(metric.preview(m).warmF)==59);
+        temperatureSummary(text,sizeof text,metric.preview(m),true);
+        assert(!strcmp(text,"Cold <59  Warm 59  Hot 60+ C"));
+        metric.cancel();
+        assert(metric.rotate(m,HotStart,-40,true) && celsiusFromF(metric.preview(m).hotF)==36);
+        metric.cancel();
+        Editor f;
+        assert(f.rotate(m,WarmStart,100) && f.preview(m).warmF==139);
+        temperatureSummary(text,sizeof text,f.preview(m));
+        assert(!strcmp(text,"Cold <139  Warm 139  Hot 140+ F"));
         // Every whole degree C maps back to itself.
         for(int c=-60;c<=200;++c) assert(celsiusFromF(fFromCelsius(c))==c);
         m.mode=Warmed;

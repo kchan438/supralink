@@ -46,9 +46,14 @@ inline void pressureText(char *out,unsigned size,int psi10,bool metric) {
 
 // Native RHMI labels use a narrow column and read BasicString<char> as
 // single-byte text. Keep each complete summary on one line, including units.
+// The three bands share two cutoffs, so they always meet without a gap or an
+// overlap: Cold ends where Warm begins, and Warm ends where Hot begins.
 inline void temperatureSummary(char *out,unsigned size,const Settings& s,bool metric=false) {
     const int warm=shownTemperature(s.warmF,metric), hot=shownTemperature(s.hotF,metric);
-    snprintf(out,size,"Cold <%d  Warm %d+  Hot %d+ %s",warm,warm,hot,metric?"C":"F");
+    const char *unit=metric?"C":"F";
+    if(hot-1>warm)
+        snprintf(out,size,"Cold <%d  Warm %d-%d  Hot %d+ %s",warm,warm,hot-1,hot,unit);
+    else snprintf(out,size,"Cold <%d  Warm %d  Hot %d+ %s",warm,warm,hot,unit);
 }
 
 // raGaugeModel values use whole degrees F or tenths of a PSI. An unset pressure
@@ -138,8 +143,13 @@ public:
         if(!detents) return true;
         int from=active==field?tentative:gaugeValue(settings,field);
         if(!metric) return turn(settings,field,from+detents);
-        if(field==WarmStart || field==HotStart)
-            return turn(settings,field,fFromCelsius(celsiusFromF(from)+detents));
+        if(field==WarmStart || field==HotStart) {
+            // Keep Warm at least one whole degree C wide, as it is in F.
+            int c=celsiusFromF(from)+detents;
+            if(field==WarmStart) { const int top=celsiusFromF(settings.hotF)-1; if(c>top) c=top; }
+            else { const int bottom=celsiusFromF(settings.warmF)+1; if(c<bottom) c=bottom; }
+            return turn(settings,field,fFromCelsius(c));
+        }
         // Snap to the 0.05 bar grid first, so every value it shows is a step.
         const int grid=roundHalf(centibarFromPsi10(from)/5.)*5;
         return turn(settings,field,psi10FromCentibar(grid+5*detents));
