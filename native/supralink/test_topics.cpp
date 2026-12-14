@@ -819,23 +819,25 @@ static void check_peak_markers() {
     drive::Watch watch;
     display.watch=&watch;
     const snapshot empty={};
-    watch.observe(reading(1000,OIL,100));
-    snapshot pair=reading(1100,PRESSURE,42);
+    // The engine started ten seconds earlier, so its pressure margins count.
+    watch.observe(reading(1000,::RPM,900));
+    watch.observe(reading(11000,OIL,100));
+    snapshot pair=reading(11100,PRESSURE,42);
     pair.updated|=BIT(::RPM); put(&pair,::RPM,2000);
     watch.observe(pair);
-    watch.observe(reading(1200,::RPM,6100));
-    watch.observe(reading(1300,OUTSIDE,30));
-    watch.observe(reading(1300,INTAKE,50));
-    watch.observe(reading(1300,MANIFOLD,16));
-    watch.observe(reading(1400,COOLANT,95));
-    watch.observe(reading(1400,RADIATOR,85));
-    watch.observe(reading(1400,RADIATOR_FAN_REQUEST,24));
-    watch.observe(reading(1500,TURBO_PUMP_ACTUAL,140));
+    watch.observe(reading(11200,::RPM,6100));
+    watch.observe(reading(11300,OUTSIDE,30));
+    watch.observe(reading(11300,INTAKE,50));
+    watch.observe(reading(11300,MANIFOLD,16));
+    watch.observe(reading(11400,COOLANT,95));
+    watch.observe(reading(11400,RADIATOR,85));
+    watch.observe(reading(11400,RADIATOR_FAN_REQUEST,24));
+    watch.observe(reading(11500,TURBO_PUMP_ACTUAL,140));
     assert(watch.lowestMarginPressure()==42 && watch.has(drive::FAN_REQUEST_MAX));
     assert(watch.peak(drive::FAN_REQUEST_MAX)==24);
 
-    display.select(OIL_PAGE,2000,topics::Immediate);
-    assert(display.render(empty,false,2000));
+    display.select(OIL_PAGE,12000,topics::Immediate);
+    assert(display.render(empty,false,12000));
     const Slot* pressure=display.slot(topics::ROWBAR,topics::OIL_PRESSURE);
     const Slot* margin=display.slot(topics::MARGINBAR,topics::OIL_PRESSURE_MARGIN);
     const Slot* rpm=display.slot(topics::ROWBAR,topics::RPM);
@@ -861,14 +863,14 @@ static void check_peak_markers() {
     assert(pointerAbove(display,pump,peakColumn(pump,scale(140,0,255))));
     capture("host-peak-markers-oil.png",display.encode(),display);
     display.bar=true;                                   // metric: 0-6 bar and -1 to +3 bar
-    assert(display.render(empty,false,2100));
+    assert(display.render(empty,false,12100));
     assert(pointerAbove(display,pressure,peakColumn(pressure,scale(42,0,topics::BAR_SCALE_TOP_PSI))));
     assert(pointerAbove(display,margin,
                         peakColumn(margin,scale(lowest,topics::BAR_MARGIN_LOW_PSI,topics::BAR_MARGIN_HIGH_PSI))));
     display.bar=false;
 
-    display.select(INTAKE_PAGE,2300,topics::Immediate);
-    assert(display.render(empty,false,2300));
+    display.select(INTAKE_PAGE,12300,topics::Immediate);
+    assert(display.render(empty,false,12300));
     const Slot* outside=display.slot(topics::INTAKE_FUEL_BAR,topics::AMBIENT_TEMP);
     const Slot* intake=display.slot(topics::INTAKE_FUEL_BAR,topics::INTAKE_TEMP);
     assert(outside && intake);
@@ -880,11 +882,11 @@ static void check_peak_markers() {
 
     peakmarkers::current()=0;
     display.force=true;
-    assert(display.render(empty,false,2400));
+    assert(display.render(empty,false,12400));
     assert(!pointerAbove(display,outside,outsidePeak));
     assert(!pointerAbove(display,intake,intakePeak));
-    display.select(OIL_PAGE,2500,topics::Immediate);
-    assert(display.render(empty,false,2500));
+    display.select(OIL_PAGE,12500,topics::Immediate);
+    assert(display.render(empty,false,12500));
     assert(!pointerAbove(display,pressure,peakColumn(pressure,scale(42,0,90))));
     assert(!pointerAbove(display,margin,peakColumn(margin,scale(lowest,-15,45))));
     assert(!pointerAbove(display,rpm,peakColumn(rpm,scale(6100,0,7000))));
@@ -893,7 +895,7 @@ static void check_peak_markers() {
     assert(count_band(display,oilPeak->x,oilPeak->y,oilPeak->width,30,2)>40);   // the drive peak stays
     peakmarkers::current()=peakmarkers::Default;
     display.force=true;
-    assert(display.render(empty,false,2600));
+    assert(display.render(empty,false,12600));
     assert(display.next[columnPointer]==display.ink(0));
 }
 // Cylinder table: the spread once all six compare, zones from the warning

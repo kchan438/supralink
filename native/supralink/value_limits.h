@@ -36,9 +36,12 @@ const double OUTSIDE_ICE_C=3;               // as on the BMW cluster
 const double OUTSIDE_HOT_C=35;
 
 // Calculated minimum oil pressure in PSI for engine speed and oil temperature.
+// Cold oil is thicker and raises the pressure by itself, so it needs no
+// surcharge: with one, a B58 idling cold at its normal 2.5 bar sat at the
+// amber edge. Hot oil lowers the minimum.
 inline double oilPressureFloor(double rpm,double oilC) {
     const double r=rpm<0?0:rpm>6500?6500:rpm;
-    const double floor=18+r*.007+(oilC>=120?-5:oilC>=110?-2:oilC<70?4:0);
+    const double floor=18+r*.007+(oilC>=120?-5:oilC>=110?-2:0);
     return floor<18?18:floor>62?62:floor;
 }
 // Oil, coolant and gearbox: blue while cold, green in the working window, red when hot.
