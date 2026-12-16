@@ -376,7 +376,7 @@ func (s *offlineStore) view(message string) offlineView {
 	if len(damagedLocal) != 0 {
 		v.Message = strings.TrimSpace(v.Message + "\nAdd these local builds again: " + strings.Join(damagedLocal, ", ") + ".")
 	}
-	if v.BundledOutdated && !slices.ContainsFunc(v.Saved, func(r savedRelease) bool { return !r.Local }) {
+	if v.BundledOutdated && newest.Tag != "" && !slices.ContainsFunc(v.Saved, func(r savedRelease) bool { return !r.Local }) {
 		v.Message = strings.TrimSpace(v.Message + "\n" + newest.Tag + " is the newest release. Choose Get newest release to install it.")
 	}
 	// Local builds first, the most recently added at the top, then releases from newest.
@@ -403,6 +403,9 @@ func (s *offlineStore) build(id string) (dashboardBuild, error) {
 	b.registry, _, _ = s.registry()
 	newest := s.latestKnown()
 	if id == "" {
+		if !bundledIsRelease() && !developerMode() {
+			return b, errors.New("The dashboard in this installer is a custom build, which installs in developer mode only. Choose Get newest release.")
+		}
 		if !bundledCurrent(newest.Tag) {
 			return b, fmt.Errorf("This installer brings %s, but %s is newer. Choose Get newest release to install it.", dashboardRelease, newest.Tag)
 		}

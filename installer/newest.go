@@ -202,7 +202,7 @@ func (s *offlineStore) latestKnown() releaseRef {
 
 // A development build of the installer bundles a dashboard named local-<digest>
 // (tools/package-windows.py without --release). Like a local build, it is a
-// custom version and stays installable.
+// custom version and installs in developer mode only.
 func bundledIsRelease() bool {
 	return dashboardRelease != "" && !strings.HasPrefix(dashboardRelease, "local-")
 }
@@ -222,5 +222,8 @@ func current(tag, newest string) bool {
 }
 
 func bundledCurrent(newest string) bool {
-	return !bundledIsRelease() || developerMode() || current(dashboardRelease, newest)
+	if !bundledIsRelease() {
+		return developerMode()
+	}
+	return developerMode() || current(dashboardRelease, newest)
 }

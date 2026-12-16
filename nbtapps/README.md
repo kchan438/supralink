@@ -49,6 +49,6 @@ with the `cryptography` module, and the network once to fetch `nbtpkg.py` from N
 
 ## Before the first pull request
 
-- For the parked T24081I test, extract the Windows ZIP built from this commit, run the installer for your PC's architecture and select **Bundled dashboard**. Save the compatibility report and transaction backup path. Check all five pages, live readings, Back, Options and fullscreen, plus stock BoostDeck if installed.
+- For the parked T24081I test, extract the Windows ZIP built from this commit, run the installer for your PC's architecture in developer mode and select **Bundled dashboard**. Save the compatibility report and transaction backup path. Check all five pages, live readings, Back, Options and fullscreen, plus stock BoostDeck if installed.
 - Record the Windows test in the submission. Keep the listing marked as a pre-release pending an installation through the real NBTApps agent. The [catalogue review](https://github.com/tom-pryor/nbtapps-packages#how-a-package-gets-in) provides the official manifest signature used by the app and agent.
 - Check the connector in `https://catalogue.nbtapps.com/v1/hmi-ids.json` again. 130 was free on 7 December 2026.

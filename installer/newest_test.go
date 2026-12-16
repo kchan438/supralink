@@ -155,17 +155,30 @@ func TestOnlyTheNewestReleaseInstalls(t *testing.T) {
 	offline := &offlineStore{root: store.root}
 	expectOnlyNewest(offline)
 
-	// The bundled dashboard installs only when it is not older than the newest release.
-	for tag, installs := range map[string]bool{beta7: false, beta8: true, "v0.1.0-beta.9": true, "local-0123456789ab": true, "": true} {
+	// A bundled release installs only when it is not older than the newest release.
+	// A bundled custom build installs in developer mode only, like a local build.
+	for tag, installs := range map[string]bool{beta7: false, beta8: true, "v0.1.0-beta.9": true, "local-0123456789ab": false, "": false} {
 		dashboardRelease = tag
 		_, err := offline.build("")
 		if v := offline.view(""); (err == nil) != installs || v.BundledOutdated == installs {
 			t.Fatalf("bundled %q: install error %v, view %+v", tag, err, v)
 		}
-		if !installs && !strings.Contains(err.Error(), beta8+" is newer") {
+		want := beta8 + " is newer"
+		if !bundledIsRelease() {
+			want = "developer mode only"
+		}
+		if !installs && !strings.Contains(err.Error(), want) {
 			t.Fatal(err)
 		}
 	}
+	developerModeOn(t)
+	for _, tag := range []string{"local-0123456789ab", ""} {
+		dashboardRelease = tag
+		if _, err := offline.build(""); err != nil || offline.view("").BundledOutdated {
+			t.Fatalf("bundled %q in developer mode: %v", tag, err)
+		}
+	}
+	developer.Store(false)
 	// An installer built before its release is published still installs the newest published one.
 	dashboardRelease = "v0.1.0-beta.9"
 	if _, err := offline.build("2"); err != nil {
@@ -321,6 +334,11 @@ func TestInterruptedLegacyDownloadDoesNotHideCompletedRelease(t *testing.T) {
 }
 
 func TestBuildDuringReleaseLookup(t *testing.T) {
+	// A release installer falls back to its bundled release while offline.
+	// A custom bundle needs developer mode, see TestOnlyTheNewestReleaseInstalls.
+	bundled := dashboardRelease
+	t.Cleanup(func() { dashboardRelease = bundled })
+	dashboardRelease = "v0.1.0-beta.8"
 	started, resume := make(chan struct{}), make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		close(started)

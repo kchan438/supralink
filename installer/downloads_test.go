@@ -561,6 +561,7 @@ func TestDownloadRejectsReleaseForTheBoostDeckFolder(t *testing.T) {
 }
 
 func TestBundledBuildDoesNotWaitForSavedReleaseRepair(t *testing.T) {
+	developerModeOn(t) // The test build bundles a custom dashboard.
 	store := offlineStore{root: t.TempDir()}
 	store.cache.Lock()
 	defer store.cache.Unlock()

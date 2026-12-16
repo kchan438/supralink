@@ -84,6 +84,12 @@ func discover() ([]endpoint, error) {
 var addressTag = regexp.MustCompile(`DIAGADR(10|62|63)`)
 
 func broadcast(local string) (gateways, heads []string) {
+	return broadcastTo(local, net.IPv4(169, 254, 255, 255))
+}
+
+// broadcastTo sends the vehicle identification request from local to the
+// broadcast address dest. A phone uses the broadcast address of its own network.
+func broadcastTo(local string, dest net.IP) (gateways, heads []string) {
 	lc := net.ListenConfig{Control: func(_, _ string, c syscall.RawConn) error {
 		var err error
 		if e := c.Control(func(fd uintptr) { err = enableBroadcast(fd) }); e != nil {
@@ -97,8 +103,7 @@ func broadcast(local string) (gateways, heads []string) {
 	}
 	defer conn.Close()
 	_ = conn.SetDeadline(time.Now().Add(1800 * time.Millisecond))
-	dest := &net.UDPAddr{IP: net.IPv4(169, 254, 255, 255), Port: 6811}
-	if _, err := conn.WriteTo([]byte{0, 0, 0, 0, 0, 0x11}, dest); err != nil {
+	if _, err := conn.WriteTo([]byte{0, 0, 0, 0, 0, 0x11}, &net.UDPAddr{IP: dest, Port: 6811}); err != nil {
 		return
 	}
 	seen := map[string]bool{}

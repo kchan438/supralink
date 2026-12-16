@@ -105,6 +105,18 @@ In either case, choose **Copy error** to save the complete message, including an
 
 Then [check that it works](#check-that-it-works).
 
+## Install from an Android phone
+
+The **SupraLink Installer** app for Android runs the same installer as on Windows and shows the same page. It is experimental. Releases do not include the app yet; [android/README.md](../android/README.md) describes how to build it.
+
+1. Install the app on the phone. Android asks once whether it may install apps from this source.
+2. Open the app while the phone has internet access. Like the Windows installer, it gets the newest release each time it starts.
+3. At the car, connect the phone to the OBD port with a USB Ethernet adapter and an ENET cable, then enable temporary SSH on the head unit. If the app finds no head unit, turn on **Ethernet tethering** on the phone: without it, Android often gives the cable no address.
+4. Choose **Check compatibility**, accept the head unit's fingerprint and enter the head unit's service password. A phone has no SSH key for the head unit.
+5. Choose **Install SupraLink** and restart iDrive as described above.
+
+When the car's diagnostic gateway answers the phone, the app checks it as the Windows installer does. Otherwise it finds the head unit by its SSH port and skips the gateway check.
+
 ## Install with NBTApps
 
 > [!NOTE]

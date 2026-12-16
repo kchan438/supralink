@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The SupraLink installer for Android phones. The app runs the same Go installer
+  as on Windows and macOS, built for Android and shipped as a native library so
+  that Android lets it run, and shows the installer's page in a WebView.
+
+  Target SDK 28 keeps the Go program's view of the phone's network interfaces,
+  which later targets hide, so that it can find the head unit on the phone's
+  Ethernet tethering or ENET adapter.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.github.kchan438.supralink.installer">
+
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="28" />
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <application
+        android:label="SupraLink Installer"
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:extractNativeLibs="true"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:theme="@android:style/Theme.Material.NoActionBar">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

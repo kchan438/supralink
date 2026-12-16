@@ -86,11 +86,21 @@ func perform(in request, build dashboardBuild) (response outcome) {
 		return fail(err)
 	}
 	in.normalizeAddresses()
+	if onPhone {
+		in.WiFi = true
+	}
 	if _, err := usableIP(in.Gateway); err != nil {
 		return fail(err)
 	}
 	var target endpoint
-	if in.Head == "" {
+	if in.Head == "" && onPhone {
+		var viaGateway bool
+		target, viaGateway, err = findHeadOnPhone(in.Gateway)
+		if err != nil {
+			return fail(err)
+		}
+		in.WiFi = !viaGateway
+	} else if in.Head == "" {
 		target, err = findHead(in.WiFi, in.Gateway)
 		if err != nil {
 			return fail(err)
@@ -111,6 +121,9 @@ func perform(in request, build dashboardBuild) (response outcome) {
 		}
 		if in.ServicePassword == "" && observed != "" && observed == in.Fingerprint &&
 			strings.Contains(err.Error(), "ssh: unable to authenticate") {
+			if onPhone {
+				return outcome{State: "password", Message: "Enter the head unit's service password."}
+			}
 			return outcome{State: "password", Message: "The head unit did not accept an SSH key from this PC."}
 		}
 		return fail(fmt.Errorf("SSH could not connect to %s. Check that temporary SSH access is enabled. %w", target.Head, err))
@@ -142,6 +155,10 @@ func perform(in request, build dashboardBuild) (response outcome) {
 			return fail(err)
 		}
 		message := fmt.Sprintf("Compatibility check passed. Gateway %s is reachable. You can install SupraLink.", target.Gateway)
+		if in.WiFi {
+			// Without the gateway check, the message does not claim the gateway answered.
+			message = "Compatibility check passed. You can install SupraLink."
+		}
 		if result.Version != testedFirmware {
 			message += " SupraLink is tested on " + testedFirmware + " only."
 		}
