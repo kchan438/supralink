@@ -106,9 +106,9 @@ Use the same installer for updates. A copy installed through NBTApps must be man
 
 **Update the Windows installer before installing a dashboard with swipe navigation.** Older installers omit the gesture widget. Use the matching setup EXE or [portable installer](docs/INSTALL.md#1-prepare-at-home). The app requires Microsoft Edge WebView2 Evergreen.
 
-1. At home, download [SupraLink-v0.1.0-beta.8-Setup-Windows.exe](https://github.com/kchan438/supralink/releases/download/v0.1.0-beta.8/SupraLink-v0.1.0-beta.8-Setup-Windows.exe), run it, open **SupraLink Installer** and choose **Download for offline use**.
-2. At the car, park, wake iDrive, connect the ENET cable and enable temporary SSH.
-3. Choose **Check compatibility**, then **Install SupraLink**. Write down the backup path it shows.
+1. At home, download [SupraLink-v0.1.0-beta.8-Setup-Windows.exe](https://github.com/kchan438/supralink/releases/download/v0.1.0-beta.8/SupraLink-v0.1.0-beta.8-Setup-Windows.exe), run it, open **SupraLink Installer** and choose **Download for offline use**. Also download [Bavarian SSH Client for Windows](https://ssh.bavarian-aa.uk/).
+2. At the car, park, wake iDrive and connect the ENET cable. Open **Bavarian SSH Client**, choose **Enable SSH** and wait for confirmation. Temporary SSH ends when iDrive restarts.
+3. Back in **SupraLink Installer**, choose **Check compatibility**, then **Install SupraLink**. Write down the backup path it shows.
 4. Restart iDrive: hold the volume knob until the screen goes dark, about 30 to 45 seconds, then release it.
 5. Open **My Vehicle → SupraLink**.
 
