@@ -12,15 +12,17 @@ For the portable installer, extract the entire ZIP and double-click **Open Supra
 
 While the laptop has internet access, choose **Refresh releases**, select a version, then **Download for offline use**. Public releases download without a GitHub account or token. This saves the selected dashboard ZIP (or the original Windows installer ZIP for an older release), verifies its GitHub SHA-256 digest, and prepares its dashboard files. Expand **Saved release file** for the path.
 
-Download [Bavarian SSH Client for Windows](https://ssh.bavarian-aa.uk/) to the laptop so you can enable temporary SSH at the car.
+Download [Bavarian SSH Client for Windows](https://ssh.bavarian-aa.uk/) separately to the same laptop. You need it to enable temporary SSH for installation and updates. Have your authorized head-unit service password or SSH key ready.
 
-Downloading a release also refreshes the firmware compatibility chart from the default branch. **Update chart** refreshes it independently. If a refresh fails, the app shows the error and uses the last valid saved chart or its bundled chart. **Check compatibility** and installation use files on the laptop and the wired ENET connection. The report identifies the selected release.
+Downloading a release also refreshes the firmware compatibility chart from the default branch. **Update chart** refreshes it independently. If a refresh fails, the app shows the error and uses the last valid saved chart or its bundled chart. At the car, the installer uses the saved files and your wired ENET connection. The report identifies the selected release.
 
 ## Check compatibility before installing
 
-1. Park the Supra, wake iDrive, and connect the Windows laptop using wired ENET. In **Bavarian SSH Client**, choose **Enable SSH** and wait for confirmation. Open **SupraLink Installer** and select the saved release. You need authorized service access to the head unit. **Connection settings → Check this PC for a saved key** checks the laptop. The head unit verifies the credential when you connect.
-2. Select **Check compatibility** and verify the head-unit fingerprint when prompted. If the installer asks for a firmware version, enter the full NBTevo code shown in iDrive. If it asks for a display resolution, select your known panel resolution and check again.
-3. Review the result for the selected release. **NBTevo_T24081I with a 1280 × 480 display** is the confirmed Supra configuration. The installer requires the 1280 × 480 display and accepts any iDrive 6 software, so on other firmware SupraLink is untested. An iDriveDeck match means the two framework files on your head unit match a known reference. Other Supra firmware versions still need verification.
+1. Park the Supra, wake iDrive and connect the laptop to the car with the ENET cable.
+2. In **Bavarian SSH Client**, leave **SSH IP** blank for automatic discovery. Choose **Enable SSH** and wait for confirmation. The **Install** button here is for the NBTApps Agent.
+3. Switch to **SupraLink Installer** and select the saved release. **Connection settings → Check this PC for a saved key** checks the laptop. The head unit verifies the key when you connect.
+4. Select **Check compatibility** and verify the head-unit fingerprint when prompted. If prompted for a password, enter the head-unit service password. If the installer asks for a firmware version, enter the full NBTevo code shown in iDrive. If it asks for a display resolution, select your known panel resolution and check again.
+5. Review the result for the selected release. **NBTevo_T24081I with a 1280 × 480 display** is the confirmed Supra configuration. The installer requires the 1280 × 480 display and accepts any iDrive 6 software, so on other firmware SupraLink is untested. An iDriveDeck match means the two framework files on your head unit match a known reference. Other Supra firmware versions still need verification.
 
 | Result | Next step |
 | --- | --- |
@@ -28,7 +30,7 @@ Downloading a release also refreshes the firmware compatibility chart from the d
 | The display is not 1280 × 480 | Keep your current setup. SupraLink is laid out for 1280 × 480 only. |
 | The report shows framework hashes that differ from the expected pair | SupraLink still installs. If the mismatch repeats, report both hashes with the selected release, model year, and market. |
 | The report shows an unknown framework pair | SupraLink still installs. Use **Find matching reports**. With both hashes available, **Prepare GitHub report** opens the details for you to review and submit. |
-| Connection, authorization, or gateway check fails | Check the wired connection, addresses, or authorized credential identified in the error and retry. Compatibility is still undetermined. |
+| Connection, authorization, or gateway check fails | If iDrive restarted, temporary SSH ended. Choose **Enable SSH** again in **Bavarian SSH Client** before retrying **Check compatibility**. If the problem persists, check the cable, addresses and credentials. |
 
 ## Install and verify while parked
 

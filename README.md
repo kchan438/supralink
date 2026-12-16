@@ -98,7 +98,7 @@ Use the same installer for updates. A copy installed through NBTApps must be man
 
 | | NBTApps, from your phone | Windows installer, from a laptop |
 | --- | --- | --- |
-| **You need** | An Android 13 phone or newer with the [NBTApps](https://nbtapps.com) app, and the NBTApps Agent 1.6.0 or later on the head unit | A Windows PC (x64 or ARM64), an ENET cable and temporary SSH access to the head unit |
+| **You need** | An Android 13 phone or newer with the [NBTApps](https://nbtapps.com) app, and the NBTApps Agent 1.6.0 or later on the head unit | A Windows PC (x64 or ARM64), an ENET cable, [Bavarian SSH Client](https://ssh.bavarian-aa.uk/) and an authorized head-unit password or SSH key |
 | **Connection** | Wireless | ENET cable to the car's OBD port |
 | **Updates** | In the NBTApps app | Install a newer release over the old one. Your settings carry over. |
 | **Removing** | In the NBTApps app | Not in the installer yet. The guide shows how. |
@@ -107,8 +107,8 @@ Use the same installer for updates. A copy installed through NBTApps must be man
 **Update the Windows installer before installing a dashboard with swipe navigation.** Older installers omit the gesture widget. Use the matching setup EXE or [portable installer](docs/INSTALL.md#1-prepare-at-home). The app requires Microsoft Edge WebView2 Evergreen.
 
 1. At home, download [SupraLink-v0.1.0-beta.8-Setup-Windows.exe](https://github.com/kchan438/supralink/releases/download/v0.1.0-beta.8/SupraLink-v0.1.0-beta.8-Setup-Windows.exe), run it, open **SupraLink Installer** and choose **Download for offline use**. Also download [Bavarian SSH Client for Windows](https://ssh.bavarian-aa.uk/).
-2. At the car, park, wake iDrive and connect the ENET cable. Open **Bavarian SSH Client**, choose **Enable SSH** and wait for confirmation. Temporary SSH ends when iDrive restarts.
-3. Back in **SupraLink Installer**, choose **Check compatibility**, then **Install SupraLink**. Write down the backup path it shows.
+2. Park, wake iDrive and connect the ENET cable. In **Bavarian SSH Client**, leave **SSH IP** blank, choose **Enable SSH** and wait for confirmation. Repeat this step after an iDrive restart before checking or updating again.
+3. Return to **SupraLink Installer** and choose **Check compatibility**. Verify the head-unit fingerprint and enter the head-unit password if prompted. Once the check passes, choose **Install SupraLink** and save the backup path.
 4. Restart iDrive: hold the volume knob until the screen goes dark, about 30 to 45 seconds, then release it.
 5. Open **My Vehicle → SupraLink**.
 

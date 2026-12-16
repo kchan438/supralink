@@ -47,7 +47,7 @@ main thead th{font-size:12px;font-weight:500;color:var(--muted)}
 main .result{border-left:3px solid var(--blue);padding-left:12px}
 main .free-notice{display:grid;gap:6px;margin-top:14px;padding:12px 16px;background:#2a2414;border:1px solid #6b5a2a;border-left:4px solid #f2c46d;border-radius:9px}
 main .free-notice strong{color:#f2c46d}
-main .free-notice a{color:var(--blue);text-underline-offset:3px}
+main .free-notice a,main .prep a{color:var(--blue);text-underline-offset:3px}
 main .hash-result{display:flex;align-items:baseline;gap:.55em;font-weight:600;color:var(--muted)}
 main [data-state="pass"]{color:#86e2a7}
 main [data-state="fail"]{color:#ff9999}
@@ -93,6 +93,7 @@ dialog:not([open]){display:none}
 <select id="release" aria-label="Dashboard release"><option value="">Bundled dashboard</option></select>
 <div class="actions"><button id="download" class="primary" type="button">Download for offline use</button><button id="refresh" type="button">Refresh releases</button></div>
 <p class="minor">Internet access is required to browse releases, download the selected build, and update the compatibility chart.</p>
+<p>Before going to the car, download <a href="https://ssh.bavarian-aa.uk/" target="_blank" rel="noopener noreferrer">Bavarian SSH Client for Windows</a> separately. Have your head-unit password or SSH key ready.</p>
 <details id="savedFile" open hidden><summary>Saved release file</summary>
 <div class="value-line"><code class="saved-path" id="filename"></code><button type="button" data-copy="filename" aria-label="Copy installer file path">Copy</button></div></details>
 <p class="ready" data-state="pass" id="ready" role="status" hidden><span aria-hidden="true">✓</span> Ready for offline use</p>
@@ -106,7 +107,12 @@ dialog:not([open]){display:none}
 </div>
 </section>
 <section class="prep stack vehicle"><h3 class="step-heading"><span class="step-number">2</span> Vehicle connection</h3>
-<ol><li>Park the Supra and wake iDrive.</li><li>Connect the laptop to the car using wired ENET.</li><li>Select <strong>Check compatibility</strong> to read the head unit.</li></ol>
+<ol>
+  <li>Park, wake iDrive and connect the laptop over wired ENET.</li>
+  <li>In <strong>Bavarian SSH Client</strong>, leave <strong>SSH IP</strong> blank, select <strong>Enable SSH</strong> and wait for confirmation.</li>
+  <li>Return here and select <strong>Check compatibility</strong>.</li>
+</ol>
+<p class="minor">If iDrive restarts, enable SSH again before checking or updating.</p>
 <table aria-label="Dashboard target and vehicle readings"><thead><tr><th>Head unit</th><th>Dashboard target</th><th>Your Supra</th></tr></thead>
 <tbody><tr><th scope="row">Firmware</th><td>Any iDrive 6 software, tested on NBTevo_T24081I</td><td id="firmware">Awaiting check</td></tr><tr><th scope="row">Display size</th><td>1280 × 480</td><td id="display">Awaiting check</td></tr></tbody></table>
 <details id="connection">

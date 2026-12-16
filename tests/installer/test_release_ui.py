@@ -25,6 +25,12 @@ def test_release_ui():
             "href", "https://github.com/kchan438/supralink")
         expect(notice.get_by_role("link", name="supralinkgithub@gmail.com")).to_have_attribute(
             "href", "mailto:supralinkgithub@gmail.com?subject=SupraLink%20was%20sold%20to%20me")
+        client = page.get_by_role("link", name="Bavarian SSH Client for Windows")
+        expect(client).to_be_visible()
+        expect(client).to_have_attribute("href", "https://ssh.bavarian-aa.uk/")
+        expect(page.locator(".vehicle ol li")).to_contain_text(
+            ["wired ENET", "Bavarian SSH Client", "Check compatibility"])
+        expect(page.locator(".vehicle ol li").nth(1)).to_contain_text("Enable SSH")
         check = page.locator("#check")
         install = page.locator("#install")
         expect(page.locator("#downloadStatus")).to_have_text("Checking GitHub Releases…")

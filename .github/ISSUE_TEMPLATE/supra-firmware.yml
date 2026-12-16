@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Connect to your Toyota GR Supra head unit with authorized SSH access and run **Check compatibility** in SupraLink. Copy the firmware version and both SHA-256 hashes from the same report.
+        Park, wake iDrive and connect over ENET. In [Bavarian SSH Client](https://ssh.bavarian-aa.uk/), choose **Enable SSH** and wait for confirmation. Return to **SupraLink Installer** and run **Check compatibility** with your authorized credentials. Copy the firmware version and both SHA-256 hashes from the same report.
         Share only compatibility data. Leave out VINs, credentials, IP addresses, and raw firmware files.
   - type: input
     id: firmware
