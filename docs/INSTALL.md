@@ -43,7 +43,7 @@ Use one way for a car and stay with it. The Windows installer refuses to change 
 
 - A Windows PC with an x64 or ARM64 processor. The installer uses the Microsoft Edge WebView2 Runtime, which most Windows PCs already have.
 - An ENET cable, OBD-II to Ethernet, and an Ethernet port or USB Ethernet adapter on the PC.
-- **Temporary SSH access** to the head unit. The installer signs in to the head unit over SSH, but it does not switch SSH on. Enable it the same way as for iDriveDeck, described in [Enable temporary SSH on NBT Evo](https://github.com/inotbarnacle/iDriveDeck/blob/main/Installer.md#enable-temporary-ssh-on-nbt-evo). Temporary SSH ends whenever the head unit restarts.
+- **Temporary SSH access** to the head unit. SupraLink Installer uses SSH but cannot enable it. You’ll turn it on with Bavarian SSH Client at the car.
 - Internet access at home, once, to download a release.
 
 ### 1. Prepare at home
@@ -53,6 +53,7 @@ Use one way for a car and stay with it. The Windows installer refuses to change 
 1. Open [Releases](https://github.com/kchan438/supralink/releases) and download **SupraLink-*version*-Setup-Windows.exe** for the version you want.
 2. Run it once. It adds **SupraLink Installer** to the Start menu. For a portable install, extract the entire **SupraLink-*version*-T24081I-Installer-Windows.zip** instead and run **Open SupraLink Installer.cmd** inside its versioned folder. If the app asks for WebView2, install the [Microsoft Edge WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) and open the app again.
 3. Open **SupraLink Installer** and choose **Refresh releases**. Select a version and choose **Download for offline use**. Public releases download without a GitHub account. The installer checks the file against the SHA-256 digest GitHub publishes and refreshes its firmware compatibility chart at the same time. **Saved release file** shows where the download went.
+4. Download [Bavarian SSH Client for Windows](https://ssh.bavarian-aa.uk/) to the same laptop.
 
 At the car, the installer works from the files on the laptop and needs no internet.
 
@@ -60,7 +61,7 @@ At the car, the installer works from the files on the laptop and needs no intern
 
 1. Park, switch the ignition on and wake iDrive.
 2. Connect the ENET cable between the car's OBD port and the laptop.
-3. Enable temporary SSH on the head unit.
+3. Open **Bavarian SSH Client**. Leave **SSH IP** blank for automatic discovery, choose **Enable SSH** and wait for confirmation. Temporary SSH ends when iDrive restarts.
 4. Open **SupraLink Installer** and select the release you saved.
 
 Leave **Connection settings** as they are. The installer finds the head unit on the ENET network by itself and uses `169.254.21.3` as the diagnostic gateway. Enter addresses there only if discovery fails and you know the right ones.
@@ -137,7 +138,7 @@ If something does not work, see [Troubleshooting](#troubleshooting). If it works
 
 **NBTApps.** Update SupraLink in the NBTApps app. Your settings stay.
 
-**From v0.1.0-beta.6 or older.** These releases used BoostDeck's folder and replaced BoostDeck. The Windows installer moves such a copy into its backup, keeps its settings and installs SupraLink into its own folder. BoostDeck itself does not come back by this. Reinstall it with the [iDriveDeck installer](https://github.com/inotbarnacle/iDriveDeck) if you want it.
+**From v0.1.0-beta.6 or older.** These releases used BoostDeck's folder and replaced BoostDeck. The Windows installer moves such a copy into its backup, keeps its settings and installs SupraLink into its own folder. To restore BoostDeck, reinstall it separately with the iDriveDeck installer.
 
 ## Removing SupraLink
 
