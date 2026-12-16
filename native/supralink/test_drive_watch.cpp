@@ -42,22 +42,71 @@ static void checkMargin() {
     watch.observe(read(1150,PRESSURE,0));
     assert(!watch.has(drive::MARGIN_MIN));
     assert(watch.band(OIL_PAGE,1200)==0);
+    // The engine starts at 2000. Its first ten seconds give no margin.
+    watch.observe(read(2000,RPM,3000));
+    watch.observe(read(2100,PRESSURE,20));
+    assert(!watch.has(drive::MARGIN_MIN));
     // A pressure read with engine speed from the same moment gives one margin.
-    watch.observe(read(2000,PRESSURE,60));
-    watch.observe(read(2100,RPM,3000));
+    const uint64_t t=12000;
+    watch.observe(read(t,OIL,100));
+    watch.observe(read(t,PRESSURE,60));
+    watch.observe(read(t+100,RPM,3000));
     const double floor=limits::oilPressureFloor(3000,100);
     assert(watch.has(drive::MARGIN_MIN) && watch.peak(drive::MARGIN_MIN)==60-floor);
-    assert(watch.band(OIL_PAGE,2100)==0);
-    watch.observe(read(3000,RPM,3000));
-    watch.observe(read(3100,PRESSURE,floor+2));
-    assert(watch.peak(drive::MARGIN_MIN)==2 && watch.band(OIL_PAGE,3100)==3);
-    assert(watch.lowestMarginPressure()==floor+2);
+    assert(watch.band(OIL_PAGE,t+100)==0);
+    watch.observe(read(t+1000,RPM,3000));
+    watch.observe(read(t+1100,PRESSURE,floor+2));
+    assert(watch.peak(drive::MARGIN_MIN)==2 && watch.lowestMarginPressure()==floor+2);
+    // Amber marks the tab only once it lasted a second.
+    assert(watch.band(OIL_PAGE,t+1100)==0);
+    watch.observe(read(t+2100,PRESSURE,floor+2));
+    assert(watch.band(OIL_PAGE,t+2100)==3);
     // Pressure and engine speed too far apart are no pair.
-    watch.observe(read(5000,PRESSURE,floor-6));
+    watch.observe(read(t+3000,PRESSURE,floor-6));
     assert(watch.peak(drive::MARGIN_MIN)==2);
-    watch.observe(read(5300,RPM,3000));
+    watch.observe(read(t+3300,RPM,3000));
     assert(watch.peak(drive::MARGIN_MIN)==-6 && watch.lowestMarginPressure()==floor-6);
-    assert(watch.band(OIL_PAGE,5300)==4);
+    // Still low since t+1100: red at once, the hold has passed.
+    assert(watch.band(OIL_PAGE,t+3300)==4);
+    // One good reading ends the event; the next low one waits again.
+    watch.observe(read(t+3400,PRESSURE,60));
+    assert(watch.band(OIL_PAGE,t+3400)==0);
+    watch.observe(read(t+3500,PRESSURE,floor-6));
+    assert(watch.band(OIL_PAGE,t+3500)==0);
+    watch.observe(read(t+4500,PRESSURE,floor-6));
+    assert(watch.band(OIL_PAGE,t+4500)==4);
+}
+
+// A cold start: the engine flares to 2000 RPM while the pressure builds.
+static void checkStart() {
+    drive::Watch watch;
+    bool blink=false;
+    watch.observe(read(1000,OIL,20));
+    watch.observe(read(1000,RPM,0));
+    // 2.45 bar at 2000 RPM is below the calculated minimum, but within the
+    // first ten seconds only the fixed 1.5 bar floor counts.
+    for(uint64_t t=2000;t<=6000;t+=100) {
+        watch.observe(read(t,RPM,t<4000?2000:1100));
+        watch.observe(read(t+20,PRESSURE,2.45*14.5038));
+        assert(watch.band(OIL_PAGE,t+20)==0);
+    }
+    assert(watch.marker(OIL_PAGE,6020,blink)==0 && !watch.redAlert(6020));
+    // A short dip below 1.5 bar while the pressure builds does not mark the tab.
+    watch.observe(read(6100,PRESSURE,15));
+    watch.observe(read(6500,PRESSURE,15));
+    watch.observe(read(6600,PRESSURE,2.45*14.5038));
+    assert(watch.marker(OIL_PAGE,6600,blink)==0 && !watch.redAlert(6600));
+    // A dip that lasts a second does, also during the start.
+    for(uint64_t t=7000;t<=8100;t+=100) watch.observe(read(t,PRESSURE,15));
+    assert(watch.band(OIL_PAGE,8100)==4 && watch.redAlert(8100));
+    // Cold idle at the B58's normal 2.5 bar stays clear after the start.
+    drive::Watch idle;
+    idle.observe(read(1000,OIL,20));
+    for(uint64_t t=2000;t<=20000;t+=100) {
+        idle.observe(read(t,RPM,1200));
+        idle.observe(read(t+20,PRESSURE,2.5*14.5038));
+    }
+    assert(idle.has(drive::MARGIN_MIN) && idle.marker(OIL_PAGE,20020,blink)==0);
 }
 
 static void checkMarkers() {
@@ -223,6 +272,7 @@ int main() {
     flow.observe(carried);
     assert(!flow.has(drive::FUEL_FLOW_MAX));
     checkMargin();
+    checkStart();
     checkMarkers();
     checkViewedRedRecovery();
     checkIgnition();

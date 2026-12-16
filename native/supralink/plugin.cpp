@@ -1390,10 +1390,10 @@ public:
         char text[64];
         if(failed) snprintf(text,sizeof text,"Could not save setting");
         else if(page<=WarmRange)
-            tires::temperatureSummary(text,sizeof text,s);
+            tires::temperatureSummary(text,sizeof text,s,barUnit());
         else if(page==Pressure || s.mode==tires::Off)
             snprintf(text,sizeof text,"Pressure coloring: %s",tires::modeName(s.mode));
-        else tires::pressureSummary(text,sizeof text,s,page-FrontRange,focusedTireField);
+        else tires::pressureSummary(text,sizeof text,s,page-FrontRange,focusedTireField,barUnit());
         updateModel(model,bmw::BasicString<char>(text));
     }
     void resetTireMenu(bool failed=false) {
@@ -1407,7 +1407,7 @@ public:
             for(unsigned axle=0;axle<2;++axle) {
                 setProperty(base+23+axle,3,bmw::Parcel(tireSettings.mode!=tires::Off));
                 char text[64];
-                tires::pressureSummary(text,sizeof text,tireSettings,axle);
+                tires::pressureSummary(text,sizeof text,tireSettings,axle,tires::NoField,barUnit());
                 updateModel(3152u+axle,bmw::BasicString<char>(text));
             }
         }
@@ -1467,7 +1467,7 @@ public:
             resetTireMenu(!ok);
             return ok;
         }
-        if(!tireEditor.rotate(tireSettings,field,detents)) return false;
+        if(!tireEditor.rotate(tireSettings,field,detents,barUnit())) return false;
         tireSummary(tireEditor.preview(tireSettings));
         return true;
     }

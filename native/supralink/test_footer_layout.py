@@ -2,6 +2,8 @@ import unittest
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
+from option_order import folder_of
+
 
 class FooterLayoutTest(unittest.TestCase):
     @classmethod
@@ -23,10 +25,8 @@ class FooterLayoutTest(unittest.TestCase):
         self.assertEqual(len(options), 1)
         self.assertIsNotNone(self.app.find(f"actions/raAction[@id='{options[0].get('action')}']"))
         self.assertEqual({item.get("text") for item in root.findall("optionComponents/*")},
-                         {"Tire profile", "Shift lights", "SupraLink on full screen", "Units",
-                          "Color coding", "Peak markers",
-                          "Developers options", "Warning limits", "Reset peak values", "MHD+ controls",
-                          "Bootmod3 controls", "MG Flasher controls"})
+                         {"SupraLink on full screen", "Reset peak values", "Display", "Alerts and limits",
+                          "Developers options", "MHD+ controls", "Bootmod3 controls", "MG Flasher controls"})
 
     def test_back_can_reopen_the_factory_options_overlay(self):
         event = self.app.find("events/focusEvent[@id='4401']")
@@ -36,8 +36,8 @@ class FooterLayoutTest(unittest.TestCase):
         self.assertEqual((target.get("modelType"), target.get("value")), ("NativeStateID", "2"))
 
     def test_units_menu_uses_the_shared_dashboard_parent(self):
-        home = self.app.find("hmiStates/hmiState[@id='100']")
-        buttons = home.findall("optionComponents/button[@text='Units']")
+        home = self.app.find(f"hmiStates/hmiState[@id='{folder_of('Units')}']")
+        buttons = home.findall("components/button[@text='Units']")
         self.assertEqual(len(buttons), 1)
         action = self.app.find(f"actions/hmiAction[@id='{buttons[0].get('action')}']")
         menu = self.app.find(f"hmiStates/hmiState[@id='{action.get('target')}']")
@@ -70,10 +70,10 @@ class FooterLayoutTest(unittest.TestCase):
             self.assertIsNotNone(self.app.find(f"models/raBoolModel[@id='{radio.get('model')}']"))
 
     def test_shift_checkbox_drives_existing_action_and_persisted_state_model(self):
-        group = self.app.find(".//optionComponents/button[@text='Shift lights']")
+        group = self.app.find(".//components/button[@text='Shift lights']")
         action = self.app.find(f"actions/hmiAction[@id='{group.get('action')}']")
         menu = self.app.find(f"hmiStates/hmiState[@id='{action.get('target')}']")
-        self.assertEqual(menu.get("parentId"), "100")
+        self.assertEqual(menu.get("parentId"), folder_of("Shift lights"))
         row, alert = menu.findall("components/checkbox")
         self.assertEqual(row.get("text"), "RPM shift lights")
         self.assertEqual(alert.get("text"), "Flash for red alerts")

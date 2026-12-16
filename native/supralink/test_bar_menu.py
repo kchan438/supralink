@@ -8,6 +8,7 @@ from PIL import Image
 
 from bar_menu import MODES
 from color_menu import add_display_options
+from option_order import folder_of, order_options
 
 PAYLOAD = Path(__file__).resolve().parents[2] / "installer/payload/SupraLink"
 BLUE, GREEN, RED, WHITE = (0x00, 0xA9, 0xFA), (0x00, 0xF5, 0x3A), (0xFF, 0x39, 0x3E), (0xFA, 0xFA, 0xFA)
@@ -31,15 +32,15 @@ class BarMenuTest(unittest.TestCase):
         return (r, g, b) if a == 255 else None
 
     def test_color_coding_opens_bar_choices_and_returns_to_color_coding(self):
-        home = self.app.find("hmiStates/hmiState[@id='100']")
-        options = home.find("optionComponents")
+        home = self.app.find(f"hmiStates/hmiState[@id='{folder_of('Color coding')}']")
+        options = home.find("components")
         names = [row.get("text") for row in options]
         self.assertEqual(names[names.index("Units") + 1:names.index("Units") + 3],
                          ["Color coding", "Peak markers"])
         group = options.find("button[@text='Color coding']")
         open_group = self.app.find(f"actions/hmiAction[@id='{group.get('action')}']")
         colors = self.app.find(f"hmiStates/hmiState[@id='{open_group.get('target')}']")
-        self.assertEqual(colors.get("parentId"), "100")
+        self.assertEqual(colors.get("parentId"), home.get("id"))
         self.assertEqual([row.get("text") for row in colors.find("components")],
                          ["Colored values", "Bar colors"])
         button = colors.find("components/button[@text='Bar colors']")
@@ -89,9 +90,11 @@ class BarMenuTest(unittest.TestCase):
                                  "<hmiState id='100'><optionComponents><button text='Units'/></optionComponents></hmiState>"
                                  "</hmiStates></pluginApp>")
         add_display_options(skeleton)
+        order_options(skeleton)
         for group in ("actions", "models", "hmiStates"):
             for item in skeleton.findall(f"{group}/*"):
-                if item.get("id") == "100":
+                # Options and the Display folder also hold rows from other generators.
+                if item.get("id") in ("100", folder_of("Units")):
                     continue
                 shipped = self.app.find(f"{group}/{item.tag}[@id='{item.get('id')}']")
                 self.assertIsNotNone(shipped, item.get("id"))

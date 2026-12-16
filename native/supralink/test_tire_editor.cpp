@@ -17,7 +17,7 @@ int main() {
     assert(gaugeState(7)==3204 && menuParent(gaugeState(7))==3202);
     char summary[64];
     temperatureSummary(summary,sizeof summary,settings);
-    assert(!strcmp(summary,"Cold <95  Warm 95+  Hot 140+ F"));
+    assert(!strcmp(summary,"Cold <95  Warm 95-139  Hot 140+ F"));
     settings.mode=Warmed;
     pressureSummary(summary,sizeof summary,settings,0);
     assert(!strcmp(summary,"Warmed up PSI: unset (dial 30.0)"));
@@ -99,5 +99,45 @@ int main() {
     assert(editor.confirm(path,settings,WarmStart) && load(path).warmF==96);
     assert(nextKnob.observe(0,32770,steps) && editor.rotate(settings,WarmStart,steps));
     assert(editor.preview(settings).warmF==97);
+    // Options > Units > Metric: the same settings in whole degrees C and bar.
+    {
+        Settings m=defaults();
+        char text[64];
+        temperatureSummary(text,sizeof text,m,true);
+        assert(!strcmp(text,"Cold <35  Warm 35-59  Hot 60+ C"));
+        Editor metric;
+        assert(metric.rotate(m,WarmStart,1,true) && metric.preview(m).warmF==97);
+        temperatureSummary(text,sizeof text,metric.preview(m),true);
+        assert(!strcmp(text,"Cold <36  Warm 36-59  Hot 60+ C"));
+        assert(metric.rotate(m,WarmStart,1,true) && metric.preview(m).warmF==99);
+        assert(metric.rotate(m,WarmStart,-2,true) && metric.preview(m).warmF==95);
+        metric.cancel();
+        // The bands meet: turning Cold up to Hot leaves Warm one degree wide.
+        assert(metric.rotate(m,WarmStart,40,true) && celsiusFromF(metric.preview(m).warmF)==59);
+        temperatureSummary(text,sizeof text,metric.preview(m),true);
+        assert(!strcmp(text,"Cold <59  Warm 59  Hot 60+ C"));
+        metric.cancel();
+        assert(metric.rotate(m,HotStart,-40,true) && celsiusFromF(metric.preview(m).hotF)==36);
+        metric.cancel();
+        Editor f;
+        assert(f.rotate(m,WarmStart,100) && f.preview(m).warmF==139);
+        temperatureSummary(text,sizeof text,f.preview(m));
+        assert(!strcmp(text,"Cold <139  Warm 139  Hot 140+ F"));
+        // Every whole degree C maps back to itself.
+        for(int c=-60;c<=200;++c) assert(celsiusFromF(fFromCelsius(c))==c);
+        m.mode=Warmed;
+        pressureSummary(text,sizeof text,m,0,NoField,true);
+        assert(!strcmp(text,"Warmed up bar: unset (dial 2.07)"));
+        pressureSummary(text,sizeof text,m,0,FrontLow,true);
+        assert(!strcmp(text,"Warmed up: Low 2.07 bar (unset)"));
+        m.ranges[1][0].low=300;
+        // From the cursor 30.1 PSI (2.08 bar) one detent snaps to 2.10 and steps to 2.15 bar.
+        assert(metric.rotate(m,FrontHigh,1,true) && metric.preview(m).ranges[1][0].high==312);
+        assert(metric.rotate(m,FrontHigh,2,true));
+        pressureSummary(text,sizeof text,metric.preview(m),0,NoField,true);
+        assert(!strcmp(text,"Warmed up bar: 2.07 to 2.25"));
+        // Every 0.05 bar step maps back to itself.
+        for(int cb=5;cb<=685;cb+=5) assert(centibarFromPsi10(psi10FromCentibar(cb))==cb);
+    }
     assert(unlink(path) == 0 && rmdir(dir) == 0);
 }

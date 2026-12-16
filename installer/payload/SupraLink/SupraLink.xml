@@ -241,6 +241,8 @@
       <raAction id="4908" />
       <raAction id="4909" />
       <raAction id="4910" />
+      <hmiAction id="5202" target="5200" />
+      <hmiAction id="5212" target="5210" />
     </actions>
     <models>
       <raBoolModel id="3636" />
@@ -492,13 +494,9 @@
       <hmiState id="100" text="SupraLink" disableCursorLink="true">
         <optionComponents>
           <checkbox id="302" action="63" model="153" text="SupraLink on full screen" />
-          <button id="3711" action="3710" text="Units" />
-          <button id="3987" action="3986" text="Color coding" previewModel="4200" />
-          <checkbox id="3983" action="3984" model="3635" text="Peak markers" />
           <button id="3912" action="3913" text="Reset peak values" />
-          <button id="3911" action="3910" text="Warning limits" />
-          <button id="4262" action="4261" text="Tire profile" previewModel="4300" />
-          <button id="4412" action="4411" text="Shift lights" previewModel="4420" />
+          <button id="5201" action="5202" text="Display" />
+          <button id="5211" action="5212" text="Alerts and limits" />
           <button id="3761" action="3760" text="MHD+ controls" />
           <button id="4501" action="4500" text="Bootmod3 controls" />
           <button id="4701" action="4700" text="MG Flasher controls" />
@@ -1040,7 +1038,7 @@
           <label id="4423" text="shift lights flash." />
         </components>
       </hmiState>
-      <hmiState id="4410" parentId="100" text="Shift lights">
+      <hmiState id="4410" parentId="5210" text="Shift lights">
         <components>
           <checkbox id="300" action="40" model="3636" text="RPM shift lights" previewModel="4390" />
           <button id="4442" action="4441" text="Shift points" previewModel="4460" />
@@ -1079,7 +1077,7 @@
           <button id="4451" action="4458" text="Restore defaults" />
         </components>
       </hmiState>
-      <hmiState id="4260" parentId="100" text="Tire profile">
+      <hmiState id="4260" parentId="5210" text="Tire profile">
         <components>
           <button id="3220" text="Tire temperature" action="3210" previewModel="4310" />
           <button id="3222" text="Tire pressure" action="3212" previewModel="4320" />
@@ -1146,7 +1144,7 @@
           <button id="3256" action="3144" text="Clear range" />
         </components>
       </hmiState>
-      <hmiState id="3700" parentId="100" text="Units">
+      <hmiState id="3700" parentId="5200" text="Units">
         <components>
           <radiobutton id="3720" model="3600" action="56" text="Imperial" />
           <radiobutton id="3721" model="3601" action="55" text="Metric" />
@@ -1208,7 +1206,7 @@
           <label id="4384" text="Wait if unavailable." />
         </components>
       </hmiState>
-      <hmiState id="3900" parentId="100" text="Warning limits">
+      <hmiState id="3900" parentId="5210" text="Warning limits">
         <components>
           <label id="3930" model="3951" />
           <button id="3914" action="3915" text="Temperatures" />
@@ -1234,7 +1232,7 @@
           <gauge id="3947" text="Ignition critical" model="4107" changeAction="4127" action="4147" />
         </components>
       </hmiState>
-      <hmiState id="3985" parentId="100" text="Color coding">
+      <hmiState id="3985" parentId="5200" text="Color coding">
         <components>
           <checkbox id="3980" action="3982" model="3634" text="Colored values" previewModel="4210" />
           <button id="3972" action="3971" text="Bar colors" previewModel="4220" />
@@ -1504,6 +1502,20 @@
           <radiobutton id="5008" model="5108" action="4908" text="OEM" />
           <radiobutton id="5009" model="5109" action="4909" text="Closed" />
           <radiobutton id="5010" model="5110" action="4910" text="Open" />
+        </components>
+      </hmiState>
+      <hmiState id="5200" parentId="100" text="Display">
+        <components>
+          <button id="3711" action="3710" text="Units" />
+          <button id="3987" action="3986" text="Color coding" previewModel="4200" />
+          <checkbox id="3983" action="3984" model="3635" text="Peak markers" />
+        </components>
+      </hmiState>
+      <hmiState id="5210" parentId="100" text="Alerts and limits">
+        <components>
+          <button id="3911" action="3910" text="Warning limits" />
+          <button id="4262" action="4261" text="Tire profile" previewModel="4300" />
+          <button id="4412" action="4411" text="Shift lights" previewModel="4420" />
         </components>
       </hmiState>
     </hmiStates>
