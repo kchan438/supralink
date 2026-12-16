@@ -12,11 +12,13 @@ For the portable installer, extract the entire ZIP and double-click **Open Supra
 
 While the laptop has internet access, choose **Refresh releases**, select a version, then **Download for offline use**. Public releases download without a GitHub account or token. This saves the selected dashboard ZIP (or the original Windows installer ZIP for an older release), verifies its GitHub SHA-256 digest, and prepares its dashboard files. Expand **Saved release file** for the path.
 
-Downloading a release also refreshes the firmware compatibility chart from the default branch. **Update chart** refreshes it independently. If a refresh fails, the app shows the error and uses the last valid saved chart or its bundled chart. At the car, open the installer and select the saved version. **Check compatibility** and installation use files on the laptop and the wired ENET connection. The report identifies the selected release.
+Download [Bavarian SSH Client for Windows](https://ssh.bavarian-aa.uk/) to the laptop so you can enable temporary SSH at the car.
+
+Downloading a release also refreshes the firmware compatibility chart from the default branch. **Update chart** refreshes it independently. If a refresh fails, the app shows the error and uses the last valid saved chart or its bundled chart. **Check compatibility** and installation use files on the laptop and the wired ENET connection. The report identifies the selected release.
 
 ## Check compatibility before installing
 
-1. Park the Supra, wake iDrive, and connect the Windows laptop using wired ENET. Open **SupraLink Installer** and select the saved release. You need authorized service access to the head unit. **Connection settings → Check this PC for a saved key** checks the laptop. The head unit verifies the credential when you connect.
+1. Park the Supra, wake iDrive, and connect the Windows laptop using wired ENET. In **Bavarian SSH Client**, choose **Enable SSH** and wait for confirmation. Open **SupraLink Installer** and select the saved release. You need authorized service access to the head unit. **Connection settings → Check this PC for a saved key** checks the laptop. The head unit verifies the credential when you connect.
 2. Select **Check compatibility** and verify the head-unit fingerprint when prompted. If the installer asks for a firmware version, enter the full NBTevo code shown in iDrive. If it asks for a display resolution, select your known panel resolution and check again.
 3. Review the result for the selected release. **NBTevo_T24081I with a 1280 × 480 display** is the confirmed Supra configuration. The installer requires the 1280 × 480 display and accepts any iDrive 6 software, so on other firmware SupraLink is untested. An iDriveDeck match means the two framework files on your head unit match a known reference. Other Supra firmware versions still need verification.
 
