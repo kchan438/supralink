@@ -67,6 +67,9 @@ def required_dashboard_images(layout):
         (51450, 44), (51500, 44),  # temperature bars for the other Bar colors modes
         (51900, 5), (52000, 5),    # tire colors and selected footer tab
         (52010, 6),                # footer tabs with Head unit stats shown
+        (52020, 6), (52030, 7),    # with MHD+, and with MHD+ and Head unit stats
+        (52040, 2),                # the Bootmod3 page's own footer, six and seven tabs
+        (52042, 2),                # the MG Flasher page's own footer, six and seven tabs
         (53000, 299), (53300, 299),  # pedal bars
     )
     ids = {5100, 5101}            # imperial and metric Overview faces
@@ -128,13 +131,33 @@ def validate_dashboard_menu(layout):
                 or app.find(f"models/raBoolModel[@id='{model}']") is None):
             raise ValueError(f"Expected the Shift lights checkbox '{label}' with its native action and model")
 
-    # head_unit_stats.h: the option in Developers options, and the hidden sixth tab it shows.
+    # head_unit_stats.h: the option in Developers options, and the hidden last tab it shows.
     stats = app.findall("hmiStates/hmiState[@id='4270'][@parentId='100']/components/checkbox[@text='Show head unit stats']")
-    tab = dashboard.find("components/button[@id='355']")
+    tab = dashboard.find("components/button[@id='356']")
     if (len(stats) != 1 or stats[0].get("action") != "4472" or stats[0].get("model") != "4471"
             or app.find("actions/raAction[@id='4472']") is None or app.find("models/raBoolModel[@id='4471']") is None
             or tab is None or tab.get("action") != "57" or app.find("actions/raAction[@id='57']") is None):
         raise ValueError("Expected the Show head unit stats checkbox and the Head unit stats tab")
+
+    root = dashboard.find("optionComponents/button[@text='Tuning options'][@action='5302']")
+    picker = app.find("hmiStates/hmiState[@id='5300'][@parentId='100']/components")
+    if (root is None or picker is None or app.find("actions/hmiAction[@id='5302'][@target='5300']") is None
+            or [r.get("text") for r in picker.findall("radiobutton")] != ["Stock", "MHD+", "bootmod3", "MG Flasher"]):
+        raise ValueError("Expected the Stock and three tuning platform choices")
+    if (dashboard.find("components/button[@id='355'][@action='58']") is None
+            or app.find("actions/raAction[@id='58']") is None):
+        raise ValueError("Expected the MHD+ tab and the MHD+ controls in dashboard Options")
+    for button, action, target, title, error in (
+        (3761, 3760, 3750, "Maps", "the MHD+ tab and the MHD+ controls"),
+        (4501, 4500, 4510, "Maps", "the Bootmod3 controls"),
+        (4723, 4724, 4720, "DME profile", "the MG Flasher controls"),
+    ):
+        if (picker.find(f"button[@id='{button}'][@action='{action}'][@text='{title}']") is None
+                or app.find(f"actions/hmiAction[@id='{action}'][@target='{target}']") is None
+                or app.find(f"hmiStates/hmiState[@id='{target}'][@parentId='5300']") is None):
+            raise ValueError(f"Expected {error} in dashboard Options")
+    if any(len(c) > 60 for c in app.findall("hmiStates/hmiState/components")):
+        raise ValueError("The SupraLink dashboard holds more than 60 components")
 
 
 def native_stamp(root, files):
@@ -196,6 +219,9 @@ def _validated_payload(directory):
     if b"SupraLink G-meter polling collector v3" not in collector:
         raise ValueError("Rebuild the SupraLink native collector with G-meter polling before packaging")
 
+    modes = (b"--mhd-maps", b"--exhaust-flap", b"--bm3", b"--mg")
+    if any(mode + b"\0" not in collector for mode in modes):
+        raise ValueError("Missing a tuning worker in the SupraLink collector")
     dashboard = files["libSupraLink.so"]
     check_arm_elf(dashboard, 3, "libSupraLink.so")
     check_snapshot_pair(collector, dashboard)

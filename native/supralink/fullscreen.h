@@ -27,8 +27,8 @@ public:
     }
     bool enabled() const { return active; }
     bool needsFocus(unsigned page) const { return cursor!=page; }
-    bool request(unsigned page) {
-        if(!active || !needsFocus(page)) return false;
+    bool request(unsigned page,bool moved=false) {
+        if(!active || (!moved && !needsFocus(page))) return false;
         detentGain=0;
         expectedGain|=1u<<page;
         expectedSelection|=1u<<page;

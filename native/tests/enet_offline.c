@@ -10,6 +10,7 @@
 
 FILE *__real_fopen(const char *, const char *);
 FILE *__wrap_fopen(const char *path, const char *mode) {
+    if (!strcmp(path, "tuning-suite")) return __real_fopen(path, mode);
     if (strstr(path, "gateway-ip.txt")) {
         const char *file = getenv(strstr(path, "Plugins/") ? "LOCAL_FILE" : "SHARED_FILE");
         return file ? __real_fopen(file, mode) : NULL;

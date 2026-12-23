@@ -37,7 +37,7 @@ class StatsMenuTest(unittest.TestCase):
         self.assertTrue(1 <= len(lines) <= 4)
         self.assertTrue(all(0 < len(line) <= 20 for line in lines), lines)
 
-    def test_tab_is_the_sixth_footer_target(self):
+    def test_tab_is_the_last_footer_target(self):
         self.assertEqual(FOOTER_ACTIONS[-1], STATS_ACTION)
         button = self.app.find(f"hmiStates/hmiState[@id='100']/components/button[@id='{menu.BUTTON}']")
         self.assertEqual(button.get("action"), str(STATS_ACTION))
@@ -53,7 +53,10 @@ class StatsMenuTest(unittest.TestCase):
         self.assertIn("REGISTER(17)", self.plugin)
         for number in (menu.ACTION, menu.MODEL):
             self.assertRegex(self.plugin, rf"\b{number}u?\b")
-        self.assertIn(f"{menu.FOOTER_IMAGES}", (HERE / "topic_screen.h").read_text(encoding="utf-8"))
+        # Footer images 52000 + 10 * list + slot; the Head unit stats list is 1 (page_list.h).
+        self.assertEqual(menu.FOOTER_IMAGES, 52000 + 10 * 1)
+        self.assertIn("52000u+10u*list", (HERE / "topic_screen.h").read_text(encoding="utf-8"))
+        self.assertRegex((HERE / "page_list.h").read_text(encoding="utf-8"), r"STATS=1\b")
 
 
 if __name__ == "__main__":

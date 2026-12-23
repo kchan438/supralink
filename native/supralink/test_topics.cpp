@@ -618,8 +618,8 @@ static void check_free_notice() {
     assert(!display.render(data,false,1001));
     display.notice.visible=false;
     assert(display.render(data,false,1100) && display.next[marker]==display.ink(4) && !display.next[topics::WIDTH*200+600]);
-    display.tabs=hustats::MAX_TABS;
-    for(int page=1;page<display.tabs;++page) {
+    display.list=pagelist::STATS|pagelist::MHD;
+    for(int page=1;page<display.tabs();++page) {
         display.select(page,1200);
         display.notice.visible=true;
         assert(display.render(data,false,1200) && !memcmp(display.next,plate,topics::PIXELS));
@@ -715,7 +715,7 @@ static void check_stats_page() {
     context.baseline=true; context.baselineTenths=99; context.baselinePage="G Meter";
     hustats::build(sample,context,view);
 
-    display.tabs=hustats::tabs(true);
+    display.list=pagelist::STATS;
     display.stats=&view;
     display.select(hustats::STATS_PAGE,1000);
     assert(display.footerImage()==52015u);
@@ -742,16 +742,149 @@ static void check_stats_page() {
     display.markers[2]=4;
     assert(display.render(empty,false,1200) && display.next[six]==display.ink(4));
     // Turned off on the page: the plugin selects the page before it.
-    display.tabs=hustats::tabs(false);
-    display.select(hustats::keep(hustats::STATS_PAGE,false),1300);
+    display.list=0;
+    display.select(pagelist::keep(hustats::STATS_PAGE,0),1300);
     assert(display.page==G_METER_PAGE && display.footerImage()==52000u+G_METER_PAGE);
     assert(display.render(empty,false,1300));
     const unsigned five=w*(topics::HEIGHT-3)+topics::Screen::FOOTER_LEFT+topics::Screen::BUTTON_PITCH*2+8+24;
     assert(display.next[five]==display.ink(4) && display.next[six]!=display.ink(4));
     // The tab count alone repaints the footer markers.
-    display.tabs=hustats::tabs(true);
+    display.list=pagelist::STATS;
     assert(display.render(empty,false,1400) && display.next[six]==display.ink(4));
     assert(display.footerImage()==52010u+G_METER_PAGE);
+    // With MHD+ the list holds seven tabs; Head unit stats moves to the seventh.
+    display.list=pagelist::STATS|pagelist::MHD;
+    display.select(hustats::STATS_PAGE,1500);
+    assert(display.footerImage()==52036u);
+    const unsigned seven=w*(topics::HEIGHT-3)+display.footerLeft()+topics::Screen::BUTTON_PITCH*2+8+24;
+    assert(display.footerLeft()==topics::Screen::FOOTER_LEFT-topics::Screen::BUTTON_PITCH);
+    assert(display.render(empty,false,1500) && display.next[seven]==display.ink(4) && display.next[six]!=display.ink(4));
+}
+// The MHD+ page: the DME-accepted map filled and ringed in green, a request in
+// flight ringed in amber, engine speed beside Max Cooling, and its own footers.
+static void checkMhdPage() {
+    tuning::setting()=tuning::Mhd;
+    static topics::DashboardScreen display;
+    snapshot data={};
+    mhdui::View view=mhdui::idle();
+    display.list=pagelist::MHD;
+    display.mhd=&view;
+    display.select(pagelist::MHD_PAGE,1000);
+    assert(display.footerImage()==52025u);
+    display.list=pagelist::MHD|pagelist::STATS;
+    assert(display.footerImage()==52035u);
+    display.list=pagelist::MHD;
+    assert(display.render(data,false,1000));
+    assert(!display.render(data,false,1001));
+    const topics::mhd::Box& map2=topics::mhd::tiles[1];
+    const topics::mhd::Box& map3=topics::mhd::tiles[2];
+    assert(!count_band(display,map2.x,map2.y,map2.w,map2.h,2) && !count_band(display,map2.x,map2.y,map2.w,map2.h,3));
+    mhdui::sending(view,mhdui::MAP,3);
+    assert(display.render(data,false,1100));
+    assert(count_band(display,map3.x,map3.y,map3.w,map3.h,3)>100);   // amber ring while sending
+    mhdui::finish(view,"Accepted by DME: Map 3");
+    mhdui::sending(view,mhdui::MAP,2);
+    assert(display.render(data,false,1200));
+    assert(count_band(display,map3.x,map3.y,map3.w,map3.h,2)>1000);  // map 3 accepted: green
+    assert(count_band(display,map2.x,map2.y,map2.w,map2.h,3)>100);   // map 2 on the wire: amber
+    data.valid=BIT(RPM); data.value[RPM]=850;
+    assert(display.render(data,false,1300));
+    capture("host-mhd.png",display.encode(),display);
+    display.tuningRoute=topics::Screen::Unavailable;
+    display.force=true;
+    assert(display.render(data,false,1310));
+    assert(count_band(display,165,20,260,32,4)>40);
+    assert(!display.render(data,false,1320));
+    display.tuningRoute=topics::Screen::OnDemand;
+    // The worker's line as it is: a long one wraps onto two lines under the tiles.
+    mhdui::finish(view,"Start the engine first. Max Cooling ON needs live RPM.");
+    assert(display.render(data,false,1400));
+    assert(count_band(display,41,300,510,26,3)>50 && count_band(display,41,328,510,26,3)>50);
+}
+// The Bootmod3 page on the MHD+ tab: its own backplate and footer title, the
+// map the DME reports in green, a request in flight in amber, the Active Sound
+// and flap states, and a status line that wraps when it is long.
+static void checkMgPage() {
+    static topics::DashboardScreen display;
+    snapshot data={};
+    mgui::View view=mgui::idle();
+    tuning::setting()=tuning::MgFlasher;
+    display.list=pagelist::MHD;
+    display.mg=&view;
+    display.select(pagelist::MHD_PAGE,1000);
+    assert(display.footerImage()==52042u);
+    display.list=pagelist::MHD|pagelist::STATS;
+    assert(display.footerImage()==52043u);
+    display.select(1,1000);
+    assert(display.footerImage()==52031u);
+    display.select(pagelist::MHD_PAGE,1000);
+    display.list=pagelist::MHD;
+    assert(display.render(data,false,1000));
+    assert(!display.render(data,false,1001));
+    const topics::mhd::Box& slot2=topics::mhd::tiles[1];
+    const topics::mhd::Box& slot3=topics::mhd::tiles[2];
+    const topics::mhd::Box& closed=topics::mhd::tiles[6];
+    assert(!count_band(display,slot2.x,slot2.y,slot2.w,slot2.h,2) && !count_band(display,slot2.x,slot2.y,slot2.w,slot2.h,3));
+    mgui::sending(view,mgui::MAP,3);
+    assert(display.render(data,false,1100));
+    assert(count_band(display,slot3.x,slot3.y,slot3.w,slot3.h,3)>100);   // amber ring and tag while sending
+    mgui::finish(view,"Verified: Map slot: 3");
+    mgui::sending(view,mgui::EXHAUST,1);
+    assert(display.render(data,false,1200));
+    assert(count_band(display,slot3.x,slot3.y,slot3.w,slot3.h,2)>1000);  // slot 3 verified: green
+    assert(count_band(display,closed.x,closed.y,closed.w,closed.h,3)>100);   // flap closed on the wire: amber
+    mgui::finish(view,"Select the DME generation for MG Custom Code 7.3\xe2\x80\x93" "7.3.4 first.");
+    assert(display.render(data,false,1300));
+    // The long line wraps onto a second line below the first.
+    assert(count_band(display,topics::mhd::StatusX,topics::mhd::StatusY+topics::mhd::LineGap,
+                      topics::mhd::StatusWidth,26,3)>40);
+    mgui::finish(view,"Map slot: 3\nMax Cooling: On\nExhaust flap: Closed");
+    assert(display.render(data,false,1400));
+    capture("host-mg.png",display.encode(),display);
+    tuning::setting()=tuning::None;
+}
+
+static void checkBm3Page() {
+    static topics::DashboardScreen display;
+    snapshot data={};
+    bm3ui::View view=bm3ui::idle();
+    tuning::setting()=tuning::Bootmod3;
+    display.list=pagelist::MHD;
+    display.bm3=&view;
+    display.select(pagelist::MHD_PAGE,1000);
+    assert(display.footerImage()==52040u);
+    display.list=pagelist::MHD|pagelist::STATS;
+    assert(display.footerImage()==52041u);
+    display.select(1,1000);
+    assert(display.footerImage()==52031u);
+    display.select(pagelist::MHD_PAGE,1000);
+    display.list=pagelist::MHD;
+    assert(display.render(data,false,1000));
+    assert(!display.render(data,false,1001));
+    const topics::mhd::Box& map2=topics::mhd::tiles[1];
+    const topics::mhd::Box& map3=topics::mhd::tiles[2];
+    const topics::mhd::Box& open=topics::mhd::tiles[5];
+    assert(!count_band(display,map2.x,map2.y,map2.w,map2.h,2) && !count_band(display,map2.x,map2.y,map2.w,map2.h,3));
+    bm3ui::sending(view,bm3ui::MAP,3);
+    assert(display.render(data,false,1100));
+    assert(count_band(display,map3.x,map3.y,map3.w,map3.h,3)>100);   // amber ring and tag while sending
+    bm3ui::finish(view,"Map 3 verified by DME readback.");
+    bm3ui::sending(view,bm3ui::FLAP,1);
+    assert(display.render(data,false,1200));
+    assert(count_band(display,map3.x,map3.y,map3.w,map3.h,2)>1000);  // map 3 reported: green
+    assert(count_band(display,open.x,open.y,open.w,open.h,3)>100);   // flap open on the wire: amber
+    bm3ui::finish(view,"This Bootmod3 CustomROM is outside the supported profile list.");
+    assert(display.render(data,false,1300));
+    // The long line wraps onto a second line below the first.
+    assert(count_band(display,topics::mhd::StatusX,topics::mhd::StatusY+topics::mhd::LineGap,
+                      topics::mhd::StatusWidth,26,3)>40);
+    view.sound=1; view.flap=2;
+    assert(display.render(data,false,1400));
+    capture("host-bm3.png",display.encode(),display);
+    // MHD+ again: the MHD+ backplate and painter, and its footer.
+    tuning::setting()=tuning::Mhd;
+    assert(display.footerImage()==52025u);
+    tuning::setting()=tuning::None;
 }
 // Options > Peak markers: a pointer at the drive peak of every bar, gone with
 // the option off while the drive peak values stay. Oil pressure marks the
@@ -1172,6 +1305,9 @@ int main() {
     check_free_notice();
     check_notice_starts();
     check_covered_warning();
+    checkMhdPage();
+    checkBm3Page();
+    checkMgPage();
     check_peak_markers();
     check_peaks_clear_of_stale();
     check_ignition_table();

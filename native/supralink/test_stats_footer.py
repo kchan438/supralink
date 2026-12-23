@@ -50,6 +50,32 @@ class StatsFooterTest(unittest.TestCase):
             for page in range(footer.TABS):
                 data = (footer.ART / f"footer6-{page}.png").read_bytes()
                 self.assertEqual(images.read(f"{FOOTER_IMAGES + page}.png"), data, page)
+            # 52000 + 10 * list + slot, list 1 Head unit stats, 2 MHD+, 3 both (page_list.h).
+            self.assertEqual([(first - 52000) // 10 for _, first, _ in footer.SETS], [1, 2, 3])
+            for stem, first, extras in footer.SETS:
+                for slot in range(footer.PAGES + len(extras)):
+                    data = (footer.ART / f"{stem}-{slot}.png").read_bytes()
+                    self.assertEqual(images.read(f"{first + slot}.png"), data, (stem, slot))
+
+    def test_mhd_lists_carry_the_dashboard_tabs_and_their_own(self):
+        for stem, _, extras in footer.SETS[1:]:
+            tabs = footer.PAGES + len(extras)
+            images = [Image.open(footer.ART / f"{stem}-{p}.png").convert("RGBA") for p in range(tabs)]
+            for page, image in enumerate(images):
+                self.assertEqual(image.size, self.five[0].size)
+                for tab in range(footer.PAGES):
+                    source = self.five[tab] if tab == page else self.five[(tab + 1) % footer.PAGES]
+                    old = source.crop(footer.tile_box(footer.icon_left(tab, footer.PAGES)))
+                    new = image.crop(footer.tile_box(footer.icon_left(tab, tabs)))
+                    self.assertEqual(new.tobytes(), old.tobytes(), (stem, page, tab))
+                for slot in range(footer.PAGES, tabs):
+                    left, top = footer.icon_left(slot, tabs), footer.ICON_TOP
+                    icon = image.convert("RGB").crop((left, top, left + ICON_SIZE, top + ICON_SIZE))
+                    brightest = max(icon.getpixel((x, y)) for x in range(ICON_SIZE) for y in range(ICON_SIZE))
+                    self.assertEqual(brightest, (SELECTED if page == slot else IDLE)[:3], (stem, page, slot))
+
+    def test_mhd_and_stats_icons_differ(self):
+        self.assertNotEqual(footer.mhd_icon().tobytes(), footer.stats_icon().tobytes())
 
 
 if __name__ == "__main__":

@@ -10,6 +10,10 @@ extern "C" int snprintf(char*,__SIZE_TYPE__,const char*,...);
 #include "peak_markers.h"
 #include "head_unit_stats.h"
 #include "free_notice.h"
+#include "mhd_view.h"
+#include "bm3_view.h"
+#include "mg_view.h"
+#include "tuning_option.h"
 namespace topics {
 enum { WIDTH=1172, HEIGHT=400, PIXELS=WIDTH*HEIGHT };
 enum PageMotion { Slide, Immediate };
@@ -49,10 +53,12 @@ struct Screen {
     bool filteringLoad, trackingLoad;
     unsigned pendingColor;
     // Footer tabs: footer_layout.py places the buttons BUTTON_PITCH apart,
-    // centred: FOOTER_TABS of them, or one more with Head unit stats shown.
+    // centred: FOOTER_TABS of them, and one more for each optional page the
+    // list holds (page_list.h). Markers are indexed by tab position.
     enum { FOOTER_TABS=G_METER_PAGE+1, FOOTER_LEFT=(WIDTH-(FOOTER_TABS*64+(FOOTER_TABS-1)*32))/2, BUTTON_PITCH=96 };
-    unsigned char markers[hustats::MAX_TABS], paintedMarkers[hustats::MAX_TABS];
-    int tabs, paintedTabs;
+    unsigned char markers[pagelist::MAX_TABS], paintedMarkers[pagelist::MAX_TABS];
+    unsigned list, paintedList;
+    int tabs() const { return pagelist::tabs(list); }
     // Head unit stats (set by the plugin): what the page shows.
     const hustats::View* stats;
     unsigned long statsHash;
@@ -92,12 +98,33 @@ struct Screen {
         if(showEnetNotice && connectionIssue!=issue) force=true;
         connectionIssue=issue;
     }
+    // Last explicit tuning request only. Dashboard ENET and MOST have their own state.
+    enum TuningRoute { OnDemand, Pending, Replied, Unavailable, Ambiguous, CheckResult };
+    TuningRoute tuningRoute;
+    void paintTuningRoute() {
+        const char* text=tuningRoute==Pending?"HSFZ requesting":
+                         tuningRoute==Replied?"HSFZ last reply OK":
+                         tuningRoute==Unavailable?"HSFZ unavailable":
+                         tuningRoute==Ambiguous?"HSFZ multiple gateways":
+                         tuningRoute==CheckResult?"HSFZ check result":"HSFZ on demand";
+        const int band=tuningRoute==Replied?2:tuningRoute==Unavailable || tuningRoute==Ambiguous?4:
+                       tuningRoute==OnDemand?0:3;
+        label(180,22,19,band,text,250);
+    }
     enum { NOTICE_BACKGROUND=-1 };
-    int footerLeft() const { return (WIDTH-(tabs*64+(tabs-1)*32))/2; }
+    // MHD+ (set by the plugin): the last requests and what the DME accepted.
+    const mhdui::View* mhd;
+    unsigned long mhdHash;
+    // Bootmod3 (set by the plugin): the reported map and the last requests.
+    // It takes the MHD+ page when the driver chooses bootmod3 (tuning_option.h).
+    const bm3ui::View* bm3;
+    // MG Flasher (set by the plugin): the settings read or verified, likewise.
+    const mgui::View* mg;
+    int footerLeft() const { return (WIDTH-(tabs()*64+(tabs()-1)*32))/2; }
     Screen():page(0),direction(0),backgroundPage(0),began(0),painted(),lastHash(0),meterHash(0),hasFrame(false),force(true),
              bar(false),boostPeakPsi(0),paintedBoostPeakPsi(0),paintedUnits(-1),staleChannels(0),paintedStale(0),watch(0),paintedRevision(0),filteringLoad(false),trackingLoad(false),pendingColor(0),
-             tabs(FOOTER_TABS),paintedTabs(FOOTER_TABS),stats(0),statsHash(0),connectionIssue(NoIssue),
-             showEnetNotice(false),enetNoticeUntil(0) {
+             list(0),paintedList(0),stats(0),statsHash(0),connectionIssue(NoIssue),
+             showEnetNotice(false),enetNoticeUntil(0),tuningRoute(OnDemand),mhd(0),mhdHash(0),bm3(0),mg(0) {
         memset(next,0,PIXELS); memset(back,0,PIXELS);
         memset(markers,0,sizeof markers); memset(paintedMarkers,0,sizeof paintedMarkers);
     }
@@ -689,7 +716,7 @@ struct Screen {
     }
     // Footer warning markers: a short bar above each footer tab.
     void paintMarkers() {
-        for(int i=0;i<tabs && i<hustats::MAX_TABS;++i)
+        for(int i=0;i<tabs() && i<pagelist::MAX_TABS;++i)
             if(markers[i]) pill(footerLeft()+BUTTON_PITCH*i+8,HEIGHT-5,48,4,ink(markers[i]));
     }
     // Held readings that carry the STALE tag: none with Options > Developers options > Show STALE off.
@@ -700,6 +727,10 @@ struct Screen {
     }
     void paintMeter(const gm::View&);
     void paintStats(const hustats::View&);
+    void paintMhd(const snapshot&,const mhdui::View&);
+    void paintBm3(const bm3ui::View&);
+    void paintMg(const mgui::View&);
+    void statusLines(int x,int y,int band,const char* text,int available);
     void statsBar(int row,unsigned char filled,unsigned char band);
     int measure(const char* s,int size) const {
         int width=0;
@@ -762,8 +793,15 @@ struct Screen {
             if(hash!=statsHash) changed=true;
             statsHash=hash;
         }
-        for(int i=0;i<hustats::MAX_TABS;++i) if(markers[i]!=paintedMarkers[i]) changed=true;
-        if(tabs!=paintedTabs) changed=true;
+        if(page==pagelist::MHD_PAGE) {
+            const unsigned long hash=bm3ui::shown()?(bm3?crc32(0,(const unsigned char*)bm3,sizeof *bm3):0):
+                                     mgui::shown()?(mg?crc32(0,(const unsigned char*)mg,sizeof *mg):0):
+                                     mhd?crc32(0,(const unsigned char*)mhd,sizeof *mhd):0;
+            if(hash!=mhdHash) changed=true;
+            mhdHash=hash;
+        }
+        for(int i=0;i<pagelist::MAX_TABS;++i) if(markers[i]!=paintedMarkers[i]) changed=true;
+        if(list!=paintedList) changed=true;
         const int background=notice.visible?int(NOTICE_BACKGROUND):page;
         if(backgroundPage!=background) changed=true;
         if(!force && !direction && !changed) return false;
@@ -771,7 +809,8 @@ struct Screen {
             // Read the latest selected page once even if several detents arrived
             // between presentations.
             unsigned long size=PIXELS;
-            const Backplate& plate=notice.visible?noticeBackplate:art[page];
+            const Backplate& plate=notice.visible?noticeBackplate:page!=pagelist::MHD_PAGE?art[page]:bm3ui::shown()?bm3Backplate:
+                                   mgui::shown()?mgBackplate:art[page];
             if((!notice.visible && !page) || uncompress(back,&size,plate.data,plate.size)!=0 || size!=PIXELS)
                 memset(back,0,PIXELS);
             backgroundPage=background;
@@ -790,6 +829,18 @@ struct Screen {
                 paintMeter(meter?*meter:missing);
             } else if(page==hustats::STATS_PAGE) {
                 if(stats) paintStats(*stats);
+            } else if(page==pagelist::MHD_PAGE && bm3ui::shown()) {
+                // Built in place: a copied view would call __aeabi_memcpy4, which the plugin lacks.
+                if(bm3) paintBm3(*bm3);
+                else { const bm3ui::View none=bm3ui::idle(); paintBm3(none); }
+            } else if(page==pagelist::MHD_PAGE && mgui::shown()) {
+                // Built in place: a copied view would call __aeabi_memcpy4, which the plugin lacks.
+                if(mg) paintMg(*mg);
+                else { const mgui::View none=mgui::idle(); paintMg(none); }
+            } else if(page==pagelist::MHD_PAGE) {
+                // Built in place: a copied view would call __aeabi_memcpy4, which the plugin lacks.
+                if(mhd) paintMhd(data,*mhd);
+                else { const mhdui::View none=mhdui::idle(); paintMhd(data,none); }
             } else if(page) {
                 Values values(data,comparable,stale);
                 if(page==INTAKE_PAGE) {
@@ -807,6 +858,7 @@ struct Screen {
                     label(770-measure(state,17),24,17,trackingLoad?1:0,state,160);
                 }
             }
+            if(!notice.visible && page==pagelist::MHD_PAGE && tuning::shown()) paintTuningRoute();
             if(!notice.visible && showEnetNotice) {
                 const char* message=enetMessage();
                 rect(0,0,WIDTH,19,ink(0,1));
@@ -815,7 +867,7 @@ struct Screen {
             }
             if(!notice.visible) paintMarkers();
             memcpy(paintedMarkers,markers,sizeof markers);
-            paintedTabs=tabs;
+            paintedList=list;
             paintedRevision=revision;
             painted=data;
             painted.ignition.comparable=comparable;
@@ -873,17 +925,25 @@ struct DashboardScreen : Screen {
         // A covered page cannot acknowledge a warning, even if it is selected.
         if(notice.visible) return;
         watch.seen(tab,now);
-        for(unsigned i=0;i<unsigned(tabs);++i) {
+        for(unsigned i=0;i<unsigned(tabs());++i) {
             bool blink=false;
             const unsigned band=i==tab ? 0 : watch.marker(i,now,blink);
             markers[i]=(unsigned char)(band && (!blink || blinkOn(now)) ? band : 0);
         }
     }
     void select(int target,uint64_t now) { Screen::select(target,now,Immediate); }
-    // 52010 on: the footers of the six-tab list with Head unit stats.
-    unsigned footerImage() const { return (tabs>FOOTER_TABS?52010u:52000u)+page; }
+    // One footer image per page list and tab: 52000+10*list+slot (page_list.h).
+    // Bootmod3 and MG Flasher share the MHD+ tab and icon; only their own page's title differs.
+    unsigned footerImage() const {
+        if(page==pagelist::MHD_PAGE && bm3ui::shown()) return pagelist::BM3_FOOTER+((list&pagelist::STATS)?1u:0u);
+        if(page==pagelist::MHD_PAGE && mgui::shown()) return pagelist::MG_FOOTER+((list&pagelist::STATS)?1u:0u);
+        return 52000u+10u*list+unsigned(pagelist::slot(page,list));
+    }
 };
 }
 #include "g_meter_screen.h"
 #include "stats_screen.h"
+#include "mhd_screen.h"
+#include "bm3_screen.h"
+#include "mg_screen.h"
 #endif

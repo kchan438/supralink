@@ -12,7 +12,7 @@ from xml.etree import ElementTree as ET
 FOLDERS = (("Display", 5200, ("Units", "Color coding", "Peak markers")),
            ("Alerts and limits", 5210, ("Warning limits", "Tire profile", "Shift lights")))
 OPTIONS = ("SupraLink on full screen", "Reset peak values",
-           *(name for _, _, rows in FOLDERS for name in rows), "Developers options")
+           *(name for _, _, rows in FOLDERS for name in rows), "Tuning options", "Developers options")
 ROOT = "100"
 
 

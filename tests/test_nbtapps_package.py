@@ -99,12 +99,31 @@ class Hooks(unittest.TestCase):
                           encoding="utf-8")
         self.assertRefused("an older SupraLink is installed")
 
+    def test_tuning_choices_survive_upgrade_and_reinstall(self):
+        folder = self.plugins / "SupraLink"
+        manifest = json.loads((root / "nbtapps/manifest.json").read_text(encoding="utf-8"))
+        settings = {"tuning-suite": b"\x03\0\0\0", "mg-flasher-profile": b"MGF73 GEN2\n",
+                    "tuning-preferences": b"\x05\0\0\0"}
+        for step, action in enumerate(("install", "upgrade", "install")):
+            self.assertEqual(self.run_hook("pre-install.sh", action).returncode, 0)
+            folder.mkdir(exist_ok=True)
+            for entry in manifest["install"]["files"]:
+                (folder / Path(entry["dest"]).name).write_bytes(b"dashboard data")
+            for name, data in settings.items():
+                path = folder / name
+                if step == 0:
+                    self.assertFalse(path.exists())
+                    path.write_bytes(data)
+                else:
+                    self.assertEqual(path.read_bytes(), data)
+
     def test_removal_takes_the_settings_and_leaves_the_rest(self):
         folder = self.plugins / "SupraLink"
         folder.mkdir()
         settings = ["tire-profile", "supralink.prefs", "supralink.prefs.tmp", "warning-limits", "bar-colors",
                     "value-display.tmp", "peak-markers", "shift-points", "head-unit-stats",
-                    "free-notice", "free-notice.tmp", "gateway-ip.txt"]
+                    "free-notice", "free-notice.tmp", "gateway-ip.txt", "tuning-suite", "mg-flasher-profile",
+                    "tuning-preferences", "tuning-suite.tmp", "mg-flasher-profile.tmp", "tuning-preferences.tmp"]
         for name in [*settings, "libSupraLink.so", "notes"]:
             (folder / name).write_text("x", encoding="utf-8")
         self.assertEqual(self.run_hook("pre-remove.sh", "upgrade").returncode, 0)

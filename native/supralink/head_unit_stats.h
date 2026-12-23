@@ -1,6 +1,6 @@
 #ifndef SUPRALINK_HEAD_UNIT_STATS_H
 #define SUPRALINK_HEAD_UNIT_STATS_H
-#include "dashboard.h"
+#include "page_list.h"
 #include "guest_io.h"
 extern "C" {
 int snprintf(char*,__SIZE_TYPE__,const char*,...);
@@ -16,18 +16,13 @@ void *memcpy(void*,const void*,__SIZE_TYPE__);
 // cover.
 namespace hustats {
 const unsigned Default=0;
-// The page list: every dashboard page, then Head unit stats when shown. A
-// page added before it moves it back by one.
-enum { STATS_PAGE=LAST_PAGE+1, MAX_TABS=STATS_PAGE+1 };
+// The last page of the list when shown (page_list.h).
+enum { STATS_PAGE=pagelist::STATS_PAGE, MAX_TABS=pagelist::MAX_TABS };
 inline unsigned& current() {
     static unsigned on=Default;
     return on;
 }
 inline bool shown() { return current()!=0; }
-inline int tabs(bool stats) { return LAST_PAGE+1+(stats?1:0); }
-inline int lastPage(bool stats) { return tabs(stats)-1; }
-// A selection the list no longer holds becomes the page that preceded it.
-inline int keep(int page,bool stats) { return page>lastPage(stats)?lastPage(stats):page; }
 
 // The setting is one 32-bit word, 0 or 1, in its own file (as Peak markers).
 #if __STDC_HOSTED__

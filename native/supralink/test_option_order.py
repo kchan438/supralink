@@ -27,7 +27,7 @@ class OptionOrderTest(unittest.TestCase):
         options = self.app.find("hmiStates/hmiState[@id='100']/optionComponents")
         self.assertEqual([row.get("text") for row in options], [
             "SupraLink on full screen", "Reset peak values", "Display", "Alerts and limits",
-            "Developers options"])
+            "Tuning options", "Developers options"])
         self.assertEqual(self.contents(5200), ["Units", "Color coding", "Peak markers"])
         self.assertEqual(self.contents(5210), ["Warning limits", "Tire profile", "Shift lights"])
 
@@ -44,6 +44,26 @@ class OptionOrderTest(unittest.TestCase):
                 if opener is not None:
                     menu = self.app.find(f"hmiStates/hmiState[@id='{opener.get('target')}']")
                     self.assertEqual(menu.get("parentId"), str(state), row.get("text"))
+
+    def test_platform_rows_expand_in_place_with_context_help(self):
+        rows = self.app.find("hmiStates/hmiState[@id='5300']/components")
+        self.assertIsNotNone(rows)
+        self.assertEqual([r.get("text") for r in rows if r.tag == "radiobutton"],
+                         ["Stock", "MHD+", "bootmod3", "MG Flasher"])
+        self.assertLessEqual(len(rows), 60)
+        current = -1
+        counts = [0]*4
+        for row in rows:
+            if row.tag == "radiobutton":
+                current += 1
+            elif row.tag == "button":
+                counts[current] += 1
+                link = self.app.find(f"actions/hmiAction[@id='{row.get('action')}']")
+                if link is not None:
+                    self.assertEqual(self.app.find(f"hmiStates/hmiState[@id='{link.get('target')}']").get("parentId"), "5300")
+            if row.tag != "label":
+                self.assertIsNotNone(self.app.find(f"models/raPreviewModel[@id='{row.get('previewModel')}']"))
+        self.assertEqual(counts, [0, 3, 5, 11])
 
     def test_developers_options_start_with_the_data_source(self):
         developers = self.app.find("hmiStates/hmiState[@id='4270']/components")
