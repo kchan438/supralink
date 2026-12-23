@@ -9,6 +9,14 @@ extern FILE _Stderr;
 FILE *fopen(const char*,const char*);
 size_t fread(void*,size_t,size_t,FILE*);
 int fputs(const char*,FILE*),fclose(FILE*),fprintf(FILE*,const char*,...),vfprintf(FILE*,const char*,va_list),snprintf(char*,size_t,const char*,...),fputc(int,FILE*);
+/* For iDriveDeck's MHD+ Suite workers (mhd_maps_worker.c, exhaust_flap_worker.c). */
+extern FILE _Stdout;
+#define stdout (&_Stdout)
+int printf(const char*,...),puts(const char*);
+/* For iDriveDeck's Bootmod3 Suite worker (bootmod3_suite_worker.c). */
+int isalnum(int);
+unsigned long strtoul(const char*,char**,int);
+void exit(int);
 void *memcpy(void*,const void*,size_t),*memset(void*,int,size_t),*memchr(const void*,int,size_t);
 int memcmp(const void*,const void*,size_t),strcmp(const char*,const char*),isspace(int),isdigit(int);
 char *strcpy(char*,const char*);
@@ -49,6 +57,11 @@ typedef int clockid_t;
 struct timespec {unsigned tv_sec; long tv_nsec;};
 enum {CLOCK_REALTIME=0,CLOCK_MONOTONIC=2};
 int clock_gettime(clockid_t,struct timespec*);
+/* For iDriveDeck's MG Flasher worker (mg_flasher_worker.c). */
+#define EOF (-1)
+char *fgets(char*,int,FILE*);
+int fgetc(FILE*),ferror(FILE*);
+size_t strspn(const char*,const char*);
 typedef int pthread_t;
 typedef struct {uint32_t words[2];} pthread_mutex_t,pthread_cond_t;
 typedef struct {uint32_t words[8];} pthread_condattr_t;

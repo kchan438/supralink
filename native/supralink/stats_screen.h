@@ -1,7 +1,7 @@
 #ifndef SUPRALINK_STATS_SCREEN_H
 #define SUPRALINK_STATS_SCREEN_H
 // Head unit stats: the values and bars on the backplate from stats_art.py
-// (artwork/page-5.png). The page repaints only when its View changes, at most
+// (artwork/page-6.png). The page repaints only when its View changes, at most
 // once per sample.
 namespace topics {
 namespace statspage {

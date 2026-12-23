@@ -17,10 +17,16 @@ car, and iDrive restarts. SupraLink has its own plugin name and its own connecto
 BoostDeck (connector 100) and the other apps. The package needs NBTApps agent 1.6.0 or later, the first agent that
 knows `${var_plugins}`.
 
+The dashboard includes MHD+, bootmod3 and MG Flasher in the same six files. Fresh installations start in
+Stock. Choose a platform on the head unit under **Options → Tuning options**. Upgrading or reinstalling
+in place keeps the platform selection, preferences and MG Flasher profile. Removing the app deletes
+those settings. Selecting Stock stops tuning communication and leaves the vehicle's tune unchanged.
+
 The package requires no manual IP setup and writes no `gateway-ip.txt`. Auto tries MOST first.
 If ENET is needed and the saved or default address fails, SupraLink searches automatically.
 See [ENET readings](../docs/INSTALL.md#enet-readings) to check adapter power or retry from iDrive.
-Discovery is temporary and still needs a parked-car check.
+Discovery is temporary and still needs a parked-car check. [Tuning controls](../docs/TUNING.md)
+use HSFZ independently and can search before a request if the initial connection fails.
 
 ## Build
 

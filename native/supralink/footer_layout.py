@@ -7,9 +7,12 @@ ICON_SIZE = 28
 # Action 50 opened the former Coolant page,
 # which is now the right half of Oil & Cooling.
 TAB_ACTIONS = (48, 49, 51, 52, 54)
-# Options > Developers options > Show head unit stats appends a sixth tab (stats_menu.py).
+# Optional tabs follow in page order (page_list.h): a selected tuning platform
+# (tuning_menu.py), then Head unit stats when Options > Developers
+# options > Show head unit stats shows it (stats_menu.py).
 STATS_ACTION = 57
-FOOTER_ACTIONS = TAB_ACTIONS + (STATS_ACTION,)
+MHD_ACTION = 58
+FOOTER_ACTIONS = TAB_ACTIONS + (MHD_ACTION, STATS_ACTION)
 
 
 def button_left(index, count, content_width):

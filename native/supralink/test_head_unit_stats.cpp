@@ -43,13 +43,33 @@ static void checkOption(const char* dir) {
     assert(unlink(path)==0);
 }
 
+// The page list (page_list.h): five dashboard pages, then MHD+ and Head unit stats.
 static void checkPages() {
-    assert(STATS_PAGE==LAST_PAGE+1 && MAX_TABS==STATS_PAGE+1);
-    assert(tabs(false)==LAST_PAGE+1 && tabs(true)==LAST_PAGE+2);
-    assert(lastPage(false)==LAST_PAGE && lastPage(true)==STATS_PAGE);
-    // Turning the page off while it is selected selects the page before it.
-    assert(keep(STATS_PAGE,false)==LAST_PAGE && keep(STATS_PAGE,true)==STATS_PAGE);
-    for(int page=0;page<=LAST_PAGE;++page) assert(keep(page,false)==page && keep(page,true)==page);
+    using namespace pagelist;
+    // hustats and dashboard.h name the same pages; the page list's own values decide here.
+    const int MHD_PAGE=pagelist::MHD_PAGE, STATS_PAGE=pagelist::STATS_PAGE, MAX_TABS=pagelist::MAX_TABS;
+    assert(MHD_PAGE==LAST_PAGE+1 && STATS_PAGE==MHD_PAGE+1 && MAX_TABS==STATS_PAGE+1);
+    assert(int(hustats::STATS_PAGE)==STATS_PAGE && int(hustats::MAX_TABS)==MAX_TABS && int(::MHD_PAGE)==MHD_PAGE);
+    const unsigned none=list(false,false), stats=list(false,true), mhd=list(true,false), both=list(true,true);
+    assert(none==0 && stats==STATS && mhd==MHD && both==(STATS|MHD));
+    assert(tabs(none)==LAST_PAGE+1 && tabs(stats)==LAST_PAGE+2 && tabs(mhd)==LAST_PAGE+2 && tabs(both)==LAST_PAGE+3);
+    assert(last(none)==LAST_PAGE && last(stats)==STATS_PAGE && last(mhd)==MHD_PAGE && last(both)==STATS_PAGE);
+    for(unsigned l=0;l<LISTS;++l)
+        for(int page=0;page<=LAST_PAGE;++page) {
+            assert(shown(page,l) && slot(page,l)==page && keep(page,l)==page);
+        }
+    assert(!shown(MHD_PAGE,none) && !shown(MHD_PAGE,stats) && shown(MHD_PAGE,mhd) && shown(MHD_PAGE,both));
+    assert(!shown(STATS_PAGE,none) && shown(STATS_PAGE,stats) && !shown(STATS_PAGE,mhd) && shown(STATS_PAGE,both));
+    assert(!shown(-1,both) && !shown(MAX_TABS,both));
+    // Head unit stats takes the sixth tab without MHD+ and the seventh with it.
+    assert(slot(STATS_PAGE,stats)==5 && slot(STATS_PAGE,both)==6 && slot(MHD_PAGE,mhd)==5 && slot(MHD_PAGE,both)==5);
+    // Knob, touch and swipe step over a page the list does not hold.
+    assert(step(LAST_PAGE,1,stats)==STATS_PAGE && step(STATS_PAGE,-1,stats)==LAST_PAGE);
+    assert(step(LAST_PAGE,1,both)==MHD_PAGE && step(MHD_PAGE,1,both)==STATS_PAGE);
+    assert(step(LAST_PAGE,1,none)==LAST_PAGE && step(MHD_PAGE,1,mhd)==MHD_PAGE && step(0,-1,both)==0);
+    // A page leaving the list while selected gives way to the shown page before it.
+    assert(keep(STATS_PAGE,none)==LAST_PAGE && keep(STATS_PAGE,mhd)==MHD_PAGE && keep(STATS_PAGE,stats)==STATS_PAGE);
+    assert(keep(MHD_PAGE,stats)==LAST_PAGE && keep(MHD_PAGE,none)==LAST_PAGE && keep(MAX_TABS,none)==LAST_PAGE);
     current()=0;
     assert(!shown());
     current()=1;

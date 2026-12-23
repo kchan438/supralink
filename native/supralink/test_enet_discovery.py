@@ -37,6 +37,9 @@ class DropGroup(SwitchableGateway):
         super().serve_connection()
 
     def response(self, target, req, mode):
+        if target == 0x12 and req == "2f0101":
+            self.server.writes += 1
+            return None if self.server.drop_write else bytes.fromhex("6f0101")
         if getattr(self.server, "drop_group", False):
             if req == OVERVIEW_GROUP:
                 self.server.drop_group = False
@@ -58,6 +61,24 @@ def check(executable, temp, udp, server):
         _, peer = udp.recvfrom(32)
         for answer in answers:
             udp.sendto(answer, peer)
+
+    # Separate one-shot process, with no access to telemetry's private candidate.
+    suite = Path(temp) / "tuning-suite"
+    suite.write_bytes(struct.pack("<I", 1))
+    server.writes = 0
+    for answers, drop, expected, count in [
+        ([reply(), reply("169.254.1.3")], False, "Multiple gateways", 0),
+        ([reply()], False, "Accepted by DME: Map 2", 1),
+        ([reply()], True, "unknown", 2),
+    ]:
+        server.drop_write = drop
+        with subprocess.Popen([executable, "--mhd-maps", "--map", "2"], cwd=temp,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                              env={**os.environ, **env, "ID6_FAKE_MOST": "up"}) as action:
+            identify(*answers)
+            out, err = action.communicate(timeout=5)
+            assert action.returncode == 0 and expected in out, (out, err)
+            assert server.writes == count and err.count("TCP ") == (1 if not count else 2), err
 
     with run() as (frames, logs):
         identify(reply("169.254.10.1", tag=b"DIAGADR63"), reply("169.254.11.1", kind=18), reply("10.1.2.3"),

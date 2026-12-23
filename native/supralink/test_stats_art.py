@@ -11,7 +11,7 @@ class StatsArtTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         from PIL import Image
-        cls.page = Image.open(HERE / "artwork/page-5.png").convert("RGB")
+        cls.page = Image.open(HERE / "artwork/page-6.png").convert("RGB")
 
     def test_geometry_matches_renderer(self):
         source = (HERE / "stats_screen.h").read_text(encoding="utf-8")

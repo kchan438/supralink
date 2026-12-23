@@ -133,6 +133,10 @@ Then [check that it works](#check-that-it-works).
 
 Then [check that it works](#check-that-it-works).
 
+## Tuning controls
+
+Both packages include the same three integrations. A fresh installation starts in Stock. An in-place upgrade or reinstall retains the previous selection, including a legacy tuning page. Check **Options → Tuning options** after updating. Selecting Stock stops tuning communication and leaves the installed tune in place. Review [which actions can write settings](TUNING.md) before using any controls.
+
 ## Check that it works
 
 Do these checks while still parked:

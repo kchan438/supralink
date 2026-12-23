@@ -1,5 +1,7 @@
 # MOST fallback
 
+> The worker fallback examples below describe upstream behavior. SupraLink dashboard Auto prefers MOST. [SupraLink tuning](TUNING.md) uses HSFZ only. No tuning request falls back to MOST.
+
 On some cars the head unit has no route to the HSFZ diagnostic gateway. Without it the workers cannot connect, so the gauges stay blank and map or code requests fail. Every worker can then reach the DME through the head unit's own UDS tunnel over MOST.
 
 ## Workers

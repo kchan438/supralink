@@ -50,6 +50,7 @@ func supraLinkSettingsFixture(prefs []byte) map[string][]byte {
 		"tire-profile": prefs, "supralink.prefs": {0x06, 1, 0, 0}, "warning-limits": bytes.Repeat([]byte{1}, 32),
 		"bar-colors": {2, 0, 0, 0}, "value-display": {4, 0, 0, 0}, "peak-markers": {1, 0, 0, 0}, "shift-points": {'S', 'P', 'S', '1', 0xd8, 0x0e, 0, 0, 0x0c, 0x17, 0, 0, 0x38, 0x18, 0, 0},
 		"head-unit-stats": {1, 0, 0, 0}, "free-notice": {3, 0, 0, 0},
+		"tuning-suite": {3, 0, 0, 0}, "mg-flasher-profile": []byte("MGF73 GEN2\n"), "tuning-preferences": {5, 0, 0, 0},
 	}
 }
 
@@ -63,6 +64,38 @@ func checkFiles(t *testing.T, base string, want map[string][]byte) {
 	}
 }
 
+func TestSupraLinkTuningSettingsAcrossReinstalls(t *testing.T) {
+	dir := shellFixtureDir(t)
+	slot := filepath.Join(dir, "Plugins", "SupraLink")
+	reinstall := func() {
+		t.Helper()
+		if _, err := install(shellFixture{dir: dir}, bundled, "169.254.76.53", panel{1280, 480}, false, apps[0]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reinstall()
+	for _, name := range []string{"tuning-suite", "mg-flasher-profile", "tuning-preferences"} {
+		if _, err := os.Lstat(filepath.Join(slot, name)); !os.IsNotExist(err) {
+			t.Fatalf("fresh installation unexpectedly created %s: %v", name, err)
+		}
+	}
+	// The original installer wrote only tuning-suite and the MG profile.
+	// Reinstall again after the new dashboard saves each platform's lock.
+	for suite := byte(0); suite <= 3; suite++ {
+		settings := map[string][]byte{"tuning-suite": {suite, 0, 0, 0}, "mg-flasher-profile": []byte("MGF73 GEN1\n")}
+		if suite != 0 {
+			settings["tuning-preferences"] = []byte{1 << (suite - 1), 0, 0, 0}
+		}
+		for name, data := range settings {
+			if err := os.WriteFile(filepath.Join(slot, name), data, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		reinstall()
+		checkFiles(t, slot, settings)
+	}
+}
+
 func TestSupraLinkUpgradeRetainsDashboardAndTireSettings(t *testing.T) {
 	manual := [48]byte{'S', 'L', 'T', '1', 4: 95, 8: 140, 12: 1, 16: 0x40, 17: 1, 20: 0x54, 21: 1}
 	for name, prefs := range map[string][]byte{
@@ -73,7 +106,8 @@ func TestSupraLinkUpgradeRetainsDashboardAndTireSettings(t *testing.T) {
 			dir := shellFixtureDir(t)
 			settings := supraLinkSettingsFixture(prefs)
 			slot := writePlugin(t, dir, "SupraLink", "130", settings)
-			stale := []string{"supralink.prefs.tmp", "tire-profile.aBc123", "warning-limits.aBc123", "bar-colors.tmp", "value-display.tmp", "peak-markers.tmp", "shift-points.aBc123", "head-unit-stats.tmp", "free-notice.tmp"}
+			stale := []string{"supralink.prefs.tmp", "tire-profile.aBc123", "warning-limits.aBc123", "bar-colors.tmp", "value-display.tmp", "peak-markers.tmp", "shift-points.aBc123", "head-unit-stats.tmp", "free-notice.tmp",
+				"tuning-suite.tmp", "mg-flasher-profile.tmp", "tuning-preferences.tmp"}
 			for _, file := range stale {
 				if err := os.WriteFile(filepath.Join(slot, file), []byte("interrupted write"), 0600); err != nil {
 					t.Fatal(err)
