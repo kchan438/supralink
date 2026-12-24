@@ -561,6 +561,10 @@ func install(r remoteRunner, source fs.FS, gateway string, screen panel, recover
 }
 
 func installWithProgress(r remoteRunner, source fs.FS, gateway string, screen panel, recoverLock bool, progress func(int, string), selection ...plugin) (string, error) {
+	return installRelease(r, "", source, gateway, screen, recoverLock, progress, selection...)
+}
+
+func installRelease(r remoteRunner, release string, source fs.FS, gateway string, screen panel, recoverLock bool, progress func(int, string), selection ...plugin) (string, error) {
 	if progress == nil {
 		progress = func(int, string) {}
 	}
@@ -648,6 +652,9 @@ func installWithProgress(r remoteRunner, source fs.FS, gateway string, screen pa
 		filesData, err := app.payloadFiles(source, screen, gateway)
 		if err != nil {
 			return tx, err
+		}
+		if app.name == "SupraLink" && releaseName.MatchString(release) {
+			filesData["supralink-release.txt"] = []byte(release + "\n" + digest(filesData["libSupraLink.so"]) + "\n")
 		}
 		staged := 0
 		for name, data := range filesData {
@@ -889,9 +896,15 @@ func publicationEntries(selection []plugin) []string {
 }
 
 func menuTransactionScript(tx string, names []string) []byte {
+	return transactionScript(tx, names, false, false)
+}
+
+func transactionScript(tx string, names []string, removing, keep bool) []byte {
 	var script bytes.Buffer
+	fmt.Fprintf(&script, "removing=%t\nkeep=%t\npackage=%s\n", removing, keep, nbtappsPackage)
 	fmt.Fprintf(&script, "root=%s\ntx=%s\nops=\"$tx/%s\"\napps='%s'\nsettings='%s'\nlegacy=%s\n", root, tx, fileOpsName, strings.Join(names, " "), strings.Join(supraLinkSettings, " "), legacySlot)
 	script.WriteString(`lock="$root/GaugeDeck-install-lock"
+saved="$root/SupraLink-settings"
 fail() { echo "$1" >&2; exit 1; }
 paths() {
     live="$root/Plugins/$app"
@@ -903,8 +916,14 @@ cleanup() {
     if test "$locked" = 0; then return; fi
     rollback_failed=0
     if test "$done_ok" = 0; then
+        if test -d "$tx/restored-settings"; then
+            "$ops" move "$tx/restored-settings" "$saved" || rollback_failed=1
+        fi
+        if test "$keep" = true && test -f "$tx/saving" && test ! -e "$tx/settings" && test -d "$saved"; then
+            "$ops" move "$saved" "$tx/settings" || rollback_failed=1
+        fi
         for entry in $apps; do
-	            app=${entry%%:*}
+            app=${entry%%:*}
             paths
             if test -d "$old" || test -f "$fresh"; then
                 if test ! -e "$stage" && test -d "$live"; then
@@ -933,7 +952,9 @@ locked=0
 done_ok=0
 trap cleanup 0
 trap 'fail "Publication received a stop signal."' HUP INT TERM
-if ! mkdir "$lock"; then
+if test "$removing" = true; then
+    test -d "$lock" && test ! -L "$lock" || fail 'The removal lock is unavailable.'
+elif ! mkdir "$lock"; then
     if test -e "$lock" || test -L "$lock"; then
         fail 'The install lock already exists. Check for an active or interrupted install before retrying.'
     fi
@@ -942,11 +963,15 @@ fi
 locked=1
 test ! -L "$root/Plugins" || fail 'The Plugins folder is a symbolic link.'
 mkdir -p "$root/Plugins" || fail 'Could not create the Plugins folder.'
+if test "$removing" = true; then
+    test ! -e "$package" && test ! -L "$package" || fail 'Use NBTApps to remove SupraLink.'
+fi
 for entry in $apps; do
     app=${entry%%:*}
     worker=${entry#*:}
     paths
     if test -z "$worker" && ! test -e "$live" && ! test -L "$live"; then
+        test "$removing" = false || fail "The confirmed installation is missing."
         continue
     fi
     test ! -L "$live" || fail "$app plugin path is a symbolic link."
@@ -959,16 +984,39 @@ for entry in $apps; do
     if test -z "$worker"; then
         test ! -e "$live" && test ! -L "$live" && test -d "$old" ||
             fail "Could not verify backup of $app."
+        if test "$removing" = true; then
+            test -f "$old/$app.manifest" && test -f "$old/$app.xml" && test -f "$old/lib$app.so" ||
+                fail "Could not verify the backup files."
+            if test "$keep" = true; then
+                mkdir "$tx/settings" && : > "$tx/settings/.supralink" || fail "Cannot stage settings."
+                for pref in $settings; do
+                    from="$old/$pref"
+                    if test ! -e "$from" && test ! -L "$from"; then continue; fi
+                    test -f "$from" && test ! -L "$from" && cat "$from" > "$tx/settings/$pref" ||
+                        fail "Cannot preserve $pref."
+                done
+                : > "$tx/saving" && "$ops" move "$tx/settings" "$saved" ||
+                    fail "Could not save settings for reinstall."
+            fi
+        fi
         echo "$app"
         continue
     fi
     if test "$app" = SupraLink; then
+        if test -e "$saved" || test -L "$saved"; then
+            test -d "$saved" && test ! -L "$saved" && test -f "$saved/.supralink" && test ! -L "$saved/.supralink" ||
+                fail "Cannot verify the saved SupraLink settings."
+            "$ops" move "$saved" "$tx/restored-settings" || fail "Cannot stage saved settings."
+        fi
         for pref in $settings; do
             # The previous SupraLink, or the one this transaction retired from
             # the legacy BoostDeck slot.
             from="$old/$pref"
             if test ! -e "$from" && test ! -L "$from"; then
                 from="$tx/old-$legacy/$pref"
+                if test ! -d "$old" && test ! -d "$tx/old-$legacy"; then
+                    from="$tx/restored-settings/$pref"
+                fi
                 if test ! -e "$from" && test ! -L "$from"; then continue; fi
             fi
             test -f "$from" && test ! -L "$from" ||

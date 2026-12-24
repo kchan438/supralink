@@ -158,18 +158,16 @@ If something does not work, see [Troubleshooting](#troubleshooting). If it works
 
 **Installed with NBTApps.** Remove SupraLink in the NBTApps app. This also deletes its settings.
 
-**Installed with the Windows installer.** The installer has no remove option for SupraLink yet. The manual removal and rollback steps below follow the installer’s directory layout. They still need verification on a parked T24081I. Only proceed with authorized SSH access and a known recovery method.
+**Installed with the Windows installer.** Use a Windows installer that includes **Uninstall SupraLink**. You can remove the dashboard without downloading a release or checking the diagnostic gateway. These steps still need validation on a parked T24081I.
 
-1. [Connect over ENET and enable SSH with Bavarian SSH Client](#2-connect-at-the-car), then sign in to the head unit with your SSH terminal.
-2. Confirm that `SupraLink-removed` does not already exist under `/var/opt/hmi/data/ID5`. Move SupraLink out of the Plugins folder. Stop if the move fails.
+1. Park, wake iDrive and [connect over ENET and enable SSH with Bavarian SSH Client](#2-connect-at-the-car).
+2. Under **Vehicle connection**, choose **Uninstall SupraLink**. Confirm the head unit and sign in if prompted. This first check makes no changes.
+3. Review the detected version and folder. Some builds show an unknown version, and beta.3 and beta.4 share the same plugin. If the installer finds a legacy copy in BoostDeck's folder, removing it leaves that slot empty. Reinstall BoostDeck separately if you want it back.
+4. Leave **Restore settings on the next Windows install** checked to reuse your preferences, or clear it to start with defaults. Either way the complete backup on the head unit includes the original settings. Cancel to leave the installation unchanged.
+5. Confirm **Uninstall SupraLink** and sign in again if prompted. Save the backup path. The installer moves the folder to `old-SupraLink` (or `old-BoostDeck` for a legacy copy) inside that folder and checks the backup and active plugin path.
+6. [Restart iDrive](#5-restart-idrive). Check that **My Vehicle** no longer lists SupraLink and that your other apps still open.
 
-   ```sh
-   mv /var/opt/hmi/data/ID5/Plugins/SupraLink /var/opt/hmi/data/ID5/SupraLink-removed
-   ```
-
-3. Restart iDrive as in [step 5](#5-restart-idrive). SupraLink is gone from My Vehicle.
-
-Moving the folder keeps it, settings included, so you can put it back later with the reverse `mv`. Keep the folder until you have checked iDrive and the other apps.
+The installer stops if it cannot identify the dashboard safely or finds both copies. If a move or settings copy fails, it attempts to restore the previous installation. If removal is unconfirmed, the lock remains or rollback needs inspection, save the error and transaction path. Check the head unit before retrying. Keep the backup until you have verified iDrive.
 
 ## Going back to the previous version
 

@@ -82,6 +82,10 @@ td:last-child{font-variant-numeric:tabular-nums}
 .chart-result{min-width:0;flex:1}
 .chart-extra{margin-top:.15rem}
 .vehicle-actions{align-items:start}
+#uninstall{margin-left:auto;color:var(--muted)}
+#keepOption{display:flex;align-items:center;gap:.6rem}
+#keepSettings{width:1.15rem;height:1.15rem;accent-color:var(--accent)}
+#next.danger{background:#ffaaaa;color:#361214}
 #switcher{display:none}
 dialog{width:min(460px,94vw);max-width:none;max-height:94dvh;padding:1.45rem;margin:auto;color:var(--text);background:var(--panel);border:1px solid var(--border);border-radius:14px;box-shadow:0 18px 55px #0008}
 dialog::backdrop{background:#080808bf}
@@ -276,6 +280,7 @@ li::marker{color:var(--accent);font-weight:600}
     <div class="actions">
       <button id="restart" class="link" data-view="receipt" hidden>Restart instructions</button>
       <button class="link" id="vehicleDetails" data-message="vehicleStatus" hidden>Vehicle details</button>
+      <button class="link" id="uninstall" disabled>Uninstall SupraLink</button>
     </div>
   </div>
   <div class="vehicle-actions panel-foot">
@@ -333,7 +338,7 @@ li::marker{color:var(--accent);font-weight:600}
       <ol>
         <li><span>Hold the <strong>volume knob</strong> until the screen goes dark, usually <strong>30–45 seconds</strong>. Then release it.</span></li>
         <li><span>Press the <strong>volume knob once</strong>, then wait for the animated Supra logo.</span></li>
-        <li><span>Open <strong>My Vehicle → SupraLink</strong>. Check that the controller changes pages and live readings appear.</span></li>
+        <li><span id="installCheck">Open <strong>My Vehicle → SupraLink</strong>. Check that the controller changes pages and live readings appear.</span><span id="removalCheck" hidden>Open <strong>My Vehicle</strong>. Confirm SupraLink is gone and your other apps still open.</span></li>
       </ol>
       <div class="value-line backup-line">
         <div><strong>Save your backup path</strong><code id="backup"></code></div>
@@ -360,6 +365,7 @@ li::marker{color:var(--accent);font-weight:600}
 </dialog>
 <dialog id="operation" aria-labelledby="promptTitle">
   <div class="stack"><h3 id="promptTitle"></h3><p class="note" id="promptDetail"></p>
+    <label id="keepOption" hidden><input type="checkbox" id="keepSettings" checked>Restore settings on the next Windows install</label>
     <label id="credential" hidden>Head-unit service password<input id="password" type="password" autocomplete="off"></label>
     <div id="meter" hidden><div class="progress-label"><span id="phase" role="status"></span><span id="percent" aria-hidden="true"></span></div>
       <progress id="progress" class="install-meter" max="100" aria-label="Installation progress"></progress></div>
@@ -375,7 +381,7 @@ let saved = new Map(), online = [], busy = false, checked = null;
 let promptAction = null, preparing = '', chartDigest = '', checkVersion = 0;
 let libraryLoaded = false, localBundle = false;
 const details = $('details'), pages = $('pages');
-let pageIndex = 0, installError = null;
+let pageIndex = 0, installError = null, removalReceipt = false;
 
 function showPage(index) {
   if (!details.open) return;
@@ -418,7 +424,10 @@ function openDetails(view, title) {
     $('errorStep').textContent = 'Last step · ' + installError.step;
     $('errorText').textContent = installError.message;
   }
-  $('detailsTitle').textContent = installed ? 'SupraLink installed' : title;
+  $('detailsTitle').textContent = installed ? (removalReceipt ? 'SupraLink uninstalled' : 'SupraLink installed') : title;
+  $('verifiedText').textContent = removalReceipt ? 'Removal and backup verified on the head unit.' : 'Dashboard files verified on the head unit.';
+  $('installCheck').hidden = removalReceipt;
+  $('removalCheck').hidden = !removalReceipt;
   $('copyNotice').textContent = '';
   for (const section of pages.children) section.hidden = section.id !== view;
   details.showModal();
@@ -500,6 +509,7 @@ function controls() {
   const changingReleases = !!preparing && preparing!=='chart';
   const unavailable = !libraryLoaded || busy || changingReleases || release.selectedIndex<0 || (!!selected && !file);
   $('check').disabled = unavailable;
+  $('uninstall').disabled = busy || !!preparing;
   $('install').disabled = unavailable || !checked;
   for(const id of ['newest','refresh','addLocal']) $(id).disabled = busy || !!preparing;
   $('update').disabled = !!preparing;
@@ -655,6 +665,8 @@ for(const button of document.querySelectorAll('[data-copy]')) {
   };
 }
 function showPrompt(title,detail,label,action,needsPassword=false) {
+  $('keepOption').hidden=true;
+  $('next').classList.remove('danger');
   $('promptTitle').textContent=title;$('promptDetail').textContent=detail;
   $('credential').hidden=!needsPassword;$('password').value='';
   $('meter').hidden=true;$('cancel').hidden=false;$('next').hidden=false;
@@ -668,7 +680,10 @@ function dismiss() {
 }
 $('next').onclick=()=>{if(promptAction)promptAction()};
 $('password').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();$('next').click()}};
-$('cancel').onclick=()=>{dismiss();busy=false;controls()};
+$('cancel').onclick=()=>{
+  displayStatus('vehicleStatus','Cancelled. Nothing was changed.');
+  dismiss();busy=false;controls();
+};
 dialog.oncancel=e=>{e.preventDefault();if(!$('cancel').hidden)$('cancel').click()};
 function progress(value,phase) {
   $('phase').textContent=phase;
@@ -692,7 +707,7 @@ async function installResponse(request, onProgress) {
         onProgress(event.Percent,event.Phase);
       }
     }
-    throw new Error('The install connection closed before verification. Check the head unit before retrying.');
+    throw new Error('The connection closed before verification. Check the head unit before retrying.');
   } finally {reader.releaseLock()}
 }
 function showInstallError(title, message, step) {
@@ -706,31 +721,39 @@ function showInstallError(title, message, step) {
 
 async function run(request, version=checkVersion) {
   busy=true;controls();promptAction=null;
-  const installing=!request.CheckOnly;
+  const removing=!!request.Uninstall;
+  const operation=removing?'Removal':'Installation';
+  const writing=!request.CheckOnly;
   let lastStep = '';
-  if(installing){
-    $('promptTitle').textContent='Installing SupraLink';
-    $('promptDetail').textContent=release.selectedOptions[0].textContent;
+  if(writing){
+    $('keepOption').hidden=true;
+    $('promptTitle').textContent=removing?'Uninstalling SupraLink':'Installing SupraLink';
+    $('promptDetail').textContent=removing?'Keep the ENET cable connected.':release.selectedOptions[0].textContent;
     $('credential').hidden=$('next').hidden=$('cancel').hidden=true;$('meter').hidden=false;
+    $('progress').setAttribute('aria-label',operation+' progress');
     progress(0,'Connecting to the head unit');
     if(!dialog.open)dialog.showModal();
   }else {
-    dismiss();displayStatus('vehicleStatus','Checking compatibility…');
+    dismiss();displayStatus('vehicleStatus',removing?'Checking for an installed copy of SupraLink...':'Checking compatibility…');
   }
   try {
-    const response = installing ? installResponse(request, (percent, phase) => {
+    const response = writing ? installResponse(request, (percent, phase) => {
       lastStep = phase;
       progress(percent, phase);
     }) : post('install',request).then(r=>r.json());
     delete request.ServicePassword;
     $('password').value='';
     const r=await response;
-    if(version!==checkVersion && (!installing || r.State==='trust' || r.State==='password')){
+    if(version!==checkVersion && (!writing || r.State==='trust' || r.State==='password')){
       dismiss();
       displayStatus('vehicleStatus',changedInputs);
       return;
     }
     if(r.State==='trust'){
+      if(removing && writing){
+        showInstallError('Removal stopped','The SSH fingerprint changed. Check the head unit and start again.',lastStep);
+        return;
+      }
       const peer={...request,Head:r.Head,Local:r.Local,Gateway:r.Gateway,Fingerprint:r.Fingerprint};
       showPrompt('Trust this head unit?',r.Head+' · '+r.Fingerprint,'Trust and continue',()=>run(peer,version));
       return;
@@ -742,32 +765,56 @@ async function run(request, version=checkVersion) {
       },true);
       return;
     }
+    if(removing && !writing){
+      if(r.State==='removable' && r.RemovalID && r.Head && r.Fingerprint){
+        const peer={...request,Head:r.Head,Local:r.Local,Fingerprint:r.Fingerprint,CheckOnly:false,RemovalID:r.RemovalID};
+        showPrompt('Uninstall SupraLink?',r.Message+' The installer will move the app and its settings to a recovery backup on '+r.Head+'.','Uninstall SupraLink',()=>{
+          run({...peer,KeepSettings:$('keepSettings').checked},version);
+        });
+        $('keepSettings').checked=true;
+        $('keepOption').hidden=false;
+        $('next').classList.add('danger');
+      }else{
+        dismiss();
+        displayStatus('vehicleStatus',r.Message,r.State==='absent'?'':'fail');
+      }
+      return;
+    }
     checked=r.State==='checked'?{...request,Head:r.Head??request.Head,Local:r.Local??request.Local,
       Gateway:r.Gateway??request.Gateway,Fingerprint:r.Fingerprint??request.Fingerprint,
       GatewayWarning:r.GatewayWarning}:null;
-    $('restart').hidden=r.State!=='installed';
-    showReport(r);
-    if (installing && r.State !== 'installed') {
-      showInstallError(r.State==='unconfirmed' ? 'Installation unconfirmed' : 'Installation failed', r.Message, lastStep);
+    const completed=r.State===(removing?'uninstalled':'installed');
+    $('restart').hidden=!completed;
+    if(!removing)showReport(r);
+    if (writing && !completed) {
+      showInstallError(operation+(r.State==='unconfirmed'?' unconfirmed':' failed'), r.Message, lastStep);
       return;
     }
-    const success=r.State==='checked'||r.State==='installed';
+    const success=r.State==='checked'||completed;
     displayStatus('vehicleStatus',r.Message,success?'':'fail');
-    if(r.State==='installed'){
-      progress(100,'Installation complete');
+    if(completed){
+      removalReceipt=removing;
+      progress(100,operation+' complete');
       await new Promise(resolve=>setTimeout(resolve,650));
     }
     dismiss();
-    if(r.State==='installed'){
+    if(completed){
       $('backup').textContent=r.BackupPath || r.Message;
       openDetails('receipt');
     }
   } catch(e){
-    if (installing) showInstallError('Installation unconfirmed', e.message, lastStep);
+    if (writing) showInstallError(operation+' unconfirmed', e.message, lastStep);
     else {checked=null;dismiss();displayStatus('vehicleStatus',e.message,'fail')}
   }
   finally {if(!promptAction){busy=false;controls()}}
 }
+$('uninstall').onclick=()=>{
+  if(busy || preparing)return;
+  const peer=checked;
+  clearCheck();
+  run({Apps:['SupraLink'],Uninstall:true,CheckOnly:true,Head:peer?.Head || $('head').value,
+       Local:peer?.Local,Fingerprint:peer?.Fingerprint});
+};
 $('check').onclick=()=>{
   if(busy)return;
   clearCheck();

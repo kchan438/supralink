@@ -208,7 +208,7 @@ SupraLink only subscribes to the car's acceleration while G Meter is on screen, 
 <summary><b>Will my settings survive an update?</b></summary>
 <br>
 
-Yes. The Windows installer copies units, colors, peak markers, warning limits, tire profiles, shift points and the developer settings into the new release. NBTApps keeps them on an update and deletes them when you remove SupraLink. [#45](https://github.com/kchan438/supralink/issues/45) plans to keep them across a full reinstall too.
+Yes. The Windows installer copies units, colors, peak markers, warning limits, tire profiles, shift points and the developer settings into the new release. When you [uninstall SupraLink](docs/INSTALL.md#removing-supralink) with the Windows installer, you can keep settings for the next Windows install or start with defaults. The recovery backup includes them either way. NBTApps keeps settings on an update and deletes them when you remove SupraLink.
 </details>
 
 <details>

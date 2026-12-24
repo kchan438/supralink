@@ -612,7 +612,58 @@ def test_release_actions_stay_in_place_after_download():
         browser.close()
 
 
+def test_uninstall_preview_and_confirmation():
+    html = (Path(__file__).resolve().parents[2] / "installer/index.html").read_text(encoding="utf-8")
+    url = "http://127.0.0.1:63147/app/"
+    preview = {"State": "removable", "Head": "169.254.199.119", "Fingerprint": "trusted",
+               "RemovalID": "preview-id", "Message": "SupraLink in the legacy BoostDeck folder."}
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=os.getenv("SUPRALINK_TEST_CHROMIUM"))
+        page = browser.new_page()
+        page.route(url, lambda route: route.fulfill(body=html, content_type="text/html"))
+        page.route("**/app/offline", lambda route: route.fulfill(json={"Message": "No releases available."}))
+        page.route("**/app/newest", lambda route: route.fulfill(json={"Message": "Offline"}))
+        requests = []
+
+        def respond(route):
+            requests.append(route.request.post_data_json)
+            route.fulfill(json=reply)
+
+        page.route("**/app/install", respond)
+        page.goto(url)
+        reply = preview
+        page.locator("#uninstall").click()
+        expect(page.locator("#promptDetail")).to_contain_text("legacy BoostDeck")
+        expect(page.locator("#keepSettings")).to_be_checked()
+        page.locator("#cancel").click()
+        assert len(requests) == 1 and requests[0]["Uninstall"] and requests[0]["CheckOnly"]
+        assert "DownloadID" not in requests[0]
+
+        for keep in (False, True):
+            reply = preview
+            page.locator("#uninstall").click()
+            expect(page.locator("#keepSettings")).to_be_checked()
+            page.locator("#keepSettings").set_checked(keep)
+            reply = {"State": "uninstalled", "BackupPath": "/backup", "Message": "Removed"}
+            page.locator("#next").click()
+            expect(page.locator("#promptTitle")).to_have_text("Uninstalling SupraLink")
+            expect(page.locator("#removalCheck")).to_be_visible()
+            expect(page.locator("#installCheck")).to_be_hidden()
+            expect(page.locator("#backup")).to_have_text("/backup")
+            assert requests[-1]["KeepSettings"] == keep and not requests[-1]["CheckOnly"]
+            for field in ("Head", "Fingerprint", "RemovalID"):
+                assert requests[-1][field] == preview[field]
+            page.locator("#done").click()
+
+        reply = {"State": "absent", "Message": "Already absent"}
+        page.locator("#uninstall").click()
+        expect(page.locator("#vehicleStatus")).to_have_text("Already absent")
+        expect(page.locator("#operation")).to_be_hidden()
+        browser.close()
+
+
 if __name__ == "__main__":
+    test_uninstall_preview_and_confirmation()
     test_release_actions_stay_in_place_after_download()
     test_release_ui()
     test_cached_payload_without_archive()

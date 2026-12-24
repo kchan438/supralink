@@ -180,10 +180,14 @@ func main() {
 				reply(outcome{Message: "Choose your apps and try again."})
 				return
 			}
-			build, err := downloads.build(in.DownloadID)
-			if err != nil {
-				reply(outcome{Message: err.Error()})
-				return
+			build := bundledBuild()
+			if !in.Uninstall {
+				var err error
+				build, err = downloads.build(in.DownloadID)
+				if err != nil {
+					reply(outcome{Message: err.Error()})
+					return
+				}
 			}
 			if !in.CheckOnly && r.Header.Get("Accept") == "application/x-ndjson" {
 				w.Header().Set("Content-Type", "application/x-ndjson")
