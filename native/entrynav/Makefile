@@ -11,7 +11,9 @@ PAYLOAD = $(OUT)/armhf/SupraLink
 
 .PHONY: check arm
 check:
+	$(CXX) -m32 -ffreestanding -std=gnu++98 -fno-exceptions -nostdinc++ -I../supralink/bench-include -DENTRY_CHECK_32BIT -fsyntax-only -x c++ platform/plugin_factory.h
 	mkdir -p $(OUT)
+	$(CXX) $(FLAGS) -std=gnu++98 -fsyntax-only tests/load.cpp
 	$(CXX) $(FLAGS) -std=gnu++98 -fno-exceptions -fPIC -c plugin.cpp -o $(OUT)/plugin.o
 	$(CXX) $(FLAGS) -std=gnu++98 tests/display.cpp -o $(OUT)/display
 	$(OUT)/display
@@ -24,6 +26,7 @@ check:
 arm:
 	test -f $(HMI)/libAppFramework.A.so && test -f $(HMI)/libCoreFramework.A.so
 	mkdir -p $(PAYLOAD)
+	$(ARM_CXX) $(ARM) $(FLAGS) -std=gnu++98 tests/load.cpp $(LIBS) -ldl -o $(OUT)/test-load
 	$(ARM_CC) $(ARM) $(FLAGS) -std=c99 $(WORKER) $(LIBS) -lm -lrt -o $(PAYLOAD)/supralink-collector
 	$(ARM_CC) $(ARM) $(FLAGS) -std=c99 -fPIC -fvisibility=hidden -c ../src/gauge_core.c -o $(OUT)/core.o
 	$(ARM_CXX) $(ARM) $(FLAGS) -std=gnu++98 -fPIC -fno-exceptions -fno-strict-aliasing \

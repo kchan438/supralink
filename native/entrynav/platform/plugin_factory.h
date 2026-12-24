@@ -15,7 +15,7 @@ struct PluginAppInfo {
     void (*destroy)(bmw::PluginApp*);
 };
 
-#if defined(__arm__)
+#if defined(__arm__) || defined(ENTRY_CHECK_32BIT)
 typedef char plugin_descriptor_size[(sizeof(PluginAppInfo)==24) ? 1 : -1];
 typedef char plugin_base_size[(sizeof(bmw::PluginApp)==bmw::kPluginAppSize) ? 1 : -1];
 typedef char plugin_string_size[(sizeof(bmw::BasicString<char>)==4) ? 1 : -1];
