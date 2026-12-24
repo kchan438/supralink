@@ -19,6 +19,7 @@ check:
 	$(CC) $(FLAGS) -std=c99 -DENTRY_LOOPBACK_TEST $(WORKER) -lm -lrt -o $(OUT)/loopback
 	python3 -B resources.py $(OUT)/host
 	python3 -B tests/check.py $(OUT)
+	python3 -B tests/stage_test.py
 
 arm:
 	test -f $(HMI)/libAppFramework.A.so && test -f $(HMI)/libCoreFramework.A.so
@@ -31,3 +32,4 @@ arm:
 	    $(LIBS) -L$(HMI) -Wl,-rpath-link,$(HMI) -l:libAppFramework.A.so -l:libCoreFramework.A.so \
 	    -lm -lrt -o $(PAYLOAD)/libSupraLink.so
 	python3 -B resources.py $(PAYLOAD)
+	python3 -B stage.py $(PAYLOAD) $(HMI) $(OUT)/SupraLink-EntryNav2-bench.tar
