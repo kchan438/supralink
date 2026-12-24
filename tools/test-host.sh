@@ -5,6 +5,7 @@ out="$base/build/tests"
 mkdir -p "$out"
 src="$base/native"
 cd "$src"
+make -C entrynav check
 python3 -B supralink/test_footer_layout.py
 python3 -B supralink/test_rhmi_art.py
 python3 -B supralink/test_tire_menu.py
