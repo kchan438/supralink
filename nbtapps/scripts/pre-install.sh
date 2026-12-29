@@ -19,6 +19,10 @@ refuse() {
     exit 1
 }
 
+# EntryNav2 can have the same display, but cannot load this QNX payload.
+kernel=$(uname -s 2>/dev/null) || refuse "Could not identify the head unit operating system."
+[ "$kernel" = QNX ] || refuse "This package requires NBT Evo on QNX. It cannot run on EntryNav2."
+
 display=$(LD_LIBRARY_PATH=/opt/sys/lib:/lib:/usr/lib "$root/opt/sys/bin/LayerManagerControl" get screen 0 2>/dev/null |
     sed -n 's/.*[Rr]esolution: *x *= *\([0-9][0-9]*\), *y *= *\([0-9][0-9]*\).*/\1x\2/p')
 case "$display" in

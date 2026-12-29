@@ -129,6 +129,9 @@ func perform(in request, build dashboardBuild) (response outcome) {
 	if err != nil {
 		return fail(err)
 	}
+	if strings.HasPrefix(string(kernel), "Linux ") {
+		return linuxReport(runner, kernel)
+	}
 	runner.split = strings.Contains(strings.ToLower(string(kernel)), "hu-jacinto")
 	settings.Split = runner.split
 	if in.Uninstall {

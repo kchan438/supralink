@@ -19,7 +19,9 @@ This guide explains how to install, open and remove **SupraLink**. Read it once 
 
 ## Before you start
 
-Check these points first:
+**EntryNav2 / EntryEvo owners** — The [experimental Linux port](../native/entrynav/README.md) has no installable release yet. These installation steps apply to NBT Evo. A 1280 × 480 screen or working CarPlay alone cannot identify the head unit. If a development build of the Windows installer reports ARM Linux, stop after the read-only check.
+
+Confirm each item before using the NBT Evo installer.
 
 - [ ] Your car is a Toyota GR Supra with the NBT Evo iDrive 6 head unit and the **1280 × 480** display. The dashboard layout requires this display size.
 - [ ] You know your iDrive software version, the full code that starts with `NBTevo_`. **NBTevo_T24081I** is the tested version. Both installers accept other ID6 versions with the same display size. Compatibility still needs verification.
@@ -31,7 +33,7 @@ Check these points first:
 | --- | --- | --- |
 | **You need** | An Android 13 phone or newer with the NBTApps app, and the NBTApps Agent 1.6.0 or later on the head unit | A Windows PC (x64 or ARM64), an ENET cable, [Bavarian SSH Client](https://ssh.bavarian-aa.uk/) and an authorized head-unit password or SSH key |
 | **Connection** | Wireless | ENET cable to the car's OBD port |
-| **Compatibility report** | No. The package only checks the display size and looks for an older SupraLink. | Yes, with the firmware, display and framework fingerprints |
+| **Compatibility report** | No. The package checks for QNX, the display size and an older SupraLink. | Yes, with the firmware, display and framework fingerprints |
 | **Updates and removal** | In the NBTApps app | Updates with the installer. Removal by hand, see below. |
 | **Available** | Check the community catalogue for availability | [GitHub Releases](https://github.com/kchan438/supralink/releases) |
 
@@ -128,7 +130,7 @@ Then [check that it works](#check-that-it-works).
 
 1. Set up the Agent and pair your phone: connect the phone to the car and enter the code the head unit shows.
 2. In NBTApps, open SupraLink among the community packages. Verify the package version before installing.
-3. Choose install. Before anything is copied, the package checks that the head unit reports a 1280 × 480 display and that no older SupraLink sits in BoostDeck's folder.
+3. Choose install. Before anything is copied, the package checks for QNX, rejects a reported display size other than 1280 × 480 and checks for an older SupraLink in BoostDeck's folder.
 4. NBTApps copies the dashboard into `/var/opt/hmi/data/ID5/Plugins/SupraLink`, and iDrive restarts.
 
 Then [check that it works](#check-that-it-works).

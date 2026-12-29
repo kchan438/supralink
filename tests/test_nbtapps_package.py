@@ -40,6 +40,8 @@ class Hooks(unittest.TestCase):
         self.unit = Path(temp.name) / "unit"
         self.plugins = self.unit / "var/opt/hmi/data/ID5/Plugins"
         self.plugins.mkdir(parents=True)
+        self.uname = self.write("bin/uname", "#!/bin/sh\necho QNX\n")
+        self.uname.chmod(0o755)
         self.screen("Screen 0\n  resolution: x=1280, y=480\n")
 
     def write(self, path, text):
@@ -53,7 +55,7 @@ class Hooks(unittest.TestCase):
         tool.chmod(0o755)
 
     def run_hook(self, name, action="install"):
-        env = {"PATH": os.environ["PATH"], "NBT_ACTION": action, "SUPRALINK_TEST_ROOT": str(self.unit),
+        env = {"PATH": str(self.unit / "bin") + os.pathsep + os.environ["PATH"], "NBT_ACTION": action, "SUPRALINK_TEST_ROOT": str(self.unit),
                "NBT_VAR_PLUGINS_DIR": str(self.plugins)}
         return subprocess.run(["sh", str(root / "nbtapps/scripts" / name)], env=env, capture_output=True, text=True)
 
@@ -61,6 +63,13 @@ class Hooks(unittest.TestCase):
         result = self.run_hook("pre-install.sh")
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertIn(message, result.stdout)
+
+    def test_refuses_linux_even_on_a_matching_display(self):
+        self.uname.write_text("#!/bin/sh\necho Linux\n")
+        self.assertRefused("requires NBT Evo on QNX")
+        self.assertNotEqual(self.run_hook("pre-install.sh", "upgrade").returncode, 0)
+        self.uname.write_text("#!/bin/sh\nexit 1\n")
+        self.assertRefused("Could not identify")
 
     def test_installs_with_a_1280_by_480_display(self):
         result = self.run_hook("pre-install.sh")
