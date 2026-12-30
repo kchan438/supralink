@@ -14,6 +14,13 @@ enum { MapStateRight=551 };
 
 inline void Screen::paintMg(const mgui::View& v) {
     using namespace mhd;
+    // Older atlases include an ENET-only note in this row. Draw the current
+    // route policy with the same font as the other runtime labels.
+    rect(617,366,520,24,next[py(370)*width+px(610)]);
+    label(621,369,17,0,"Custom Code 7.3 to 7.3.4. Experimental MOST.",512);
+    // Cover the slot-0 shortcut on existing atlases.
+    rect(35,364,525,26,next[py(370)*width+px(30)]);
+    label(40,369,17,0,"Maps and burbles are read only. Use MG Flasher.",512);
     const unsigned pending=mgui::pendingTile(v);
     for(unsigned i=0;i<mgui::TILES;++i) {
         const Box& b=tiles[i];
@@ -32,11 +39,10 @@ inline void Screen::paintMg(const mgui::View& v) {
         int top=b.y+(b.h-glyphHeight)/2;
         if(map) top-=10;
         label(b.x+(b.w-width)/2,top,size,on||sending?5:0,mg::labels[i],b.w-16);
-        if(map && (on || sending)) {
-            // The worker reads the slot back, so a lit slot is the one the DME runs.
-            const char* tag=sending?"SENDING":"ACTIVE";
+        if(map) {
+            const char* tag=on?"LAST READ":"READ ONLY";
             const int tagWidth=measure(tag,18);
-            label(b.x+(b.w-tagWidth)/2,top+glyphHeight+4,18,sending?3:2,tag,b.w-16);
+            label(b.x+(b.w-tagWidth)/2,top+glyphHeight+4,18,on?2:0,tag,b.w-16);
         }
     }
     int band;

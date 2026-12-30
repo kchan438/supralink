@@ -96,7 +96,7 @@ inline void finish(View& v,const char* line) {
     v.function=None;
     setText(v,*line?line:"No result received from the diagnostic worker.");
     if(starts(line,"Accepted by DME: ") || starts(line,"Confirmed: ")) v.band=2;
-    else if(same(line,"HSFZ unavailable. Check gateway IP.") || starts(line,"Multiple gateways.")) v.band=4;
+    else if(same(line,"HSFZ unavailable. Check gateway IP.") || same(line,"ENET and MOST unavailable.") || starts(line,"Multiple gateways.")) v.band=4;
     else v.band=3;   // refused, no matching reply, busy, or the engine is off
     if(starts(line,"Accepted by DME: Map ") && line[21]>='1' && line[21]<='4' && !line[22])
         v.map=unsigned(line[21]-'0');

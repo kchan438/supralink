@@ -27,8 +27,8 @@ static void run(mgui::View& v,unsigned group,unsigned value,const char* output) 
 struct Line { const char* format; unsigned a; int band; };
 static const Line messages[]={
     {"Cannot read a valid current setting. No command sent.",0,3},
-    {"Refresh timed out. Check HSFZ.",0,3},
-    {"Refresh interrupted. Check HSFZ.",0,3},
+    {"Refresh timed out. Check connection.",0,3},
+    {"Refresh interrupted. Check connection.",0,3},
     {"Active DID unconfirmed.",0,3},
     {"Setting did not verify.",0,3},
     {"Read timed out. No command sent.",0,3},
@@ -40,8 +40,10 @@ static const Line messages[]={
     {"DME rejected the identifier or value.",0,3},
     {"Select the DME generation for MG Custom Code 7.3–7.3.4 first.",0,3},
     {"This control is available on Gen 2 only.",0,3},
+    {"Slot validity unavailable. No command sent.",0,3},
     {"Diagnostics busy. Try again.",0,3},
     {"HSFZ unavailable. Check gateway IP.",0,4},
+    {"ENET and MOST unavailable.",0,4},
     {"Multiple gateways. No command sent.",0,4},
 };
 // The page shows the en dash as a hyphen (mgui::setText).
@@ -56,7 +58,7 @@ static void pageText(char* out,const char* in) {
 int main() {
     using namespace mgui;
     View v=idle();
-    expect(status(v,"Choose a slot or setting",0),"idle status");
+    expect(status(v,"Refresh current settings in Options",0),"idle status");
     expect(!busy(v) && v.profile==None && pendingTile(v)==None,"idle view");
     for(unsigned g=0;g<GROUPS;++g) expect(v.setting[g]==None,"nothing known at first");
     for(unsigned t=0;t<TILES;++t) expect(!lit(v,t),"nothing lit at first");
@@ -124,15 +126,15 @@ int main() {
     expect(v.setting[MAP]==None && v.setting[ANTILAG]==None && v.setting[ETHANOL_VALUE]==None &&
            v.setting[COOLING]==1 && v.setting[EXHAUST]==None,"missing refresh fields invalidated");
 
-    // Map slots: a verified slot lights its tile; the lit tile releases to slot 0.
+    // Refresh can light a tile. A tap, including on the lit tile, is read only.
     v=idle();
-    expect(press(v,2)==request(MAP,3),"an unlit slot requests itself");
-    run(v,MAP,3,"Verified: Map slot: 3");
-    expect(status(v,"Verified: Map slot: 3",2) && lit(v,2) && v.setting[MAP]==3,"slot 3 verified");
-    expect(press(v,2)==request(MAP,0) && press(v,0)==request(MAP,1),"the lit slot goes to slot 0");
-    sending(v,MAP,0);
-    expect(pendingTile(v)==2,"slot 0 marks the released tile");
-    finish(v,"Verified: Map slot: 0");
+    run(v,STATUS,0,"Map slot: 3\nBurbles: Off");
+    expect(lit(v,2) && active(v,request(BURBLES,5)),"refresh shows both slots");
+    for(unsigned t=0;t<4;++t) expect(press(v,t)==None,"no map action");
+    expect(readOnly(MAP) && readOnly(BURBLES),"block slot menus");
+    for(unsigned g=0;g<GROUPS;++g)
+        if(g!=MAP && g!=BURBLES) expect(!readOnly(g),"keep refresh and other controls");
+    run(v,STATUS,0,"Map slot: 0");
     expect(!lit(v,2) && !std::strcmp(slotState(v),"SLOT 0"),"slot 0 shows beside the caption");
 
     // Max Cooling and the flap: the lit tile releases them.
@@ -156,8 +158,11 @@ int main() {
     expect(v.setting[ANTILAG]==40 && active(v,request(ANTILAG,40)),"antilag verified");
     run(v,ETHANOL_VALUE,60,"Verified: Ethanol override value: 60.00%");
     expect(v.setting[ETHANOL_VALUE]==60 && v.setting[ETHANOL]==None,"the value is not the switch");
-    run(v,BURBLES,5,"Verified: Burbles: Off");
-    expect(v.setting[BURBLES]==5,"burbles off");
+    run(v,STATUS,0,"Map slot: 2\nBurbles: Off");
+    for(unsigned r=1;r<firstRequest(COOLING);++r) {
+        expect(readOnly(groupOf(r)) && active(v,r)==(r==request(MAP,2) || r==request(BURBLES,5)),
+               "read-only radio indicators reflect the last refresh");
+    }
     run(v,VALET,1,"No matching DME acknowledgement. Setting unconfirmed.");
     expect(v.setting[VALET]==None,"unconfirmed: unknown");
 
@@ -180,10 +185,10 @@ int main() {
     run(v,MAP,3,"Readback timed out. Result unknown.");
     expect(v.setting[MAP]==None && !busy(v),"failed readback clears stale slot");
     v.setting[MAP]=2;
-    run(v,EXHAUST,1,"HSFZ unavailable. Check gateway IP.");
+    run(v,EXHAUST,1,"ENET and MOST unavailable.");
     expect(v.setting[MAP]==None,"gateway loss invalidates other toggle directions");
     v.setting[MAP]=2;
-    run(v,STATUS,0,"Refresh interrupted. Check HSFZ.");
+    run(v,STATUS,0,"Refresh interrupted. Check connection.");
     expect(v.setting[MAP]==None,"failed refresh clears stale slot");
 
     v.setting[MAP]=3;

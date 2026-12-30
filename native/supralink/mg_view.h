@@ -13,6 +13,7 @@ namespace mgui {
 enum { None=0xffu, TEXT=128 };
 // The groups of the original menu, numbered as its status models 50+group.
 enum Group { STATUS=0, MAP, BURBLES, COOLING, ANTILAG, EXHAUST, VALET, ETHANOL, ETHANOL_VALUE, RADIATOR, GROUPS };
+inline bool readOnly(unsigned group) { return group==MAP || group==BURBLES; }
 inline const char* mode(unsigned group) {
     static const char* const modes[GROUPS]={"--status","--map","--burbles","--cooling","--antilag","--exhaust",
                                             "--valet","--ethanol-enable","--ethanol-value","--radiator"};
@@ -213,7 +214,7 @@ inline void finish(View& v,const char* output) {
             while(*s && *s!='\n') ++s;
             if(*s) ++s;
         }
-    } else if(line(output,"HSFZ unavailable. Check gateway IP.") || starts(output,"Multiple gateways.")) {
+    } else if(line(output,"HSFZ unavailable. Check gateway IP.") || line(output,"ENET and MOST unavailable.") || starts(output,"Multiple gateways.")) {
         forget(v); v.band=4;
     } else {
         // A command the DME may have applied without a readback is unknown again.
@@ -229,16 +230,14 @@ inline bool active(const View& v,unsigned request) {
     return g!=STATUS && g!=None && v.setting[g]==valueOf(request);
 }
 
-// Touch tiles on the page, on the MHD+ tile boxes: map slot 1-4, Max Cooling
-// on, exhaust flap open and closed. Pressing a lit tile releases it: the
-// active slot goes to slot 0, Max Cooling off, the flap back to OEM.
+// Map tiles display the last refresh only. The other tiles still toggle.
 enum { TILES=7 };
 inline unsigned press(const View& v,unsigned tile) {
     switch(tile) {
     case 4: return request(COOLING,v.setting[COOLING]==1?0:1);
     case 5: return request(EXHAUST,v.setting[EXHAUST]==2?0:2);
     case 6: return request(EXHAUST,v.setting[EXHAUST]==1?0:1);
-    default: return tile<4?request(MAP,v.setting[MAP]==tile+1?0:tile+1):unsigned(None);
+    default: return None;
     }
 }
 inline bool lit(const View& v,unsigned tile) {
@@ -251,10 +250,6 @@ inline bool lit(const View& v,unsigned tile) {
 }
 // The tile of the request on the wire; a release marks the lit tile.
 inline unsigned pendingTile(const View& v) {
-    if(v.group==MAP) {
-        const unsigned slot=v.value?v.value:v.setting[MAP];
-        return slot>=1 && slot<=4?slot-1:unsigned(None);
-    }
     if(v.group==COOLING) return 4;
     if(v.group==EXHAUST) {
         const unsigned flap=v.value?v.value:v.setting[EXHAUST];
@@ -272,7 +267,7 @@ inline const char* flapState(const View& v) {
 }
 // The status line; an empty text before the first request.
 inline const char* status(const View& v,int& band) {
-    if(!v.text[0]) { band=0; return "Choose a slot or setting"; }
+    if(!v.text[0]) { band=0; return "Refresh current settings in Options"; }
     band=int(v.band);
     return v.text;
 }

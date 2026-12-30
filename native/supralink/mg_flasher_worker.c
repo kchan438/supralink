@@ -18,8 +18,9 @@ struct feature {
     unsigned did, address[2], size, min, max, read_multiplier;
 };
 static const struct feature features[] = {
-    {"--map", "Map slot", 0x6945,{0x5180F606,0x60107F32},2,0,4,1},
-    {"--burbles", "Burbles", 0x6946,{0x5180F66A,0x60107F67},1,0,5,1},
+    /* Refresh only. No write identifiers until slot validity can be read. */
+    {"--map", "Map slot", 0,{0x5180F606,0x60107F32},2,0,4,1},
+    {"--burbles", "Burbles", 0,{0x5180F66A,0x60107F67},1,0,5,1},
     {"--cooling", "Max Cooling", 0x6947,{0x5180F6A1,0x60107F98},1,0,1,1},
     {"--antilag", "Antilag RPM", 0x6948,{0x5180F5DA,0x60107F1A},2,15,60,200},
     {"--exhaust", "Exhaust flap", 0x6949,{0x5180F675,0x60107F6F},1,0,2,1},
@@ -55,7 +56,7 @@ static int read_value(struct diag_link *link,int generation,unsigned address,
     unsigned negative;
     int n=diag_link_request(link,0x12,request,sizeof request,positive,sizeof positive,
                             reply,sizeof reply,750,&negative);
-    if (n==-1) return -1;
+    if (n==-1 || n==-3) return -1;
     if (n!=(int)width+1) return 0;
     *value=width==1 ? reply[1] :
            generation==0 ? ((unsigned)reply[1]<<8)|reply[2] : ((unsigned)reply[2]<<8)|reply[1];
@@ -94,7 +95,7 @@ static void refresh(struct diag_link *link,int generation,unsigned begin,unsigne
         if (!f->address[generation]) continue;
         int read=read_value(link,generation,f->address[generation],f->size,&raw[i]);
         if (read<0) {
-            puts(link->request_timed_out ? "Refresh timed out. Check HSFZ." : "Refresh interrupted. Check HSFZ.");
+            puts(link->request_timed_out ? "Refresh timed out. Check connection." : "Refresh interrupted. Check connection.");
             return;
         }
         valid[i]=read && valid_reading(i,raw[i]);
@@ -158,14 +159,21 @@ int run_mg_flasher(int argc,char **argv) {
     unsigned index=0,value;
     while (index<FEATURE_COUNT && strcmp(argv[5],features[index].option)) ++index;
     if ((!status && index==FEATURE_COUNT) || !parse_number(argv[6],100,&value)) return 2;
+    const int slot=!status && (index==MAP || index==BURBLE);
     const int writing=!status && features[index].did;
-    if (writing ? value<features[index].min || value>features[index].max : value!=0) return 2;
+    if ((writing || slot) ? value<features[index].min || value>features[index].max : value!=0) return 2;
     struct diag_link_cfg cfg={argv[2],6801,DIAG_HSFZ,DIAG_ONESHOT,"mgflasher",0};
     if (argc==9 && (strcmp(argv[7],"--port") || !parse_number(argv[8],65535,&cfg.port) || !cfg.port)) return 2;
 
     const int generation=load_generation(argv[4]);
     if (generation<0) {
         puts("Select the DME generation for MG Custom Code 7.3–7.3.4 first.");
+        return 0;
+    }
+    /* The current selection cannot establish target codewords or ValidData.
+     * Even map 0 needs a verified feature/profile. Reject before the lease. */
+    if (slot) {
+        puts("Slot validity unavailable. No command sent.");
         return 0;
     }
     if (!status && !features[index].address[generation]) {
@@ -176,7 +184,7 @@ int run_mg_flasher(int argc,char **argv) {
     diag_link_signals();
     diag_link_init(&link,&cfg);
     if (!diag_link_reserve_oneshot(&link)) puts("Diagnostics busy. Try again.");
-    else if (!tuning_connect(&link)) { diag_link_close(&link); return 0; }
+    else if (!tuning_connect(&link, ENET_THEN_MOST)) { diag_link_close(&link); return 0; }
     else if (writing) control(&link,generation,index,value);
     else if (status) refresh(&link,generation,0,FEATURE_COUNT);
     else refresh(&link,generation,index,index+1);

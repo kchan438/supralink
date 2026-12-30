@@ -2,7 +2,7 @@
 
 Adapted from iDriveDeck (source/native/tests/test_drive_apps.py at 9c947a5,
 MIT License, ID6 Apps contributors). All responses come from loopback fixtures.
-A working fake MOST service catches unintended fallback.
+Fake MOST covers connection fallback, refusal and lost replies.
 
 Usage: python3 test_mhd_worker.py <host-worker>
 """
@@ -97,6 +97,7 @@ class MhdHsfzTest(unittest.TestCase):
             self.assertFalse(thread.is_alive())
             if errors:
                 raise errors[0]
+            self.assertNotIn("FAKE-MOST bind", result.stderr)
             return getattr(result, stream)
 
     def test_map_two_has_only_one_request_and_requires_matching_echo(self):
@@ -152,19 +153,39 @@ class MhdHsfzTest(unittest.TestCase):
 
 
 class MhdTransportTest(unittest.TestCase):
-    def test_no_most_fallback_or_override(self):
+    def test_auto_fallback_without_override(self):
         for mode, option in (("--mhd-maps", "--map"), ("--mhd-maps", "--cooling"),
                              ("--exhaust-flap", "--flap")):
             with self.subTest(mode=mode, option=option), socket.socket() as sock:
                 sock.bind(("127.0.0.1", 0))
                 args = ["--host", "127.0.0.1", option, "1", "--port", str(sock.getsockname()[1])]
-                r = run(mode, args, "up")
-                self.assertEqual((r.returncode, r.stdout), (0, "HSFZ unavailable. Check gateway IP.\n"))
-                self.assertNotIn("FAKE-MOST bind", r.stderr)
+                r = run(mode, args, "up" if option == "--map" else "tuning")
+                expected = {"--map": "Accepted by DME: Map 1", "--cooling": "Accepted by DME: Max Cooling on",
+                            "--flap": "Confirmed: Exhaust open"}[option]
+                self.assertEqual((r.returncode, r.stdout), (0, f"MOST\n{expected}\n"))
+                self.assertIn("writes=1", r.stderr)
                 for transport in ("auto", "most"):
                     r = run(mode, args + ["--transport", transport], "up")
                     self.assertEqual(r.returncode, 2)
                     self.assertNotIn("FAKE-MOST bind", r.stderr)
+
+    def test_most_refusal_and_timeout_are_final(self):
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            args = ["--host", "127.0.0.1", "--map", "2", "--port", str(sock.getsockname()[1])]
+            for fake, result in (("mhd-refuse", "refused by DME"), ("tuning-silent", "Timed out")):
+                r = run("--mhd-maps", args, fake)
+                self.assertIn(result, r.stdout)
+                self.assertEqual(r.stderr.count("FAKE-MOST bind"), 1)
+                self.assertIn("requests=1 writes=1", r.stderr)
+
+    def test_most_cooling_requires_a_live_engine(self):
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            args = ["--host", "127.0.0.1", "--cooling", "1", "--port", str(sock.getsockname()[1])]
+            r = run("--mhd-maps", args, "tuning-silent")
+            self.assertIn("needs live RPM", r.stdout)
+            self.assertIn("requests=1 writes=0", r.stderr)
 
     def test_cancel_during_lease_wait_never_sends(self):
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as lease, socket.socket() as gateway:
@@ -222,6 +243,21 @@ class CollectorArgumentsTest(unittest.TestCase):
                 with self.assertRaises(BlockingIOError):
                     sock.accept()
 
+    def test_tunnel_handoff_and_telemetry_recovery(self):
+        from test_most_fallback import RPM, most_rpm, wait_for, worker
+
+        with worker(WORKER, "up", ["--transport", "most"], delay_ms=30) as (frames, _), socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            args = ["--host", "127.0.0.1", "--map", "2", "--port", str(sock.getsockname()[1])]
+            wait_for(frames, most_rpm, timeout=5)
+            for mode, expected in (("up", "Accepted"), ("mhd-refuse", "refused")):
+                result = run("--mhd-maps", args, mode)
+                self.assertIn(expected, result.stdout)
+                self.assertIn("requests=1 writes=1", result.stderr)
+                # Require a fresh RPM exchange after the worker has exited.
+                ended = int(time.monotonic() * 1000)
+                wait_for(frames, lambda f: f[0] > ended and f[-3] & RPM and most_rpm(f), timeout=5)
+
     def test_tuning_handoff_and_telemetry_recovery(self):
         from test_most_fallback import (RPM, SwitchableGateway, full_hsfz, gateway, wait_for, worker)
 
@@ -243,6 +279,7 @@ class CollectorArgumentsTest(unittest.TestCase):
                 r = subprocess.run([WORKER, "--mhd-maps", "--map", "2"], cwd=folder,
                                    capture_output=True, text=True, env=environment("up"), timeout=6)
                 self.assertIn(expected, r.stdout)
+                self.assertNotIn("FAKE-MOST bind", r.stderr)
                 wait_for(frames, lambda f: f[-2] > before[-2] and f[-3] & RPM and full_hsfz(f), timeout=3)
             self.assertEqual(server.requests, [1, 1, 1])
 

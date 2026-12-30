@@ -1,10 +1,10 @@
 # MOST fallback
 
-> The worker fallback examples below describe upstream behavior. SupraLink dashboard Auto prefers MOST. [SupraLink tuning](TUNING.md) uses HSFZ only. No tuning request falls back to MOST.
+> SupraLink dashboard Auto prefers MOST. [Tuning controls](TUNING.md#automatic-routing) automatically try ENET first and can use experimental MOST only if no TCP connection opens. bootmod3 burbles require ENET. Ambiguous discovery stops the request. A worker never changes route after sending a request.
 
-On some cars the head unit has no route to the HSFZ diagnostic gateway. Without it the workers cannot connect, so the gauges stay blank and map or code requests fail. Every worker can then reach the DME through the head unit's own UDS tunnel over MOST.
+On some cars the head unit has no route to the HSFZ diagnostic gateway. Without it the workers cannot connect, so the gauges stay blank and map or code requests fail. Eligible workers can then try to reach the DME through the head unit's own UDS tunnel over MOST.
 
-## Workers
+## Upstream worker examples
 
 | Worker | DSI client name |
 | --- | --- |
@@ -13,7 +13,7 @@ On some cars the head unit has no route to the HSFZ diagnostic gateway. Without 
 | MHD Maps (`mhd-maps-qnx`) | `mhdmaps` |
 | Engine codes (`engine-codes-qnx`) | `enginecodes` |
 
-Bootmod3 (`bootmod3-qnx`) and xDrive (`xdrive-control-qnx`) stay on HSFZ. They write to the DME and DSC, and read ECUs never seen through the tunnel.
+Upstream bootmod3 uses HSFZ for burble presets. Its other controls can try MOST. xDrive control writes require HSFZ.
 
 ## When a worker switches
 
@@ -27,7 +27,7 @@ The stock workers use these rules:
 - A failed MOST open is closed. A loop worker goes back to HSFZ and tries MOST again after 30 s. For a one-shot worker the failure is final.
 - Once on MOST, a worker stays there until it is restarted. If the tunnel drops, a loop worker exits and the plugin starts a new one.
 
-Every worker takes `--transport auto|hsfz|most`. `auto` is the default, `hsfz` never uses MOST, and `most` ignores `--host`.
+The SupraLink dashboard collector takes `--transport auto|hsfz|most`. Tuning workers reject transport overrides. `auto` is the default, `hsfz` never uses MOST, and `most` ignores `--host`.
 
 ## What goes over MOST
 

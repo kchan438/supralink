@@ -2,13 +2,16 @@
 #define SUPRALINK_TUNING_LINK_H
 #include "diag_link.h"
 #include <stdio.h>
+#include <unistd.h>
+
+enum tuning_route { ENET_ONLY, ENET_THEN_MOST };
 
 /* Called once under the one-shot lease, before any diagnostic exchange.
  * A separate worker cannot inherit the dashboard's temporary gateway.
  * Discover only after a failed TCP connect. Never retry a transaction. */
-static int tuning_connect(struct diag_link *link) {
+static int tuning_connect(struct diag_link *link, enum tuning_route route) {
     if (!diag_running || link->lock < 0 || link->cfg.kind != DIAG_ONESHOT ||
-        link->cfg.transport != DIAG_HSFZ || link->hsfz_seen) return 0;
+        link->cfg.transport != DIAG_HSFZ || link->hsfz_seen || link->fd >= 0 || link->on_most) return 0;
     if (diag_link_up(link)) return 1;
 #ifdef SUPRALINK_INSTALLER_GATEWAY
     if (diag_running && link->cfg.port == 6801) {
@@ -33,7 +36,21 @@ static int tuning_connect(struct diag_link *link) {
         }
     }
 #endif
-    puts("HSFZ unavailable. Check gateway IP.");
+    if (!diag_running) return 0;
+    if (route == ENET_ONLY) {
+        puts("HSFZ unavailable. Check gateway IP.");
+        return 0;
+    }
+    /* No socket ever connected. Keep the same lease, disable TCP and open
+     * the DME tunnel once. Never enter this path in response to a UDS error. */
+    link->cfg.host = NULL;
+    link->cfg.transport = DIAG_MOST;
+    if (diag_link_up(link)) {
+        /* Send the route separately from the (possibly multiline) result.
+         * If the dashboard has gone away, do not dispatch a command. */
+        return write(1, "MOST\n", 5) == 5 && diag_running;
+    }
+    puts("ENET and MOST unavailable.");
     return 0;
 }
 #endif

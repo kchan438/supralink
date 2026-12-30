@@ -23,6 +23,8 @@ static void report(void)
 {
     fprintf(stderr, "FAKE-MOST exit unregister_target=%d unregister_client=%d free=%d\n",
             fake_dsi_req_count(0x05), fake_dsi_req_count(0x10), fake_free_calls);
+    fprintf(stderr, "FAKE-MOST requests=%d writes=%d\n", fake_dme_count(""),
+            fake_dme_count("2F")+fake_dme_count("2E")+fake_dme_count("3D")+fake_dme_count("3E"));
     fprintf(stderr, "FAKE-MOST ignition groups=%d\n", fake_dme_count(IGNITION_GROUP));
 }
 
@@ -63,6 +65,26 @@ int most_fake_bind(void)
     if (!strcmp(mode,"vehicle")) {
         fake_dme_start(FAKE_UP);
         fake_dsi_set_send_hook(fake_vehicle_get);
+        return 0;
+    }
+    /* Synthetic tuning exchanges matching the loopback worker tests. */
+    if (!strcmp(mode,"tuning") || !strcmp(mode,"tuning-silent")) {
+        static const uint8_t marker[258] = "\x62\xf3\x01" "BM3_R #011000";
+        fake_dme_start(FAKE_UP);
+        if (!strcmp(mode,"tuning-silent")) fake_dme_silent_window(1,-1);
+        fake_dme_raw("010C", rpm, sizeof rpm);
+        fake_dme_raw("2F0301", (uint8_t[]){0x6f,3,1}, 3);
+        fake_dme_raw("2F60FD0314FE", (uint8_t[]){0x6f,0x60,0xfd,3}, 4);
+        fake_dme_raw("2C03F301", (uint8_t[]){0x6c,3,0xf3,1}, 4);
+        fake_dme_raw("2C02F30124807FFE5000FF", (uint8_t[]){0x6c,2,0xf3,1}, 4);
+        fake_dme_raw("22F301", marker, sizeof marker);
+        fake_dme_raw("3D14D001D006020101", (uint8_t[]){0x7d}, 1);
+        fake_dme_raw("2314D001D00601", (uint8_t[]){0x63,1}, 2);
+        fake_dme_raw("2E5FFD00", (uint8_t[]){0x6e,0x5f,0xfd}, 3);
+        fake_dme_raw("231460107F3202", (uint8_t[]){0x63,2,0}, 3);
+        fake_dme_raw("231460107F9801", (uint8_t[]){0x63,1}, 2);
+        fake_dme_raw("2E694701B1", (uint8_t[]){0x6e,0x69,0x47}, 3);
+        fake_dme_raw("231460107F1402", (uint8_t[]){0x63,0x47,0x69}, 3);
         return 0;
     }
     if (!strcmp(mode, "no-server")) { fake_dme_start(FAKE_NO_SERVER); return 0; }

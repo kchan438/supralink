@@ -795,6 +795,12 @@ static void checkMhdPage() {
     data.valid=BIT(RPM); data.value[RPM]=850;
     assert(display.render(data,false,1300));
     capture("host-mhd.png",display.encode(),display);
+    display.tuningRoute=topics::Screen::Replied;
+    display.tuningMost=true;
+    display.force=true;
+    assert(display.render(data,false,1305));
+    assert(count_band(display,165,20,260,32,2)>40);
+    display.tuningMost=false;
     display.tuningRoute=topics::Screen::Unavailable;
     display.force=true;
     assert(display.render(data,false,1310));
@@ -830,10 +836,10 @@ static void checkMgPage() {
     const topics::mhd::Box& slot3=topics::mhd::tiles[2];
     const topics::mhd::Box& closed=topics::mhd::tiles[6];
     assert(!count_band(display,slot2.x,slot2.y,slot2.w,slot2.h,2) && !count_band(display,slot2.x,slot2.y,slot2.w,slot2.h,3));
-    mgui::sending(view,mgui::MAP,3);
+    mgui::sending(view,mgui::STATUS,0);
     assert(display.render(data,false,1100));
-    assert(count_band(display,slot3.x,slot3.y,slot3.w,slot3.h,3)>100);   // amber ring and tag while sending
-    mgui::finish(view,"Verified: Map slot: 3");
+    assert(!count_band(display,slot3.x,slot3.y,slot3.w,slot3.h,3));
+    mgui::finish(view,"Map slot: 3");
     mgui::sending(view,mgui::EXHAUST,1);
     assert(display.render(data,false,1200));
     assert(count_band(display,slot3.x,slot3.y,slot3.w,slot3.h,2)>1000);  // slot 3 verified: green

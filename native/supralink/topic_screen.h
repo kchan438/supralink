@@ -138,6 +138,7 @@ struct Screen {
     // Last explicit tuning request only. Dashboard ENET and MOST have their own state.
     enum TuningRoute { OnDemand, Pending, Replied, Unavailable, Ambiguous, CheckResult };
     TuningRoute tuningRoute;
+    bool tuningMost;
     // A blocked tap must not replace the worker result shared with Options.
     uint64_t tileLockNoticeUntil;
     void showTileLockNotice(uint64_t now) {
@@ -149,11 +150,12 @@ struct Screen {
         tileLockNoticeUntil=0;
     }
     void paintTuningRoute() {
-        const char* text=tuningRoute==Pending?"HSFZ requesting":
-                         tuningRoute==Replied?"HSFZ last reply OK":
-                         tuningRoute==Unavailable?"HSFZ unavailable":
-                         tuningRoute==Ambiguous?"HSFZ multiple gateways":
-                         tuningRoute==CheckResult?"HSFZ check result":"HSFZ on demand";
+        const char* text=tuningRoute==OnDemand?"Auto on demand":
+                         tuningRoute==Pending?(tuningMost?"MOST requesting":"Auto requesting"):
+                         tuningRoute==Replied?(tuningMost?"MOST last reply OK":"ENET last reply OK"):
+                         tuningRoute==Unavailable?"Link unavailable":
+                         tuningRoute==Ambiguous?"ENET multiple gateways":
+                         tuningMost?"MOST check result":"Check result";
         const int band=tuningRoute==Replied?2:tuningRoute==Unavailable || tuningRoute==Ambiguous?4:
                        tuningRoute==OnDemand?0:3;
         label(180,22,19,band,text,250);
@@ -172,7 +174,7 @@ struct Screen {
              bar(false),boostPeakPsi(0),paintedBoostPeakPsi(0),paintedUnits(-1),staleChannels(0),paintedStale(0),watch(0),paintedRevision(0),filteringLoad(false),trackingLoad(false),pendingColor(0),
              list(0),paintedList(0),stats(0),statsHash(0),connectionIssue(NoIssue),
              liveGateway(),gatewayGeneration(0),gatewayReadAt(0),
-             showEnetNotice(false),enetNoticeUntil(0),tuningRoute(OnDemand),tileLockNoticeUntil(0),mhd(0),mhdHash(0),bm3(0),mg(0) {
+             showEnetNotice(false),enetNoticeUntil(0),tuningRoute(OnDemand),tuningMost(false),tileLockNoticeUntil(0),mhd(0),mhdHash(0),bm3(0),mg(0) {
         memset(next,0,PIXELS); memset(back,0,PIXELS);
         memset(markers,0,sizeof markers); memset(paintedMarkers,0,sizeof paintedMarkers);
     }

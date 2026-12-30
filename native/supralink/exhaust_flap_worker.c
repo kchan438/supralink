@@ -2,7 +2,7 @@
  * (source/native/src/workers/exhaust_flap_worker.c at 9c947a5,
  * https://github.com/inotbarnacle/iDriveDeck, MIT License, Copyright (c) 2026
  * ID6 Apps contributors; windows/Licenses/ID6Apps.txt). SupraLink runs it as
- * the collector's one-shot "--exhaust-flap" mode. Adapted for HSFZ-only operation, one write per request and
+ * the collector's one-shot "--exhaust-flap" mode. Adapted for automatic routing, one write per request and
  * explicit timeout reporting. */
 #define _POSIX_C_SOURCE 200809L
 #include "tuning_link.h"
@@ -51,7 +51,7 @@ int run_exhaust_flap(int argc, char **argv) {
         puts("Diagnostics busy. Wait a moment and try again.");
         return 0;
     }
-    if (tuning_connect(&link)) {
+    if (tuning_connect(&link, ENET_THEN_MOST)) {
         n = diag_link_request(&link, 0x12, requests[mode], mode ? 6u : 4u,
                               prefix, sizeof prefix, reply, sizeof reply, 1600, &negative);
         if (n >= 4) printf("Confirmed: %s\n", labels[mode]);

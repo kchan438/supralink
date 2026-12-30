@@ -2,7 +2,7 @@
 
 Adapted from iDriveDeck (source/native/tests/test_drive_apps.py at 9c947a5,
 MIT License, ID6 Apps contributors). Use a simulated HSFZ gateway and ensure
-a working MOST service cannot take over when the gateway is unavailable.
+only eligible operations can start on MOST after connection failure.
 
 Usage: python3 test_bm3_worker.py <host-worker>
 """
@@ -90,6 +90,7 @@ class Bootmod3HsfzTest(unittest.TestCase):
             self.assertFalse(thread.is_alive())
             if errors:
                 raise errors[0]
+            self.assertNotIn("FAKE-MOST bind", result.stderr)
             return result.stdout
 
     def test_bm3_current_map_uses_direct_read_when_dynamic_did_is_unsupported(self):
@@ -193,7 +194,7 @@ class Bootmod3HsfzTest(unittest.TestCase):
 
 
 class Bootmod3TransportTest(unittest.TestCase):
-    def disconnected(self, args, fake="up"):
+    def disconnected(self, args, fake="tuning"):
         # Reserve a local TCP port without listening so connect fails predictably.
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
@@ -201,12 +202,26 @@ class Bootmod3TransportTest(unittest.TestCase):
             return subprocess.run([WORKER, "--bm3", "--host", "127.0.0.1", *args, "--port", port],
                                   capture_output=True, text=True, env=environment(fake), timeout=15)
 
-    def test_hsfz_only(self):
-        for mode in ("--current-map", "--map", "--sound", "--flap", "--burbles"):
-            with self.subTest(mode=mode):
-                r = self.disconnected([mode, "0" if mode == "--current-map" else "1"])
-                self.assertEqual((r.returncode, r.stdout), (0, "HSFZ unavailable. Check gateway IP.\n"))
-                self.assertNotIn("FAKE-MOST bind", r.stderr)
+    def test_burbles_require_enet_before_identification(self):
+        for value in ("0", "1", "3"):
+            r = self.disconnected(["--burbles", value])
+            self.assertEqual((r.returncode, r.stdout), (0, "HSFZ unavailable. Check gateway IP.\n"))
+            self.assertNotIn("FAKE-MOST bind", r.stderr)
+
+    def test_most_identification_and_readback(self):
+        for option, value, reply in (("--current-map", "0", "Current map: 2"),
+                                     ("--map", "2", "Map 2 verified by DME readback."),
+                                     ("--sound", "1", "Active Sound request accepted by DME."),
+                                     ("--flap", "1", "Exhaust flap request accepted by DME.")):
+            with self.subTest(option=option):
+                r = self.disconnected([option, value])
+                self.assertEqual((r.returncode, r.stdout), (0, f"MOST\n{reply}\n"))
+                self.assertIn("writes=0" if option == "--current-map" else "writes=1", r.stderr)
+
+    def test_most_unrecognized_rom_blocks_control(self):
+        r = self.disconnected(["--map", "2"], "up")
+        self.assertIn("outside the supported profile list", r.stdout)
+        self.assertIn("writes=0", r.stderr)
 
 
 class CollectorArgumentsTest(unittest.TestCase):
@@ -221,9 +236,8 @@ class CollectorArgumentsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             (Path(folder) / "tuning-suite").write_bytes(struct.pack("<I", 2))
             r = subprocess.run([WORKER, "--bm3", "--current-map", "0"], capture_output=True, text=True,
-                               env=environment("up"), cwd=folder, timeout=5)
-            self.assertEqual((r.returncode, r.stdout), (0, "HSFZ unavailable. Check gateway IP.\n"))
-            self.assertNotIn("FAKE-MOST bind", r.stderr)
+                               env=environment("tuning"), cwd=folder, timeout=5)
+            self.assertEqual((r.returncode, r.stdout), (0, "MOST\nCurrent map: 2\n"))
 
 
 if __name__ == "__main__":

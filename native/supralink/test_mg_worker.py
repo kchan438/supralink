@@ -18,7 +18,7 @@ import threading
 import unittest
 
 WORKER = None
-GATEWAY = "HSFZ unavailable. Check gateway IP.\n"
+GATEWAY = "ENET and MOST unavailable.\n"
 
 
 def frame(ctrl, body):
@@ -78,6 +78,7 @@ class MgFlasherHsfzTest(unittest.TestCase):
             self.assertFalse(thread.is_alive())
             if errors:
                 raise errors[0]
+            self.assertNotIn("FAKE-MOST bind", result.stderr)
             return result.stdout
 
     def test_mgflasher_requires_supported_profile_and_gen2_radiator(self):
@@ -107,23 +108,10 @@ class MgFlasherHsfzTest(unittest.TestCase):
             ])
             self.assertEqual(result, "Verified: Antilag RPM: 3000 RPM\n")
 
-    def test_map_slots_include_return_to_zero_and_always_verify(self):
-        with tempfile.TemporaryDirectory() as directory:
-            profile = Path(directory) / "mg.txt"
-            profile.write_text("MGF73 GEN1\n")
-            for slot, command in enumerate(("2e694500ae", "2e694501af", "2e694502b0",
-                                            "2e694503b1", "2e694504b2")):
-                args = ["--profile", str(profile), "--map", str(slot)]
-                self.assertEqual(self.run_worker(args, [
-                    ("23145180f60602", ["630002"]), (command, ["6e6945"]),
-                    ("23145180f5d402", ["636945"]), ("23145180f60602", [f"6300{slot:02x}"]),
-                ]), f"Verified: Map slot: {slot}\n")
-
     def test_gen2_controls_require_matching_did_and_readback(self):
         cases = [
             ("--cooling", "1", "231460107f9801", "2e694701b1", "634769", "6301", "Max Cooling: On"),
             ("--exhaust", "2", "231460107f6f01", "2e694902b4", "634969", "6302", "Exhaust flap: Open"),
-            ("--burbles", "3", "231460107f6701", "2e694603b2", "634669", "6303", "Burbles: Level 2"),
             ("--valet", "1", "231460107fc701", "2e694a01b4", "634a69", "6301", "Valet mode: On"),
             ("--ethanol-enable", "1", "231460107f8b01", "2e694b01b5", "634b69", "6301", "Ethanol override: On"),
             ("--radiator", "2", "2314b000734501", "2e694e02b9", "634e69", "6302", "Radiator flap: Open"),
@@ -143,12 +131,12 @@ class MgFlasherHsfzTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             profile = Path(directory) / "mg.txt"
             profile.write_text("MGF73 GEN2\n")
-            args = ["--profile", str(profile), "--map", "2"]
+            args = ["--profile", str(profile), "--cooling", "1"]
             for reply, message in (("7f2e21", "refused"), ("7f2e31", "refused"),
                                    ("7f2e78", "Timed out. Result unknown.")):
                 with self.subTest(reply=reply):
                     self.assertIn(message, self.run_worker(args, [
-                        ("231460107f3202", ["630100"]), ("2e694502b0", [reply]),
+                        ("231460107f9801", ["6300"]), ("2e694701b1", [reply]),
                     ]))
 
     def test_refresh_stops_after_read_timeout(self):
@@ -199,19 +187,43 @@ class MgFlasherHsfzTest(unittest.TestCase):
 
 
 class MgFlasherTransportTest(unittest.TestCase):
-    """The worker keeps iDriveDeck's HSFZ-only route, whatever SupraLink's settings say."""
+    def test_unverified_slots_never_open_enet_or_most(self):
+        with tempfile.TemporaryDirectory() as directory, socket.socket() as listener:
+            profile = Path(directory) / "mg.txt"
+            listener.bind(("127.0.0.1", 0))
+            listener.listen()
+            listener.setblocking(False)
+            for generation in (1, 2):
+                profile.write_text(f"MGF73 GEN{generation}\n")
+                for mode, count in (("--map", 5), ("--burbles", 6)):
+                    for slot in range(count):
+                        result = subprocess.run(
+                            [WORKER, "--mg", "--host", "127.0.0.1", "--profile", str(profile),
+                             mode, str(slot), "--port", str(listener.getsockname()[1])],
+                            capture_output=True, text=True, env=environment("tuning"), timeout=6, check=True)
+                        self.assertEqual(result.stdout, "Slot validity unavailable. No command sent.\n",
+                                         (generation, mode, slot))
+                        self.assertNotIn("FAKE-MOST", result.stderr)
+                        with self.assertRaises(BlockingIOError):
+                            listener.accept()
 
-    def test_no_most_fallback(self):
+    def test_most_verifies_cooling_and_stops_on_lost_read(self):
         with tempfile.TemporaryDirectory() as directory, socket.socket() as sock:
             profile = Path(directory) / "mg.txt"
             profile.write_text("MGF73 GEN2\n")
-            # Reserve a local TCP port without listening so connect fails predictably.
             sock.bind(("127.0.0.1", 0))
-            r = subprocess.run([WORKER, "--mg", "--host", "127.0.0.1", "--profile", str(profile), "--map", "2",
-                                "--port", str(sock.getsockname()[1])],
-                               capture_output=True, text=True, env=environment("up"), timeout=15)
-            self.assertEqual((r.returncode, r.stdout), (0, GATEWAY))
-            self.assertNotIn("FAKE-MOST bind", r.stderr)
+            for mode, value, fake, expected, counts in (
+                ("--cooling", "1", "tuning", "Verified: Max Cooling: On", "requests=4 writes=1"),
+                ("--cooling", "1", "up", "No command sent.", "requests=1 writes=0"),
+                ("--status", "0", "tuning", "Map slot: 2\nBurbles: unavailable", "requests=13 writes=0"),
+                ("--status", "0", "tuning-silent", "Refresh timed out.", "requests=1 writes=0"),
+            ):
+                r = subprocess.run([WORKER, "--mg", "--host", "127.0.0.1", "--profile", str(profile),
+                                    mode, value, "--port", str(sock.getsockname()[1])],
+                                   capture_output=True, text=True, env=environment(fake), timeout=15, check=True)
+                self.assertTrue(r.stdout.startswith("MOST\n"), r.stdout)
+                self.assertIn(expected, r.stdout)
+                self.assertIn(counts, r.stderr)
 
 
 class CollectorArgumentsTest(unittest.TestCase):
@@ -224,7 +236,8 @@ class CollectorArgumentsTest(unittest.TestCase):
             host = ["--mg", "--host", "127.0.0.1", "--profile", str(profile)]
             for args in (["--mg"], ["--mg", "--profile", str(profile), "--map"],
                          ["--mg", "--map", "2", "--transport", "most"],
-                         host + ["--map", "5"], host + ["--pump", "1"], host + ["--status", "1"],
+                         host + ["--map", "5"], host + ["--burbles", "6"], host + ["--status", "1"],
+                         host + ["--pump", "1"],
                          host + ["--antilag", "14"], host + ["--ethanol-value", "101"]):
                 with self.subTest(args=args):
                     r = subprocess.run([WORKER, *args], capture_output=True, text=True, cwd=directory, env=environment(), timeout=15)
@@ -234,8 +247,14 @@ class CollectorArgumentsTest(unittest.TestCase):
             r = subprocess.run(plugin, capture_output=True, text=True, cwd=directory, env=environment(), timeout=15)
             self.assertEqual((r.returncode, r.stdout),
                              (0, "Select the DME generation for MG Custom Code 7.3–7.3.4 first.\n"))
-            # With one, no gateway listens at the host build's address.
+            # Neither the active-tile shortcut nor any menu choice can fall back to MOST.
             profile.write_text("MGF73 GEN2\n")
+            for mode, value in (("--map", "0"), ("--map", "2"), ("--burbles", "5")):
+                r = subprocess.run([*plugin[:-2], mode, value], capture_output=True, text=True,
+                                   cwd=directory, env=environment("tuning"), timeout=6, check=True)
+                self.assertEqual(r.stdout, "Slot validity unavailable. No command sent.\n")
+                self.assertNotIn("FAKE-MOST", r.stderr)
+            plugin[-2:] = ["--status", "0"]
             r = subprocess.run(plugin, capture_output=True, text=True, cwd=directory, env=environment(), timeout=15)
             self.assertEqual((r.returncode, r.stdout), (0, GATEWAY))
 
