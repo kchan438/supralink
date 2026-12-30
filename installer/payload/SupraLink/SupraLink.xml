@@ -1404,8 +1404,8 @@
           <button id="4715" action="4820" text="Refresh current settings" previewModel="5650" />
           <label id="4711" model="4712" />
           <button id="4723" action="4724" text="DME profile" previewModel="5660" />
-          <button id="4733" action="4734" text="Switchable maps" previewModel="5670" />
-          <button id="4743" action="4744" text="Burbles" previewModel="5680" />
+          <button id="4733" action="4734" text="Maps (read only)" previewModel="5670" />
+          <button id="4743" action="4744" text="Burbles (read only)" previewModel="5680" />
           <button id="4753" action="4754" text="Max Cooling" previewModel="5690" />
           <button id="4763" action="4764" text="Antilag RPM" previewModel="5700" />
           <button id="4773" action="4774" text="Exhaust flap" previewModel="5710" />
@@ -1619,15 +1619,15 @@
           <radiobutton id="5013" model="5113" action="4913" text="Disable live controls" previewModel="5660" />
         </components>
       </hmiState>
-      <hmiState id="5671" text="Switchable maps">
+      <hmiState id="5671" text="Maps (read only)">
         <components>
-          <label id="5672" text="Choose a map slot." />
-          <label id="5673" text="Select slot 0 to" />
-          <label id="5674" text="leave the active" />
-          <label id="5675" text="slot." />
+          <label id="5672" text="Refresh to see the" />
+          <label id="5673" text="last map slot. Use" />
+          <label id="5674" text="MG Flasher to change" />
+          <label id="5675" text="maps." />
         </components>
       </hmiState>
-      <hmiState id="4730" parentId="5300" text="Switchable maps">
+      <hmiState id="4730" parentId="5300" text="Maps (read only)">
         <components>
           <label id="4731" model="4732" />
           <radiobutton id="4921" model="5021" action="4821" text="Slot 0" previewModel="5670" />
@@ -1637,14 +1637,15 @@
           <radiobutton id="4925" model="5025" action="4825" text="Slot 4" previewModel="5670" />
         </components>
       </hmiState>
-      <hmiState id="5681" text="Burbles">
+      <hmiState id="5681" text="Burbles (read only)">
         <components>
-          <label id="5682" text="Set exhaust sound on" />
-          <label id="5683" text="supported maps with" />
-          <label id="5684" text="burbles enabled." />
+          <label id="5682" text="Refresh to see the" />
+          <label id="5683" text="burble setting. Use" />
+          <label id="5684" text="MG Flasher to change" />
+          <label id="5685" text="it." />
         </components>
       </hmiState>
-      <hmiState id="4740" parentId="5300" text="Burbles">
+      <hmiState id="4740" parentId="5300" text="Burbles (read only)">
         <components>
           <label id="4741" model="4742" />
           <radiobutton id="4926" model="5026" action="4826" text="OEM" previewModel="5680" />

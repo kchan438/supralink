@@ -6,8 +6,8 @@ REFRESH = "Refresh current settings"
 SUBMENUS = (
     ("DME profile for Custom Code 7.3–7.3.4", "DME profile",
      ("Gen 1 (A2L starts with R0 or R1)", "Gen 2 (A2L starts with R4 or F4)", "Disable live controls")),
-    ("Switchable maps", "Switchable maps", tuple(f"Slot {n}" for n in range(5))),
-    ("Burbles", "Burbles", ("OEM", "App Slider", "Level 1", "Level 2", "Level 3", "Off")),
+    ("Maps (read only)", "Maps (read only)", tuple(f"Slot {n}" for n in range(5))),
+    ("Burbles (read only)", "Burbles (read only)", ("OEM", "App Slider", "Level 1", "Level 2", "Level 3", "Off")),
     ("Max Cooling", "Max Cooling", ("Off", "On")),
     ("Antilag RPM", "Antilag RPM", tuple(f"{n * 100:,} RPM" for n in range(15, 61))),
     ("Exhaust flap", "Exhaust flap", ("OEM", "Closed", "Open")),

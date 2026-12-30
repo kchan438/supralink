@@ -642,8 +642,9 @@ class SupraLink: public bmw::PluginApp, private tuning::Session {
     void sendMg(unsigned group,unsigned value,bool tile=false) {
         const unsigned source=tile?100u:group==mgui::STATUS?5300u:4720u+10u*group;
         if(!activeSource(source) || !allowed(tuning::MgFlasher,tuningBusy())) { mgIndicators(group,true); return; }
-        if(mg.profile>1 || (group==mgui::RADIATOR && mg.profile!=1)) {
-            const char* reason=mg.profile==2?"Live controls disabled":mg.profile>1?
+        if(mgui::readOnly(group) || mg.profile>1 || (group==mgui::RADIATOR && mg.profile!=1)) {
+            const char* reason=mgui::readOnly(group)?"Slot validity unavailable. No command sent.":
+                               mg.profile==2?"Live controls disabled":mg.profile>1?
                                "Select a DME profile first":"Gen 2 DME required";
             mgui::setText(mg,reason);
             mg.band=3;

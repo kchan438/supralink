@@ -36,6 +36,22 @@ class MgMenuTest(unittest.TestCase):
             self.assertEqual(action.get("target"), str(sub))
             self.assertEqual(self.state(sub).get("parentId"), "5300")
 
+    def test_read_only_slot_labels(self):
+        for state_id in (4730, 4740):
+            title = self.state(state_id).get("text")
+            self.assertIn("read only", title.lower())
+            button = self.state(5300).find(f"components/button[@id='{state_id+3}']")
+            self.assertEqual(button.get("text"), title)
+        self.assertNotIn("Select slot 0", ET.tostring(self.app, encoding="unicode"))
+
+    def test_slot_guard_restores_radio_indicators_before_launch(self):
+        send = self.plugin.split("void sendMg(", 1)[1].split("void setMgProfile(", 1)[0]
+        before_launch = send.split("mgui::sending(", 1)[0]
+        guard = before_launch.split("if(mgui::readOnly(group)", 1)[1].split("}", 1)[0]
+        self.assertIn("mgIndicators(group,true);", guard)
+        self.assertIn("return;", guard)
+        self.assertNotIn("startTuning(", before_launch)
+
     def test_each_submenu_has_its_status_line_and_the_original_choices(self):
         seen = set()
         for state_id, first, (_, title, choices) in zip(menu.STATES, menu.request_numbers(), menu.SUBMENUS):

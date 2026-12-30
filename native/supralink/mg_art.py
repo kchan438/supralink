@@ -35,9 +35,8 @@ def main():
         d.text((x, y), text, font=bold, fill=INK, anchor="ls")
     for x, y, w, h in TILES:
         d.rounded_rectangle((x, y, x + w - 1, y + h - 1), radius=6, fill=TILE, outline=EDGE, width=1)
-    # mg_screen.h writes the status in up to two lines from y 300; one note below.
-    for x, y, text in ((40, 384, "Tap the active slot again for slot 0. OPTION: more."),
-                       (621, 176, "Tap ON again to switch Max Cooling off."),
+    # mg_screen.h draws the status and read-only note on the map card.
+    for x, y, text in ((621, 176, "Tap ON again to switch Max Cooling off."),
                        (621, 362, "Tap a lit position again for OEM control.")):
         d.text((x, y), text, font=small, fill=INK, anchor="ls")
     out = ART / "page-8.png"

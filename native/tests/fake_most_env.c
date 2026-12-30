@@ -82,8 +82,9 @@ int most_fake_bind(void)
         fake_dme_raw("2314D001D00601", (uint8_t[]){0x63,1}, 2);
         fake_dme_raw("2E5FFD00", (uint8_t[]){0x6e,0x5f,0xfd}, 3);
         fake_dme_raw("231460107F3202", (uint8_t[]){0x63,2,0}, 3);
-        fake_dme_raw("2E694502B0", (uint8_t[]){0x6e,0x69,0x45}, 3);
-        fake_dme_raw("231460107F1402", (uint8_t[]){0x63,0x45,0x69}, 3);
+        fake_dme_raw("231460107F9801", (uint8_t[]){0x63,1}, 2);
+        fake_dme_raw("2E694701B1", (uint8_t[]){0x6e,0x69,0x47}, 3);
+        fake_dme_raw("231460107F1402", (uint8_t[]){0x63,0x47,0x69}, 3);
         return 0;
     }
     if (!strcmp(mode, "no-server")) { fake_dme_start(FAKE_NO_SERVER); return 0; }

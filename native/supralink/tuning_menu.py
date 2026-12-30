@@ -18,8 +18,8 @@ FLAP = "Request open or closed. Choose automatic for normal DME control."
 COOLING = "Request maximum cooling. MHD+ needs a running engine to switch it on."
 MG_HELP = (
     "Match the DME to the A2L prefix. A wrong profile can target the wrong settings.",
-    "Choose a map slot. Select slot 0 to leave the active slot.",
-    "Set exhaust sound on supported maps with burbles enabled.",
+    "Refresh to see the last map slot. Use MG Flasher to change maps.",
+    "Refresh to see the burble setting. Use MG Flasher to change it.",
     "Request maximum cooling with a compatible cooling calibration.",
     "Set the RPM target for a map with antilag enabled.",
     FLAP,
