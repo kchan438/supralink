@@ -55,7 +55,7 @@ static int read_value(struct diag_link *link,int generation,unsigned address,
     unsigned negative;
     int n=diag_link_request(link,0x12,request,sizeof request,positive,sizeof positive,
                             reply,sizeof reply,750,&negative);
-    if (n==-1) return -1;
+    if (n==-1 || n==-3) return -1;
     if (n!=(int)width+1) return 0;
     *value=width==1 ? reply[1] :
            generation==0 ? ((unsigned)reply[1]<<8)|reply[2] : ((unsigned)reply[2]<<8)|reply[1];
@@ -94,7 +94,7 @@ static void refresh(struct diag_link *link,int generation,unsigned begin,unsigne
         if (!f->address[generation]) continue;
         int read=read_value(link,generation,f->address[generation],f->size,&raw[i]);
         if (read<0) {
-            puts(link->request_timed_out ? "Refresh timed out. Check HSFZ." : "Refresh interrupted. Check HSFZ.");
+            puts(link->request_timed_out ? "Refresh timed out. Check connection." : "Refresh interrupted. Check connection.");
             return;
         }
         valid[i]=read && valid_reading(i,raw[i]);
@@ -176,7 +176,7 @@ int run_mg_flasher(int argc,char **argv) {
     diag_link_signals();
     diag_link_init(&link,&cfg);
     if (!diag_link_reserve_oneshot(&link)) puts("Diagnostics busy. Try again.");
-    else if (!tuning_connect(&link)) { diag_link_close(&link); return 0; }
+    else if (!tuning_connect(&link, ENET_THEN_MOST)) { diag_link_close(&link); return 0; }
     else if (writing) control(&link,generation,index,value);
     else if (status) refresh(&link,generation,0,FEATURE_COUNT);
     else refresh(&link,generation,index,index+1);

@@ -145,7 +145,15 @@ def check(executable, temp, udp, server):
         lost.touch()
         udp.sendto(reply(), peer)
         out, err = action.communicate(timeout=5)
-        assert "HSFZ unavailable" in out and server.writes == 0 and err.count("TCP ") == 1, (out, err)
+        assert "ENET and MOST unavailable" in out and server.writes == 0 and err.count("TCP ") == 1, (out, err)
+    # No TCP connection and no discovery reply. Only the tunnel may see a write.
+    with subprocess.Popen([executable, "--mhd-maps", "--map", "2"], cwd=temp,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                          env={**os.environ, **env, "ID6_FAKE_MOST": "up"}) as action:
+        identify()
+        out, err = action.communicate(timeout=5)
+        assert out == "MOST\nAccepted by DME: Map 2\n", (out, err)
+        assert "requests=1 writes=1" in err and server.writes == 0 and err.count("TCP ") == 1, err
     for answers, drop, expected, count in [
         ([reply(), reply("169.254.1.3")], False, "Multiple gateways", 0),
         ([reply()], False, "Accepted by DME: Map 2", 1),
@@ -159,6 +167,7 @@ def check(executable, temp, udp, server):
             identify(*answers)
             out, err = action.communicate(timeout=5)
             assert action.returncode == 0 and expected in out, (out, err)
+            assert "FAKE-MOST bind" not in err, err
             assert server.writes == count and err.count("TCP ") == (1 if not count else 2), err
 
     with run() as (frames, logs):

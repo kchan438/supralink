@@ -213,7 +213,7 @@ inline void finish(View& v,const char* output) {
             while(*s && *s!='\n') ++s;
             if(*s) ++s;
         }
-    } else if(line(output,"HSFZ unavailable. Check gateway IP.") || starts(output,"Multiple gateways.")) {
+    } else if(line(output,"HSFZ unavailable. Check gateway IP.") || line(output,"ENET and MOST unavailable.") || starts(output,"Multiple gateways.")) {
         forget(v); v.band=4;
     } else {
         // A command the DME may have applied without a readback is unknown again.

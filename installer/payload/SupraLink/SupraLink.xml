@@ -1435,9 +1435,11 @@
       </hmiState>
       <hmiState id="5521" text="MHD+">
         <components>
-          <label id="5522" text="Requires MHD+ and" />
-          <label id="5523" text="ENET. Shows the last" />
-          <label id="5524" text="accepted map only." />
+          <label id="5522" text="Requires MHD+." />
+          <label id="5523" text="Experimental MOST" />
+          <label id="5524" text="fallback. Shows the" />
+          <label id="5525" text="last accepted map" />
+          <label id="5526" text="only." />
         </components>
       </hmiState>
       <hmiState id="5531" text="Maps">
@@ -1498,8 +1500,11 @@
       <hmiState id="5571" text="bootmod3">
         <components>
           <label id="5572" text="Requires supported" />
-          <label id="5573" text="CustomROM and ENET." />
-          <label id="5574" text="Reads the map back." />
+          <label id="5573" text="CustomROM." />
+          <label id="5574" text="Experimental MOST" />
+          <label id="5575" text="fallback except" />
+          <label id="5576" text="burbles. Reads the" />
+          <label id="5577" text="map back." />
         </components>
       </hmiState>
       <hmiState id="5581" text="Read current map">
@@ -1584,18 +1589,18 @@
       </hmiState>
       <hmiState id="5641" text="MG Flasher">
         <components>
-          <label id="5642" text="Requires ENET and" />
-          <label id="5643" text="Custom Code 7.3 to" />
-          <label id="5644" text="7.3.4. Set the DME" />
-          <label id="5645" text="profile first." />
+          <label id="5642" text="Requires Custom Code" />
+          <label id="5643" text="7.3 to 7.3.4." />
+          <label id="5644" text="Experimental MOST" />
+          <label id="5645" text="fallback. Set the" />
+          <label id="5646" text="DME profile first." />
         </components>
       </hmiState>
       <hmiState id="5651" text="Refresh current settings">
         <components>
           <label id="5652" text="Read current DME" />
-          <label id="5653" text="settings over ENET" />
-          <label id="5654" text="with the selected" />
-          <label id="5655" text="profile." />
+          <label id="5653" text="settings with the" />
+          <label id="5654" text="selected profile." />
         </components>
       </hmiState>
       <hmiState id="5661" text="DME profile">

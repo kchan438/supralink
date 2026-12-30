@@ -14,6 +14,10 @@ enum { MapStateRight=551 };
 
 inline void Screen::paintMg(const mgui::View& v) {
     using namespace mhd;
+    // Older atlases include an ENET-only note in this row. Draw the current
+    // route policy with the same font as the other runtime labels.
+    rect(617,366,520,24,next[py(370)*width+px(610)]);
+    label(621,369,17,0,"Custom Code 7.3 to 7.3.4. Experimental MOST.",512);
     const unsigned pending=mgui::pendingTile(v);
     for(unsigned i=0;i<mgui::TILES;++i) {
         const Box& b=tiles[i];

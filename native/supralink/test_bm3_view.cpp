@@ -37,6 +37,7 @@ static const Line formats[]={
     {"Active Sound refused (NRC %02X).",0x31,0,3,0},
     {"Exhaust flap refused (NRC %02X).",0x31,0,3,0},
     {"Burble write refused (NRC %02X). Result unknown.",0x31,0,3,0},
+    {"ENET and MOST unavailable.",0,0,4,0},
     {"HSFZ unavailable. Check gateway IP.",0,0,4,0},
     {"Multiple gateways. No command sent.",0,0,4,0},
     {"CustomROM identification refused (NRC %02X).",0x33,0,3,0},

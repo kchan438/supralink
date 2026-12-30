@@ -27,8 +27,8 @@ static void run(mgui::View& v,unsigned group,unsigned value,const char* output) 
 struct Line { const char* format; unsigned a; int band; };
 static const Line messages[]={
     {"Cannot read a valid current setting. No command sent.",0,3},
-    {"Refresh timed out. Check HSFZ.",0,3},
-    {"Refresh interrupted. Check HSFZ.",0,3},
+    {"Refresh timed out. Check connection.",0,3},
+    {"Refresh interrupted. Check connection.",0,3},
     {"Active DID unconfirmed.",0,3},
     {"Setting did not verify.",0,3},
     {"Read timed out. No command sent.",0,3},
@@ -42,6 +42,7 @@ static const Line messages[]={
     {"This control is available on Gen 2 only.",0,3},
     {"Diagnostics busy. Try again.",0,3},
     {"HSFZ unavailable. Check gateway IP.",0,4},
+    {"ENET and MOST unavailable.",0,4},
     {"Multiple gateways. No command sent.",0,4},
 };
 // The page shows the en dash as a hyphen (mgui::setText).
@@ -180,10 +181,10 @@ int main() {
     run(v,MAP,3,"Readback timed out. Result unknown.");
     expect(v.setting[MAP]==None && !busy(v),"failed readback clears stale slot");
     v.setting[MAP]=2;
-    run(v,EXHAUST,1,"HSFZ unavailable. Check gateway IP.");
+    run(v,EXHAUST,1,"ENET and MOST unavailable.");
     expect(v.setting[MAP]==None,"gateway loss invalidates other toggle directions");
     v.setting[MAP]=2;
-    run(v,STATUS,0,"Refresh interrupted. Check HSFZ.");
+    run(v,STATUS,0,"Refresh interrupted. Check connection.");
     expect(v.setting[MAP]==None,"failed refresh clears stale slot");
 
     v.setting[MAP]=3;

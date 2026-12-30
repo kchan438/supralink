@@ -2,7 +2,7 @@
  * at 9c947a5, https://github.com/inotbarnacle/iDriveDeck, MIT License,
  * Copyright (c) 2026 ID6 Apps contributors; windows/Licenses/ID6Apps.txt).
  * SupraLink runs it as the collector's one-shot "--bm3" mode.
- * HSFZ only. Verify the profile even for fixed-address controls and
+ * Burbles require HSFZ. Verify the profile even for fixed-address controls and
  * distinguish a refused request from an uncertain outcome. */
 #define _POSIX_C_SOURCE 200809L
 #include "tuning_link.h"
@@ -260,7 +260,10 @@ int run_bm3(int argc,char **argv) {
         puts("Diagnostics busy. Try again.");
         return 0;
     }
-    if (tuning_connect(&link)) control(&link, argv[3], value);
+    /* The 24-byte burble table exceeds the tunnel's 16-byte request limit.
+     * Decide before identification or the first step of a multi-write preset. */
+    enum tuning_route route = !strcmp(argv[3],"--burbles") ? ENET_ONLY : ENET_THEN_MOST;
+    if (tuning_connect(&link, route)) control(&link, argv[3], value);
     diag_link_close(&link);
     return 0;
 }

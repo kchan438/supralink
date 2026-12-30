@@ -23,8 +23,6 @@ inline void Screen::statusLines(int x,int y,int band,const char* text,int availa
         text="Tiles locked. Use Options.";
         band=3;
     }
-    // The route caption already identifies the outage. Use the body for recovery.
-    if(band==4 && tuningRoute==Unavailable) text="Check adapter power and ENET gateway.";
     if(measure(text,24)<=available) { label(x,y+6,24,band,text,available); return; }
     int length=0, split=-1;
     while(text[length]) ++length;

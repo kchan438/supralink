@@ -18,7 +18,7 @@ import threading
 import unittest
 
 WORKER = None
-GATEWAY = "HSFZ unavailable. Check gateway IP.\n"
+GATEWAY = "ENET and MOST unavailable.\n"
 
 
 def frame(ctrl, body):
@@ -78,6 +78,7 @@ class MgFlasherHsfzTest(unittest.TestCase):
             self.assertFalse(thread.is_alive())
             if errors:
                 raise errors[0]
+            self.assertNotIn("FAKE-MOST bind", result.stderr)
             return result.stdout
 
     def test_mgflasher_requires_supported_profile_and_gen2_radiator(self):
@@ -199,19 +200,23 @@ class MgFlasherHsfzTest(unittest.TestCase):
 
 
 class MgFlasherTransportTest(unittest.TestCase):
-    """The worker keeps iDriveDeck's HSFZ-only route, whatever SupraLink's settings say."""
-
-    def test_no_most_fallback(self):
+    def test_most_verifies_map_and_stops_on_lost_read(self):
         with tempfile.TemporaryDirectory() as directory, socket.socket() as sock:
             profile = Path(directory) / "mg.txt"
             profile.write_text("MGF73 GEN2\n")
-            # Reserve a local TCP port without listening so connect fails predictably.
             sock.bind(("127.0.0.1", 0))
-            r = subprocess.run([WORKER, "--mg", "--host", "127.0.0.1", "--profile", str(profile), "--map", "2",
-                                "--port", str(sock.getsockname()[1])],
-                               capture_output=True, text=True, env=environment("up"), timeout=15)
-            self.assertEqual((r.returncode, r.stdout), (0, GATEWAY))
-            self.assertNotIn("FAKE-MOST bind", r.stderr)
+            for mode, value, fake, expected, counts in (
+                ("--map", "2", "tuning", "Verified: Map slot: 2", "requests=4 writes=1"),
+                ("--map", "2", "up", "No command sent.", "requests=1 writes=0"),
+                ("--status", "0", "tuning", "Map slot: 2\nBurbles: unavailable", "requests=13 writes=0"),
+                ("--status", "0", "tuning-silent", "Refresh timed out.", "requests=1 writes=0"),
+            ):
+                r = subprocess.run([WORKER, "--mg", "--host", "127.0.0.1", "--profile", str(profile),
+                                    mode, value, "--port", str(sock.getsockname()[1])],
+                                   capture_output=True, text=True, env=environment(fake), timeout=15, check=True)
+                self.assertTrue(r.stdout.startswith("MOST\n"), r.stdout)
+                self.assertIn(expected, r.stdout)
+                self.assertIn(counts, r.stderr)
 
 
 class CollectorArgumentsTest(unittest.TestCase):

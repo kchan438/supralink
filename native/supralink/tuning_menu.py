@@ -10,9 +10,9 @@ from menu_help import add_help
 STATE = "5300"
 PLATFORMS = (
     ("Stock", "Hide tuning and stop tuning requests. This does not restore a factory tune."),
-    ("MHD+", "Requires MHD+ and ENET. Shows the last accepted map only."),
-    ("bootmod3", "Requires supported CustomROM and ENET. Reads the map back."),
-    ("MG Flasher", "Requires ENET and Custom Code 7.3 to 7.3.4. Set the DME profile first."),
+    ("MHD+", "Requires MHD+. Experimental MOST fallback. Shows the last accepted map only."),
+    ("bootmod3", "Requires supported CustomROM. Experimental MOST fallback except burbles. Reads the map back."),
+    ("MG Flasher", "Requires Custom Code 7.3 to 7.3.4. Experimental MOST fallback. Set the DME profile first."),
 )
 FLAP = "Request open or closed. Choose automatic for normal DME control."
 COOLING = "Request maximum cooling. MHD+ needs a running engine to switch it on."
@@ -96,7 +96,7 @@ def add_tuning(app):
         else:
             ET.SubElement(actions, "raAction", id="4820")
             refresh = ET.SubElement(rows, "button", id="4715", action="4820", text=mg.REFRESH)
-            help_text(refresh, "Read current DME settings over ENET with the selected profile.")
+            help_text(refresh, "Read current DME settings with the selected profile.")
             status(rows, 4711, 4712)
             for j, (target, start, (_, label, names)) in enumerate(zip(mg.STATES, mg.request_numbers(), mg.SUBMENUS)):
                 group(label, MG_HELP[j], target+3, target+4, target, names,

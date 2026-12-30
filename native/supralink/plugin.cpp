@@ -365,12 +365,19 @@ class SupraLink: public bmw::PluginApp, private tuning::Session {
         close(ends[1]); close(nullfd);
         if(pid<=0) { close(ends[0]); return false; }
         request.attach(pid,ends[0],source,now);
+        topics.tuningMost=false;
         topics.tuningRoute=topics::Screen::Pending;
         return true;
     }
     void serviceTuning(uint64_t now) {
         const bool busy=tuningBusy();
-        if(request.complete(now)) {
+        const bool complete=request.complete(now);
+        if((request.input>=0 || complete) && request.most && !topics.tuningMost) {
+            topics.tuningMost=true;
+            topics.force=true;
+            if(!complete && dashboardVisible) refresh(now);
+        }
+        if(complete) {
             if(request.canceled) {
                 // Invalidate even unrelated toggles that were displayed before Back.
                 mgui::forget(mg);
@@ -411,7 +418,7 @@ class SupraLink: public bmw::PluginApp, private tuning::Session {
     }
     void tuningNote(const char* note="") {
         updateModel(5304u,bmw::BasicString<char>(*note?note:
-                    tuning::shown()?"Controls require ENET (HSFZ)":"Stock leaves the tune unchanged"));
+                    tuning::shown()?"Auto: ENET then experimental MOST":"Stock leaves the tune unchanged"));
     }
     void tuningModels(const char* note="") {
         const unsigned suite=tuning::setting();

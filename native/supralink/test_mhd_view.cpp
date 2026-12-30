@@ -29,6 +29,7 @@ struct Line { const char* format; const char* s; unsigned u, x; int band; };
 static const Line formats[]={
     {"Diagnostics busy. Wait a moment and try again.",0,0,0,3},
     {"HSFZ unavailable. Check gateway IP.",0,0,0,4},
+    {"ENET and MOST unavailable.",0,0,0,4},
     {"Multiple gateways. No command sent.",0,0,0,4},
     {"Start the engine first. Max Cooling ON needs live RPM.",0,0,0,3},
     {"Accepted by DME: %s","Max Cooling on",0,0,2},
@@ -95,8 +96,8 @@ int main() {
     sending(v,MAP,4);
     clear(v);
     expect(status(v,"Requesting map 4...",5),"a pending request is not cleared");
-    finish(v,"HSFZ unavailable. Check gateway IP.");
-    expect(v.map==None && status(v,"HSFZ unavailable. Check gateway IP.",4),"no gateway");
+    finish(v,"ENET and MOST unavailable.");
+    expect(v.map==None && status(v,"ENET and MOST unavailable.",4),"no gateway");
 
     // Max Cooling: the request clears the shown state until its reply, as in the original.
     expect(press(v,4)==5,"cooling tile switches on");

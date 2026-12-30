@@ -795,6 +795,12 @@ static void checkMhdPage() {
     data.valid=BIT(RPM); data.value[RPM]=850;
     assert(display.render(data,false,1300));
     capture("host-mhd.png",display.encode(),display);
+    display.tuningRoute=topics::Screen::Replied;
+    display.tuningMost=true;
+    display.force=true;
+    assert(display.render(data,false,1305));
+    assert(count_band(display,165,20,260,32,2)>40);
+    display.tuningMost=false;
     display.tuningRoute=topics::Screen::Unavailable;
     display.force=true;
     assert(display.render(data,false,1310));

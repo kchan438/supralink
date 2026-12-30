@@ -1,5 +1,7 @@
 # Tuning options in ID6
 
+These captures predate automatic tuning routing. The ENET-only labels and failure messages reflect the earlier build. See [current routing](../../TUNING.md#automatic-routing).
+
 These are offline emulator captures from the local [#87](https://github.com/kchan438/supralink/issues/87) integration with [#88](https://github.com/kchan438/supralink/pull/88). No compatible vehicle or live tune was involved. A white focus box can cover the adjacent icon in IDEmu. The blue highlight and page number show the active tab.
 
 | Stock · five tabs | MHD+ · six tabs |

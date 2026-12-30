@@ -113,7 +113,7 @@ inline void finish(View& v,const char* line) {
     const unsigned current=numbered(line,"Current map: ",rest);
     const unsigned requested=numbered(line,"Map ",rest);
     const unsigned preset=numbered(line,"Burble preset ",burble);
-    if(same(line,"HSFZ unavailable. Check gateway IP.") || starts(line,"Multiple gateways.")) {
+    if(same(line,"ENET and MOST unavailable.") || same(line,"HSFZ unavailable. Check gateway IP.") || starts(line,"Multiple gateways.")) {
         v.map=v.flap=v.sound=v.burbles=None;
         v.band=4;
     } else if(requested!=None && starts(rest," refused (NRC ")) {

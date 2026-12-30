@@ -38,8 +38,7 @@ def main():
     # mg_screen.h writes the status in up to two lines from y 300; one note below.
     for x, y, text in ((40, 384, "Tap the active slot again for slot 0. OPTION: more."),
                        (621, 176, "Tap ON again to switch Max Cooling off."),
-                       (621, 362, "Tap a lit position again for OEM control."),
-                       (621, 384, "Custom Code 7.3 to 7.3.4, ENET only.")):
+                       (621, 362, "Tap a lit position again for OEM control.")):
         d.text((x, y), text, font=small, fill=INK, anchor="ls")
     out = ART / "page-8.png"
     im.save(out)
