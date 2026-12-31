@@ -50,6 +50,15 @@ class ExperimentalPackagesTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "manifest"):
             verify_pair(self.dashboard, self.portable, stale)
 
+    def test_matching_zips_with_wrong_plugin_hash(self):
+        # Preserve the valid marker but change the plugin in both ZIPs and the source.
+        stale = dict(self.payload)
+        stale["libSupraLink.so"] += b"\0"
+        self.pack(self.dashboard, stale)
+        self.pack(self.portable, stale)
+        with self.assertRaisesRegex(ValueError, "manifest"):
+            verify_pair(self.dashboard, self.portable, stale)
+
     def test_dashboard_must_only_contain_the_payload(self):
         with ZipFile(self.dashboard, "a") as archive:
             archive.writestr("unrelated.txt", "unexpected")
