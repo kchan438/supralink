@@ -233,18 +233,18 @@ SupraLink was laid out for the Supra and reads the Supra's engine computer. The 
 
 [Polling rates by dashboard page](docs/DASHBOARD_POLLING.md) lists the fixed targets, measured MOST reply gaps and freshness rules.
 
-**Testing dashboard builds.** In the Windows installer, choose **Refresh releases**, select a published version and choose **Download for offline use**. To test a trusted dashboard ZIP from `tools/package-dashboard.py`, choose **Add local build…**. Check the selected build before installing. See the [Windows installation guide](docs/INSTALL.md#1-prepare-at-home) for startup and offline behavior.
+**Testing dashboard builds.** [Download experimental dashboard and portable Windows ZIPs for a branch](docs/EXPERIMENTAL_BUILDS.md). In the Windows installer, choose **Refresh releases**, select a published version and choose **Download for offline use**. To test a trusted dashboard ZIP from `tools/package-dashboard.py`, choose **Add local build…**. Check the selected build before installing. See the [Windows installation guide](docs/INSTALL.md#1-prepare-at-home) for startup and offline behavior.
 
 **Build the vehicle binaries.** The local native build uses Ubuntu with Clang/LLD, Python with Pillow, a host C++ compiler and zlib development files. It runs the full-screen renderer and footer focus tests against the freshly generated atlas.
 
 - To compile fresh vehicle binaries with Clang/LLD, set `STAGED_ROOT` to the staged T24081I runtime, and set `IDRIVE_QNX_CLANG` and `IDRIVE_QNX_LD` to the ARM-capable Clang and LLD executables. The recipe reads `local-inputs/libc-imports.S` and the five QNX startup objects in `local-inputs/crt/`. Run `bash tools/build-native.sh`, then `python3 tools/package-windows.py --payload build/native/SupraLink` for a local Windows ZIP. Framework libraries and QNX runtime inputs are local prerequisites and are not part of this repository.
 - The QNX SDP 6.5 build is also available in `native/supralink/build.sh`. Stage `SupraLink.xml`, `SupraLink_ALL_Images.zip` and `SupraLink_ALL_Widgets.zip` under the output directory's `SupraLink/` folder and set `SUPRALINK_VEHICLE_GATEWAY=installer` for a vehicle worker. The compiler takes generated headers from the output directory first and uses the checked-in headers under `assets/generated/` for the remaining artwork and profiles.
 
-After a native change, refresh the bundled payload from the same successful build. Copy `build/native/SupraLink/libSupraLink.so` and `build/native/SupraLink/supralink-collector-qnx` into `installer/payload/SupraLink/` and `build/native/native.sha256` into `installer/`. Packaging from either the default local build or the bundled dashboard checks the source, compiled artwork inputs and native binary fingerprints before creating the archive.
+After a native change, refresh the bundled payload from the same successful build. Copy all six files from `build/native/SupraLink/`, including the generated manifest, into `installer/payload/SupraLink/` and `build/native/native.sha256` into `installer/`. If this changes an input such as the image database, rebuild from the updated inputs and repeat the copy before packaging. Packaging from either the default local build or the bundled dashboard checks the source, compiled artwork inputs and native binary fingerprints before creating the archive.
 
 ### Packaging a numbered release
 
-For a dashboard-only release, run the first command and attach its ZIP to the matching GitHub release. To ship the desktop installer as well, use Go 1.27.3 or later in the 1.27 series and NSIS 3.11 or newer, cache the pinned Go modules with `go -C installer mod download`, and run both commands with the same tag and payload directory.
+Obtain explicit approval from the repository owner before publishing any official release. For a dashboard-only release, run the first command and attach its ZIP to the matching GitHub release. To ship the desktop installer as well, use Go 1.27.3 or later in the 1.27 series and NSIS 3.11 or newer, cache the pinned Go modules with `go -C installer mod download`, and run both commands with the same tag and payload directory.
 
 ```powershell
 python tools/package-dashboard.py --release v0.1.0-beta.6 --payload installer/payload/SupraLink

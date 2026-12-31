@@ -1,0 +1,81 @@
+name: Experimental packages
+run-name: Experimental packages for ${{ github.ref_name }} at ${{ github.sha }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Optional full commit SHA. Stop if the selected branch points elsewhere.
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: >-
+      github.repository == 'kchan438/supralink' &&
+      github.event.repository.visibility == 'public' &&
+      github.ref_type == 'branch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      STEM: SupraLink-Experimental-T24081I-${{ github.sha }}-r${{ github.run_attempt }}
+    steps:
+      - name: Check requested revision
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          if [[ -n "$EXPECTED_SHA" && "${EXPECTED_SHA,,}" != "$GITHUB_SHA" ]]; then
+            echo "::error::Expected the full SHA of the selected branch tip. Dispatch resolved to $GITHUB_SHA."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Validate and package the bundled dashboard
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          echo "Using bundled QNX binaries. For a native rebuild see docs/EXPERIMENTAL_BUILDS.md."
+          python3 tools/package-dashboard.py --payload installer/payload/SupraLink
+          python3 tests/test_experimental_packages.py
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: installer/go.mod
+          cache: false
+      - name: Test and verify both portable Windows architectures and both ZIPs
+        run: |
+          go -C installer mod download
+          python3 tools/package-windows.py --payload installer/payload/SupraLink
+          python3 tools/verify_test_packages.py
+          git diff --exit-code HEAD --quiet
+          cd build
+          mv SupraLink-Dashboard.zip "$STEM-Dashboard.zip"
+          mv SupraLink-Installer-T24081I-Fullscreen-Windows.zip "$STEM-Portable-Windows.zip"
+          {
+            echo "### Experimental packages for $GITHUB_SHA"
+            echo 'Bundled T24081I binaries verified against the source stamp. No QNX compilation or vehicle testing.'
+            echo 'Portable installer built for Windows x64 and ARM64. Downloads expire after one day.'
+            echo '~~~text'
+            sha256sum "$STEM-Dashboard.zip" "$STEM-Portable-Windows.zip"
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload dashboard ZIP
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: build/${{ env.STEM }}-Dashboard.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 1
+      - name: Upload portable Windows ZIP
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: build/${{ env.STEM }}-Portable-Windows.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 1

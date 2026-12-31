@@ -64,6 +64,7 @@ class DashboardPackageTest(unittest.TestCase):
         root = self.tools.parent
         files = {path.name: path.read_bytes() for path in self.payload.iterdir()}
         for name in ("native/supralink/fullscreen_art.py", "native/supralink/footer_layout.py",
+                     "native/supralink/mhd_art.py", "native/supralink/mhd_menu.py",
                      "native/supralink/bench-include/string", "native/supralink/artwork/footer-1.png",
                      "installer/payload/SupraLink/SupraLink.xml",
                      "installer/payload/SupraLink/SupraLink_ALL_Images.zip"):

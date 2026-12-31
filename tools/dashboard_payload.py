@@ -166,6 +166,7 @@ def native_stamp(root, files):
                 "native/supralink/build.sh", "native/supralink/bench-include/**/*",
                 "native/supralink/fullscreen_art.py", "native/supralink/footer_icons.py",
                 "native/supralink/footer_layout.py", "native/supralink/swipe_widget.py",
+                "native/supralink/mhd_art.py", "native/supralink/mhd_menu.py",
                 "native/supralink/notice_art.py", "native/supralink/artwork/footer-*.png",
                 "native/plugin/SupraLink.manifest", "installer/payload/SupraLink/SupraLink.xml",
                 "installer/payload/SupraLink/SupraLink_ALL_Images.zip",
