@@ -22,6 +22,9 @@ python3 -B supralink/test_stats_art.py
 python3 -B supralink/test_notice_art.py
 python3 -B supralink/test_stats_menu.py
 python3 -B supralink/test_stats_footer.py
+python3 -B supralink/test_trackday_tokens.py
+python3 -B supralink/test_trackday_art.py
+python3 -B supralink/test_trackday_menu.py
 python3 -B supralink/test_mhd_menu.py
 python3 -B supralink/test_bm3_menu.py
 python3 -B supralink/test_mg_menu.py
@@ -84,6 +87,10 @@ c++ -std=gnu++98 -O2 -Wall -Wextra -Werror supralink/test_g_meter.cpp -o "$out/t
 "$out/test-g-meter"
 c++ -std=gnu++98 -O2 -Wall -Wextra -Werror supralink/test_reading_hold.cpp -o "$out/test-reading-hold"
 "$out/test-reading-hold"
+c++ -std=gnu++98 -O2 -Wall -Wextra -Werror -I../assets/generated supralink/test_trackday_values.cpp -o "$out/test-trackday-values"
+"$out/test-trackday-values"
+c++ -std=gnu++98 -O2 -Wall -Wextra -Werror -I../assets/generated supralink/test_g_trace.cpp -o "$out/test-g-trace"
+"$out/test-g-trace"
 c++ -std=gnu++98 -O2 -Wall -Wextra -Werror supralink/test_tuning.cpp -o "$out/test-tuning"
 (cd "$out" && ./test-tuning)
 c++ -std=gnu++98 -O2 -Wall -Wextra -Werror supralink/test_mhd_view.cpp -o "$out/test-mhd-view"

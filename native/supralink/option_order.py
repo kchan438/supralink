@@ -9,7 +9,7 @@ from xml.etree import ElementTree as ET
 
 # A folder row in Options: its title, its state (the button is state + 1, the
 # action that opens it state + 2) and the rows it holds, in OPTIONS order.
-FOLDERS = (("Display", 5200, ("Units", "Color coding", "Peak markers", "Fonts")),
+FOLDERS = (("Display", 5200, ("Units", "Color coding", "Peak markers", "Fonts", "Trackday")),
            ("Alerts and limits", 5210, ("Warning limits", "Tire profile", "Shift lights")))
 OPTIONS = ("SupraLink on full screen", "Reset peak values",
            *(name for _, _, rows in FOLDERS for name in rows), "Tuning options", "Developers options")

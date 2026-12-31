@@ -10,6 +10,8 @@ extern "C" int snprintf(char*,__SIZE_TYPE__,const char*,...);
 #include "peak_markers.h"
 #include "head_unit_stats.h"
 #include "free_notice.h"
+#include "trackday_values.h"
+#include "g_trace.h"
 #include "mhd_view.h"
 #include "bm3_view.h"
 #include "mg_view.h"
@@ -24,6 +26,7 @@ struct Slot { int page,kind,key,x,y,width,size; double low,high; };
 struct Glyph { unsigned offset,width; };
 struct Backplate { const unsigned char* data; unsigned size; };
 #include "topic_atlas.inc"
+#include "trackday_atlas.inc"
 }
 #include "topic_values.h"
 namespace topics {
@@ -71,13 +74,19 @@ struct Screen {
     // Footer tabs: footer_layout.py places the buttons BUTTON_PITCH apart,
     // centred: FOOTER_TABS of them, and one more for each optional page the
     // list holds (page_list.h). Markers are indexed by tab position.
-    enum { FOOTER_TABS=G_METER_PAGE+1, FOOTER_LEFT=(WIDTH-(FOOTER_TABS*64+(FOOTER_TABS-1)*32))/2, BUTTON_PITCH=96 };
+    enum { FOOTER_TABS=LAST_PAGE+1, FOOTER_LEFT=(WIDTH-(FOOTER_TABS*64+(FOOTER_TABS-1)*32))/2, BUTTON_PITCH=96 };
     unsigned char markers[pagelist::MAX_TABS], paintedMarkers[pagelist::MAX_TABS];
     unsigned list, paintedList;
     int tabs() const { return pagelist::tabs(list); }
     // Head unit stats (set by the plugin): what the page shows.
     const hustats::View* stats;
     unsigned long statsHash;
+    const trackday::GTrace* trackdayTrace;
+    unsigned long trackdayHash;
+    uint64_t trackdayNextAlertMs;
+    trackday::DigitHold trackdayHold[7];
+    trackday::FluidAlertFilter trackdayFluidFilter[3];
+    trackday::OilPressureAlertFilter trackdayOilpFilter;
     freenotice::Notice notice;
     enum ConnectionIssue { NoIssue, EnetUnavailable, AutoUnavailable, NoReadings, MultipleGateways };
     ConnectionIssue connectionIssue;
@@ -170,14 +179,30 @@ struct Screen {
     int footerLeft() const { return (WIDTH-(tabs()*64+(tabs()-1)*32))/2; }
     Screen():width(WIDTH),height(HEIGHT),page(0),direction(0),backgroundPage(0),began(0),painted(),lastHash(0),meterHash(0),hasFrame(false),force(true),
              bar(false),boostPeakPsi(0),paintedBoostPeakPsi(0),paintedUnits(-1),staleChannels(0),paintedStale(0),watch(0),paintedRevision(0),filteringLoad(false),trackingLoad(false),pendingColor(0),
-             list(0),paintedList(0),stats(0),statsHash(0),connectionIssue(NoIssue),
+             list(0),paintedList(0),stats(0),statsHash(0),trackdayTrace(0),trackdayHash(0),trackdayNextAlertMs(0),connectionIssue(NoIssue),
              liveGateway(),gatewayGeneration(0),gatewayReadAt(0),
              showEnetNotice(false),enetNoticeUntil(0),tuningRoute(OnDemand),tileLockNoticeUntil(0),mhd(0),mhdHash(0),bm3(0),mg(0) {
         memset(next,0,PIXELS); memset(back,0,PIXELS);
         memset(markers,0,sizeof markers); memset(paintedMarkers,0,sizeof paintedMarkers);
     }
+    const unsigned char* activePalette() const {
+        return (page==TRACKDAY_PAGE && !notice.visible) ? trackdayPalette : palette;
+    }
+    void resetTrackdayState() {
+        trackdayHash=0;
+        trackdayNextAlertMs=0;
+        for(unsigned i=0;i<sizeof trackdayHold/sizeof trackdayHold[0];++i)
+            trackdayHold[i].reset();
+        for(unsigned i=0;i<sizeof trackdayFluidFilter/sizeof trackdayFluidFilter[0];++i)
+            trackdayFluidFilter[i].reset();
+        trackdayOilpFilter.reset();
+    }
     void select(int target,uint64_t now,PageMotion motion=Slide) {
-        if(target<0 || target>=int(sizeof art/sizeof art[0]) || target==page) return;
+        if(target<0 || target>=pagelist::MAX_TABS || target==page) return;
+        if(page==TRACKDAY_PAGE || target==TRACKDAY_PAGE) {
+            motion=Immediate;
+            resetTrackdayState();
+        }
         direction=0;
         if(motion==Slide && width==WIDTH) {
             // Continue an interrupted slide from the last visible frame.
@@ -806,6 +831,7 @@ struct Screen {
     uint64_t shownStale() const { return valuedisplay::showStale()?staleChannels:0; }
     void paintMeter(const gm::View&);
     void paintStats(const hustats::View&);
+    void paintTrackday(const snapshot& data,uint64_t stale,bool fahrenheit,uint64_t now);
     void paintMhd(const snapshot&,const mhdui::View&);
     void paintBm3(const bm3ui::View&);
     void paintMg(const mgui::View&);
@@ -888,6 +914,27 @@ struct Screen {
             if(hash!=statsHash) changed=true;
             statsHash=hash;
         }
+        if(page==TRACKDAY_PAGE) {
+            struct {
+                trackday::Config cfg;
+                uint64_t bucket;
+                bool showStale;
+                bool pendingConfirmReached;
+                trackday::GTrace::Signature gSig;
+            } tdState;
+            __builtin_memset(&tdState,0,sizeof tdState);
+            tdState.cfg=trackday::currentConfig();
+            tdState.bucket=now/uint64_t(trackday::DIGIT_HOLD_MS);
+            tdState.showStale=valuedisplay::showStale();
+            tdState.pendingConfirmReached=(trackdayNextAlertMs!=0 && now>=trackdayNextAlertMs);
+            if(trackdayTrace)
+                trackdayTrace->signature(now,tdState.showStale,tdState.gSig);
+            if(tdState.gSig.band==trackday::BandOperating && tdState.gSig.count>1)
+                tdState.bucket=now/50u;
+            const unsigned long hash=crc32(0,(const unsigned char*)&tdState,sizeof tdState);
+            if(hash!=trackdayHash) changed=true;
+            trackdayHash=hash;
+        }
         if(page==pagelist::MHD_PAGE) {
             const unsigned long hash=bm3ui::shown()?(bm3?crc32(0,(const unsigned char*)bm3,sizeof *bm3):0):
                                      mgui::shown()?(mg?crc32(0,(const unsigned char*)mg,sizeof *mg):0):
@@ -905,8 +952,10 @@ struct Screen {
             // between presentations.
             unsigned long size=width*height;
             const Backplate& plate=notice.visible?noticeBackplate:width!=WIDTH?panels[page]:
+                page==TRACKDAY_PAGE?trackdayBackplate:
+                page==hustats::STATS_PAGE?art[5]:
                 page!=pagelist::MHD_PAGE?art[page]:bm3ui::shown()?bm3Backplate:
-                mgui::shown()?mgBackplate:art[page];
+                mgui::shown()?mgBackplate:art[6];
             if((!notice.visible && !page) || uncompress(back,&size,plate.data,plate.size)!=0 || size!=unsigned(width*height))
                 memset(back,0,width*height);
             backgroundPage=background;
@@ -923,6 +972,8 @@ struct Screen {
             } else if(page==G_METER_PAGE) {
                 static const gm::View missing={};
                 paintMeter(meter?*meter:missing);
+            } else if(page==TRACKDAY_PAGE) {
+                paintTrackday(data,stale,fahrenheit,now);
             } else if(page==hustats::STATS_PAGE) {
                 if(stats) paintStats(*stats);
             } else if(page==pagelist::MHD_PAGE && bm3ui::shown()) {
@@ -998,7 +1049,7 @@ struct Screen {
         const unsigned char sig[]={137,80,78,71,13,10,26,10};
         memcpy(png,sig,8);
         unsigned char *p=readout::chunk(png+8,"IHDR",hdr,13);
-        p=readout::chunk(p,"PLTE",palette,sizeof palette); p=readout::chunk(p,"tRNS",&alpha,1);
+        p=readout::chunk(p,"PLTE",activePalette(),sizeof palette); p=readout::chunk(p,"tRNS",&alpha,1);
         unsigned long capacity=sizeof png-(p-png)-24;
         if(compress2(p+8,&capacity,raw,(WIDTH+1)*HEIGHT,1)) {
             hasFrame=false; force=true;
@@ -1041,6 +1092,7 @@ struct DashboardScreen : Screen {
 }
 #include "g_meter_screen.h"
 #include "stats_screen.h"
+#include "trackday_screen.h"
 #include "mhd_screen.h"
 #include "bm3_screen.h"
 #include "mg_screen.h"

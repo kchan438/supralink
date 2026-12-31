@@ -65,6 +65,8 @@ const char peakPreference[]=SUPRALINK_APP_DIR "peak-markers";
 const char peakTemporary[]=SUPRALINK_APP_DIR "peak-markers.tmp";
 const char statsPreference[]=SUPRALINK_APP_DIR "head-unit-stats";
 const char statsTemporary[]=SUPRALINK_APP_DIR "head-unit-stats.tmp";
+const char trackdayPreference[]=SUPRALINK_APP_DIR "trackday-config";
+const char trackdayTemporary[]=SUPRALINK_APP_DIR "trackday-config.tmp";
 const char noticePath[]=SUPRALINK_APP_DIR "free-notice";
 const char noticeTemporary[]=SUPRALINK_APP_DIR "free-notice.tmp";
 const char tuningTemporary[]=SUPRALINK_APP_DIR "tuning-suite.tmp";
@@ -129,7 +131,9 @@ class SupraLink: public bmw::PluginApp, private tuning::Session {
     CdsFuel fuel;
     CdsAcceleration acceleration;
     gm::Model meter;
+    trackday::GTrace trackdayTrace;
     uint64_t meterSince;
+    static bool usesAcceleration(int page) { return page==G_METER_PAGE || page==TRACKDAY_PAGE; }
     unsigned cdsFault;
     uint64_t retry;
     BoostPeak peak;
@@ -256,6 +260,9 @@ class SupraLink: public bmw::PluginApp, private tuning::Session {
         data=snapshot();
         if(topics.page==G_METER_PAGE) {
             meter.interrupt(); meterSince=milliseconds();
+        }
+        if(topics.page==TRACKDAY_PAGE) {
+            trackdayTrace.interrupt(); meterSince=milliseconds();
         }
         for(int i=0;i<2;++i) {
             if(control[i]>=0) close(control[i]);
@@ -480,6 +487,41 @@ class SupraLink: public bmw::PluginApp, private tuning::Session {
         return true;
     }
     unsigned pageList() const { return pagelist::list(tuning::shown(),hustats::shown()); }
+    // Options > Display > Trackday: 4 submenus (IDs 6000..6100), radio models 6060..6077 (actions 6080..6097).
+    void trackdayModels() {
+        const trackday::Config& c=trackday::currentConfig();
+        unsigned slot=0;
+        for(unsigned i=0;i<trackday::GAUGE_STYLES;++i,++slot)
+            updateModel(6060u+slot,unsigned(c.gaugeStyle)==i);
+        for(unsigned i=0;i<trackday::G_LAYOUTS;++i,++slot)
+            updateModel(6060u+slot,unsigned(c.gLayout)==i);
+        for(unsigned i=0;i<trackday::TRACER_STYLES;++i,++slot)
+            updateModel(6060u+slot,unsigned(c.tracerStyle)==i);
+        for(unsigned i=0;i<trackday::PERSISTENCE_MODES;++i,++slot)
+            updateModel(6060u+slot,unsigned(c.persistence)==i);
+    }
+    bool trackdayMenuShown(const bmw::Parcel& p) {
+        bool shown;
+        if(p.readBool(shown) && shown) trackdayModels();
+        return true;
+    }
+    template<unsigned Group,unsigned Value> bool chooseTrackday(const bmw::Parcel&) {
+        trackday::Config next=trackday::currentConfig();
+        if(Group==0) next.gaugeStyle=trackday::GaugeStyle(Value);
+        else if(Group==1) next.gLayout=trackday::GLayout(Value);
+        else if(Group==2) next.tracerStyle=trackday::TracerStyle(Value);
+        else next.persistence=trackday::Persistence(Value);
+        if(!trackday::saveConfig(trackdayPreference,trackdayTemporary,next)) {
+            trace_event("SupraLink could not save Trackday display setting\n");
+            trackdayModels();
+            return false;
+        }
+        trackday::currentConfig()=next;
+        trackdayModels();
+        topics.force=true;
+        if(dashboardVisible) refresh(milliseconds());
+        return true;
+    }
     // Options > Developers options > Show head unit stats: checkbox 4470.
     void statsModels() { updateModel(4471u,hustats::shown()); }
     bool toggleHeadUnitStats(const bmw::Parcel&) {
@@ -495,7 +537,7 @@ class SupraLink: public bmw::PluginApp, private tuning::Session {
         return true;
     }
     static const char* pageName(int page) {
-        static const char* const names[]={"Home","Oil & Cooling","Intake & Fuel","Cylinders","G Meter"};
+        static const char* const names[]={"Home","Oil & Cooling","Intake & Fuel","Cylinders","G Meter","Trackday"};
         return page>=0 && page<=LAST_PAGE ? names[page] : "";
     }
     // A fresh start of the page: no figures until the sampler has some.
@@ -1017,7 +1059,10 @@ class SupraLink: public bmw::PluginApp, private tuning::Session {
             topics.setPanel(fullscreenVisible && fullscreen.nativePanel());
             if(topics.render(data,pageFahrenheit(),now,showMeter?&view:0)) {
                 if(fullscreen.active()) {
-                    fullscreen.topic(topics.width,topics.height,topics.raw,topics::palette);
+                    if(topics.page==TRACKDAY_PAGE && !topics.notice.visible)
+                        fullscreen.topic(topics.width,topics.height,topics.raw,topics::trackdayPalette);
+                    else
+                        fullscreen.topic(topics.width,topics.height,topics.raw,topics::palette);
                 }
                 if(!fullscreenVisible) {
                     const unsigned size=topics.encode();
@@ -1129,12 +1174,15 @@ class SupraLink: public bmw::PluginApp, private tuning::Session {
         unsigned token,high,low,flags,words[4];
         if(!p.readUInt32(token) || !p.readUInt32(high) || !p.readUInt32(low) || !p.readUInt32(flags)) return true;
         for(unsigned i=0;i<4;++i) if(!p.readUInt32(words[i])) return true;
-        if(!dashboardVisible || topics.page!=G_METER_PAGE || !acceleration.accepts(token)) return true;
+        if(!dashboardVisible || !usesAcceleration(topics.page) || !acceleration.accepts(token)) return true;
         const uint64_t at=((uint64_t)high<<32)|low, now=milliseconds();
         if(at<meterSince || !factory_fresh(at,now,gm::GapMs)) return true;
         double values[2];
         memcpy(values,words,sizeof values);
-        meter.acceleration(at,(flags&1)!=0,values[0],(flags&2)!=0,values[1]);
+        if(topics.page==TRACKDAY_PAGE)
+            trackdayTrace.observe(at,(flags&1)!=0,values[0],(flags&2)!=0,values[1]);
+        else
+            meter.acceleration(at,(flags&1)!=0,values[0],(flags&2)!=0,values[1]);
         return true;
     }
     void receiveEngine(const snapshot& s,uint64_t now) {
@@ -1248,8 +1296,8 @@ public:
         if(dashboardVisible) {
             hideAt=0;
             if(topics.page==INTAKE_PAGE) fuel.connect(*this,now);
-            if(!wasShown && topics.page==G_METER_PAGE) {
-                meterSince=now; newGVisit=true; acceleration.connect(*this,now);
+            if(!wasShown && usesAcceleration(topics.page)) {
+                meterSince=now; newGVisit=topics.page==G_METER_PAGE; acceleration.connect(*this,now);
             }
             if(!visible) {
                 visible=true; retry=0; tireRetry=now+DIAGNOSTIC_TTL_MS;
@@ -1257,15 +1305,17 @@ public:
                 pedals.connect(*this,now);
                 start(now);
             }
-            if(!wasShown && topics.page==G_METER_PAGE) sendPage();
+            if(!wasShown && usesAcceleration(topics.page)) sendPage();
             serviceStats(now);
             refresh(now);
         } else {
             hold.clear();
             primary.valid=0;
             if(wasShown && topics.page==INTAKE_PAGE) fuel.disconnect(*this);
-            if(wasShown && topics.page==G_METER_PAGE) {
-                acceleration.disconnect(*this); meter.interrupt();
+            if(wasShown && usesAcceleration(topics.page)) {
+                acceleration.disconnect(*this);
+                if(topics.page==TRACKDAY_PAGE) trackdayTrace.interrupt();
+                else meter.interrupt();
             }
             // A brief hide/show shares the collector. Leaving the dashboard
             // stops it on the next housekeeping ticks.
@@ -1291,15 +1341,17 @@ public:
         primary.valid=0;
         uint64_t now=milliseconds();
         hold.selectPage(page,now);
-        if(topics.page==G_METER_PAGE) {
-            acceleration.disconnect(*this); meter.interrupt();
+        if(usesAcceleration(topics.page)) {
+            acceleration.disconnect(*this);
+            if(topics.page==TRACKDAY_PAGE) trackdayTrace.interrupt();
+            else meter.interrupt();
         }
         if(previous==INTAKE_PAGE) fuel.disconnect(*this);
         topics.select(page,now);
         if(page==hustats::STATS_PAGE) openStats(now);
         if(page==INTAKE_PAGE && dashboardVisible) fuel.connect(*this,now);
         newGVisit=page==G_METER_PAGE;
-        if(newGVisit && dashboardVisible) {
+        if(usesAcceleration(page) && dashboardVisible) {
             meterSince=now; acceleration.connect(*this,now);
         }
         if(page) stopTires();
@@ -1428,7 +1480,8 @@ public:
         }
         if(A>=8) {
             // The former Coolant action (50) opens the combined Oil & Cooling page.
-            const int page=A==8?OVERVIEW_PAGE:A<=10?OIL_PAGE:
+            const int page=A==19?TRACKDAY_PAGE:
+                           A==8?OVERVIEW_PAGE:A<=10?OIL_PAGE:
                            A==11?INTAKE_PAGE:A==12?IGNITION_PAGE:G_METER_PAGE;
             footerFocus.takeFocus();
             select(page);
@@ -1731,6 +1784,7 @@ public:
         watch.reset();
         peak.reset(false,0);
         meter.resetPeaks();
+        trackdayTrace.resetPeaks();
         limitsChanged();
         return true;
     }
@@ -1741,7 +1795,9 @@ public:
         readout::setBold(fonts::load(fontPreference));
         valuedisplay::current()=valuedisplay::load(valuePreference);
         peakmarkers::current()=peakmarkers::load(peakPreference);
+        trackday::currentConfig()=trackday::loadConfig(trackdayPreference);
         hustats::current()=hustats::load(statsPreference);
+        topics.trackdayTrace=&trackdayTrace;
         tuning::setting()=tuning::load(tuningPreference);
         topics.list=pageList();
         showOptionalTabs(topics.list);
@@ -1776,7 +1832,7 @@ public:
         BODY(1); BODY(2); BODY(3); BODY(4); BODY(5); BODY(6); BODY(7); BODY(13);
 #undef BODY
         REGISTER(8); REGISTER(9); REGISTER(10); REGISTER(11); REGISTER(12); REGISTER(14);
-        REGISTER(15); REGISTER(16); REGISTER(17); REGISTER(18);
+        REGISTER(15); REGISTER(16); REGISTER(17); REGISTER(18); REGISTER(19);
 #undef REGISTER
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::connectionMenuShown>;
         addHandler(4150,11,h);
@@ -1814,6 +1870,15 @@ public:
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::toggleHeadUnitStats>;
         addHandler(4472,h);
         statsModels();
+#define TD_OPT(slot,grp,val) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::chooseTrackday<grp,val> >; addHandler(6080+slot,h)
+        TD_OPT(0,0,0); TD_OPT(1,0,1); TD_OPT(2,0,2); TD_OPT(3,0,3); TD_OPT(4,0,4); TD_OPT(5,0,5);
+        TD_OPT(6,1,0); TD_OPT(7,1,1); TD_OPT(8,1,2);
+        TD_OPT(9,2,0); TD_OPT(10,2,1); TD_OPT(11,2,2); TD_OPT(12,2,3);
+        TD_OPT(13,3,0); TD_OPT(14,3,1); TD_OPT(15,3,2); TD_OPT(16,3,3); TD_OPT(17,3,4);
+#undef TD_OPT
+        h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::trackdayMenuShown>;
+        addHandler(6010,11,h); addHandler(6020,11,h); addHandler(6030,11,h); addHandler(6040,11,h);
+        trackdayModels();
         // MHD+ requests from the Options radiobuttons (3800-3808). The page
         // tiles arrive as taps on the Overview body targets (bodyGesture).
 #define MHD(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::mhdAction<i> >; addHandler(3800+i,h)
@@ -1886,6 +1951,7 @@ public:
         addHandler(3700,1,h);  // Units
         addHandler(3985,1,h);  // Color coding
         addHandler(5800,1,h);  // Fonts
+        addHandler(6000,1,h);  // Trackday
         addHandler(4270,1,h);  // Developers options
         addHandler(5300,1,h);  // Tuning options
         h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::optionsGroupFocus<true> >;
@@ -1909,10 +1975,10 @@ public:
         TIRE_CHOICE(0); TIRE_CHOICE(1); TIRE_CHOICE(2); TIRE_CHOICE(3); TIRE_CHOICE(4);
 #undef TIRE_CHOICE
 #define FOCUS(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::focus<i> >; addHandler(350+i,1,h)
-        FOCUS(0); FOCUS(1); FOCUS(2); FOCUS(3); FOCUS(4); FOCUS(5); FOCUS(6);
+        FOCUS(0); FOCUS(1); FOCUS(2); FOCUS(3); FOCUS(4); FOCUS(5); FOCUS(6); FOCUS(7);
 #undef FOCUS
 #define ROTARY(i) h.m_exec=&Handler::execImpl<SupraLink,&SupraLink::rotarySelect<i> >; addHandler(2480+i,h)
-        ROTARY(0); ROTARY(1); ROTARY(2); ROTARY(3); ROTARY(4); ROTARY(5); ROTARY(6);
+        ROTARY(0); ROTARY(1); ROTARY(2); ROTARY(3); ROTARY(4); ROTARY(5); ROTARY(6); ROTARY(7);
 #undef ROTARY
         ++generation; schedule(); return true;
     }
@@ -1943,11 +2009,12 @@ public:
         if(__atomic_exchange_n(&cdsFault,0,__ATOMIC_ACQ_REL)) {
             pedals.disconnect(*this); fuel.disconnect(*this); acceleration.disconnect(*this);
             if(dashboardVisible && topics.page==G_METER_PAGE) meter.acceleration(now,false,0,false,0);
+            if(dashboardVisible && topics.page==TRACKDAY_PAGE) trackdayTrace.observe(now,false,0,false,0);
         }
         if(visible) {
             pedals.connect(*this,now);
             if(dashboardVisible && topics.page==INTAKE_PAGE) fuel.connect(*this,now);
-            if(dashboardVisible && topics.page==G_METER_PAGE) acceleration.connect(*this,now);
+            if(dashboardVisible && usesAcceleration(topics.page)) acceleration.connect(*this,now);
             start(now);
         }
         if(!ready) { schedule(); serviceStats(now); serviceTuning(now); }

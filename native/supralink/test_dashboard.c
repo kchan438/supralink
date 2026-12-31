@@ -35,6 +35,11 @@ static void check_most_polling_targets(void) {
     check_most_interval(OIL_PAGE,PRESSURE,20);
     check_most_interval(G_METER_PAGE,RPM,20);
     check_most_interval(G_METER_PAGE,PRESSURE,20);
+    check_most_interval(TRACKDAY_PAGE,RPM,20);
+    check_most_interval(TRACKDAY_PAGE,PRESSURE,20);
+    check_most_interval(TRACKDAY_PAGE,OIL,1000);
+    check_most_interval(TRACKDAY_PAGE,COOLANT,1000);
+    check_most_interval(TRACKDAY_PAGE,TRANS,1000);
 }
 
 int main(void) {
@@ -49,9 +54,10 @@ int main(void) {
 #endif
     /* Acceleration comes from CDS. The worker only reads these two DME channels here. */
     assert(page_channels(G_METER_PAGE)==(BIT(RPM)|BIT(PRESSURE)));
+    assert(page_channels(TRACKDAY_PAGE)==(BIT(RPM)|BIT(PRESSURE)|BIT(OIL)|BIT(COOLANT)|BIT(TRANS)));
     assert(page_channels(INTAKE_PAGE)==(BIT(INTAKE)|BIT(OUTSIDE)|BIT(MANIFOLD)|BIT(BOOST)|BIT(RPM)|
            BIT(AFR)|BIT(PRE_THROTTLE)|BIT(FUEL_TEMP)|BIT(FUEL_FLOW)|BIT(RAIL_ACTUAL)|BIT(RAIL_TARGET)));
-    assert(LAST_PAGE==G_METER_PAGE && G_METER_PAGE==4);
+    assert(LAST_PAGE==TRACKDAY_PAGE && LAST_COLLECTOR_PAGE==TRACKDAY_PAGE && TRACKDAY_PAGE==5);
     assert((page_channels(OIL_PAGE) & (BIT(TURBO_PUMP_ACTUAL)|BIT(TURBO_PUMP_CURRENT)|
            BIT(TURBO_PUMP_TARGET)|BIT(RADIATOR_FAN_REQUEST))) ==
            (BIT(TURBO_PUMP_ACTUAL)|BIT(TURBO_PUMP_CURRENT)|BIT(TURBO_PUMP_TARGET)|BIT(RADIATOR_FAN_REQUEST)));

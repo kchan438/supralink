@@ -4,6 +4,7 @@ from xml.etree import ElementTree as ET
 from bar_menu import add_bar_menu
 from peak_menu import peak_checkbox
 from menu_help import add_help
+from trackday_menu import add_trackday_menu
 from value_menu import add_value_checkbox
 
 
@@ -48,4 +49,4 @@ def add_display_options(app):
     add_help(app, radios[1], 4240, ("Show all zone colors", "with a white tick", "at the reading."))
     add_help(app, radios[2], 4250, ("Light the active", "zone and dim the", "other zones."))
 
-    options[insert_at:insert_at] = [group, peak_checkbox(app), add_font_menu(app, home)]
+    options[insert_at:insert_at] = [group, peak_checkbox(app), add_font_menu(app, home), add_trackday_menu(app)]

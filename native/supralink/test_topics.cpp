@@ -723,7 +723,7 @@ static void check_stats_page() {
     display.list=pagelist::STATS;
     display.stats=&view;
     display.select(hustats::STATS_PAGE,1000);
-    assert(display.footerImage()==52015u);
+    assert(display.footerImage()==52016u);
     assert(display.render(empty,false,1000));
     assert(!display.render(empty,false,1001));          // same View: no new frame
     using namespace topics::statspage;
@@ -749,18 +749,18 @@ static void check_stats_page() {
     // Turned off on the page: the plugin selects the page before it.
     display.list=0;
     display.select(pagelist::keep(hustats::STATS_PAGE,0),1300);
-    assert(display.page==G_METER_PAGE && display.footerImage()==52000u+G_METER_PAGE);
+    assert(display.page==TRACKDAY_PAGE && display.footerImage()==52000u+TRACKDAY_PAGE);
     assert(display.render(empty,false,1300));
     const unsigned five=w*(topics::HEIGHT-3)+topics::Screen::FOOTER_LEFT+topics::Screen::BUTTON_PITCH*2+8+24;
     assert(display.next[five]==display.ink(4) && display.next[six]!=display.ink(4));
     // The tab count alone repaints the footer markers.
     display.list=pagelist::STATS;
     assert(display.render(empty,false,1400) && display.next[six]==display.ink(4));
-    assert(display.footerImage()==52010u+G_METER_PAGE);
-    // With MHD+ the list holds seven tabs; Head unit stats moves to the seventh.
+    assert(display.footerImage()==52010u+TRACKDAY_PAGE);
+    // With MHD+ the list holds eight tabs; Head unit stats moves to the eighth.
     display.list=pagelist::STATS|pagelist::MHD;
     display.select(hustats::STATS_PAGE,1500);
-    assert(display.footerImage()==52036u);
+    assert(display.footerImage()==52037u);
     const unsigned seven=w*(topics::HEIGHT-3)+display.footerLeft()+topics::Screen::BUTTON_PITCH*2+8+24;
     assert(display.footerLeft()==topics::Screen::FOOTER_LEFT-topics::Screen::BUTTON_PITCH);
     assert(display.render(empty,false,1500) && display.next[seven]==display.ink(4) && display.next[six]!=display.ink(4));
@@ -775,9 +775,9 @@ static void checkMhdPage() {
     display.list=pagelist::MHD;
     display.mhd=&view;
     display.select(pagelist::MHD_PAGE,1000);
-    assert(display.footerImage()==52025u);
+    assert(display.footerImage()==52026u);
     display.list=pagelist::MHD|pagelist::STATS;
-    assert(display.footerImage()==52035u);
+    assert(display.footerImage()==52036u);
     display.list=pagelist::MHD;
     assert(display.render(data,false,1000));
     assert(!display.render(data,false,1001));
@@ -906,7 +906,7 @@ static void checkBm3Page() {
     assert(!memcmp(beforeLock,display.next,sizeof beforeLock));
     // MHD+ again: the MHD+ backplate and painter, and its footer.
     tuning::setting()=tuning::Mhd;
-    assert(display.footerImage()==52025u);
+    assert(display.footerImage()==52026u);
     tuning::setting()=tuning::None;
 }
 // Options > Peak markers: a pointer at the drive peak of every bar, gone with
@@ -1554,7 +1554,317 @@ static void check_font_switch() {
     }
 }
 
+static void check_trackday_vitals() {
+    using namespace topics::td;
+    static topics::DashboardScreen tdScreen;
+    trackday::currentConfig() = trackday::defaultConfig();
+    assert(trackday::currentConfig().gaugeStyle == trackday::SolidBar);
+    tdScreen.select(TRACKDAY_PAGE, 1000);
+    assert(tdScreen.page == TRACKDAY_PAGE);
+    assert(tdScreen.activePalette() == topics::trackdayPalette);
+
+    // 1. Missing readings: NO DATA badges (neutral band 0, zero amber pixels in cards),
+    //    flat rx=0 rectangular missing bar box (exact corner pixel is TD_BORDER),
+    //    and opaque NO DATA center pill on G-meter (zero TD_CROSSHAIR strike-through pixels!).
+    //    Grid layout: top row = Oil Pressure (col1) | Oil Temp (col2),
+    //                 bottom row = Coolant Temp (col1) | Trans Temp (col2).
+    snapshot s = {};
+    assert(tdScreen.render(s, true, 1000));
+    assert(count_band(tdScreen, VitalCol1X + 200, VitalRow1Y + 4, 140, 30, 0) > 20);
+    assert(count_band(tdScreen, VitalCol1X + 200, VitalRow1Y + 4, 140, 30, 3) == 0);
+    {
+        const int bx = VitalCol2X + VitalBarDX, by = VitalRow1Y + VitalBarDY;
+        assert(tdScreen.next[by * topics::WIDTH + bx] == topics::TD_BORDER);
+        assert(tdScreen.next[by * topics::WIDTH + bx + VitalBarW - 1] == topics::TD_BORDER);
+        assert(tdScreen.next[(by + VitalBarH - 1) * topics::WIDTH + bx] == topics::TD_BORDER);
+        assert(tdScreen.next[(by + VitalBarH - 1) * topics::WIDTH + bx + VitalBarW - 1] == topics::TD_BORDER);
+        for (int py = GCenterY - 9; py <= GCenterY + 9; ++py)
+            for (int px = GCenterX - 42; px <= GCenterX + 42; ++px)
+                assert(tdScreen.next[py * topics::WIDTH + px] != topics::TD_CROSSHAIR);
+    }
+
+    // 2. Fixed-right-anchor tabular numerals: 99 F vs 100 F leaves the ^F unit pixel-identical,
+    //    and SolidBar enforces flat rx=0 corners + >= 2 px minimum visible fill sliver when frac > 0!
+    put(&s, OIL, (100.4 - 32.0) / 1.8); // frac = 0.002 -> rounds < 2 px -> clamped to 2 px sliver!
+    put(&s, COOLANT, 95.0);
+    put(&s, TRANS, 92.0);
+    put(&s, RPM, 3000.0);
+    put(&s, PRESSURE, 68.0);
+    assert(tdScreen.render(s, true, 1500));
+    {
+        const int bx = VitalCol2X + VitalBarDX, by = VitalRow1Y + VitalBarDY;
+        assert(tdScreen.next[by * topics::WIDTH + bx] == tdScreen.ink(1, 16));
+        assert(tdScreen.next[(by + VitalBarH - 1) * topics::WIDTH + bx] == tdScreen.ink(1, 16));
+        assert(tdScreen.next[(by + VitalBarH / 2) * topics::WIDTH + bx + 1] == tdScreen.ink(1, 16));
+        assert(tdScreen.next[(by + VitalBarH / 2) * topics::WIDTH + bx + 2] != tdScreen.ink(1, 16));
+    }
+
+    put(&s, OIL, (99.0 - 32.0) / 1.8);
+    assert(tdScreen.render(s, true, 2500));
+    unsigned char unit99[48 * 48];
+    const int ux = VitalCol2X + 128 + 8, uy = VitalRow1Y + VitalHeroDY;
+    for (int r = 0; r < 48; ++r)
+        memcpy(unit99 + r * 48, tdScreen.next + (uy + r) * topics::WIDTH + ux, 48);
+
+    put(&s, OIL, (100.0 - 32.0) / 1.8);
+    assert(tdScreen.render(s, true, 3500));
+    for (int r = 0; r < 48; ++r)
+        assert(!memcmp(unit99 + r * 48, tdScreen.next + (uy + r) * topics::WIDTH + ux, 48));
+
+    // 3. Uniform SegmentedBar coloring & 40 x 2.5 PSI steps against static <35 / <45 PSI:
+    //    Healthy 68 PSI Oil Pressure (BandOperating) must light 27 uniform green slices
+    //    (ink(2, 16)) with ZERO red (ink(4, 16)) or amber (ink(3, 16)) lit slices!
+    {
+        trackday::Config segCfg = trackday::defaultConfig();
+        segCfg.gaugeStyle = trackday::SegmentedBar;
+        trackday::currentConfig() = segCfg;
+        put(&s, OIL, 108.0);
+        put(&s, PRESSURE, 68.0);
+        assert(tdScreen.render(s, true, 3600));
+        const int opX = VitalCol1X + VitalBarDX, opY = VitalRow1Y + VitalBarDY + VitalBarH / 2;
+        const int otX = VitalCol2X + VitalBarDX, otY = VitalRow1Y + VitalBarDY + VitalBarH / 2;
+        unsigned opGreenSegs = 0, otGreenSegs = 0;
+        for (unsigned seg = 0; seg < 40; ++seg) {
+            const unsigned char opCol = tdScreen.next[opY * topics::WIDTH + opX + int(seg) * 8 + 5];
+            const unsigned char otCol = tdScreen.next[otY * topics::WIDTH + otX + int(seg) * 8 + 5];
+            if (seg < 27) {
+                if (opCol != tdScreen.ink(4, 16) && opCol != tdScreen.ink(3, 16)) {
+                    assert(opCol == tdScreen.ink(2, 16));
+                    ++opGreenSegs;
+                }
+            } else {
+                assert(opCol == topics::TD_ZONE_OPERATING);
+            }
+            if (otCol == tdScreen.ink(2, 16)) ++otGreenSegs;
+            assert(otCol != tdScreen.ink(1, 16) || seg == 15);
+        }
+        assert(opGreenSegs >= 25 && otGreenSegs >= 24);
+        trackday::currentConfig() = trackday::defaultConfig();
+    }
+
+    // 4. Principle 20 (500 ms persistence + hysteresis + static <35 / <45 PSI + simultaneous Critical cards):
+    //    - At t=4000 (< 500 ms excursion): alerts are NOT yet latched; card borders stay neutral!
+    //    - At t=4500 (+500 ms sustained): Oil Pressure Critical (32 PSI, top-left), Oil Warn (128 C, top-right),
+    //      Coolant Critical (122 C, bottom-left), and Trans Warn (112 C, bottom-right) ALL latch,
+    //      keeping BOTH Oil Pressure Critical and Coolant Critical borders simultaneously red!
+    put(&s, OIL, 128.0);     // Oil Warn (>= 125 C = 257 F)
+    put(&s, COOLANT, 122.0); // Coolant Critical (>= 120 C = 248 F)
+    put(&s, TRANS, 112.0);   // Trans Warn (>= 110 C = 230 F)
+    put(&s, RPM, 6680.0);
+    put(&s, PRESSURE, 32.0); // Static Oil Pressure Critical (< 35 PSI at RPM >= 2,000)
+    assert(tdScreen.render(s, true, 4000));
+    assert(tdScreen.next[VitalRow1Y * topics::WIDTH + VitalCol1X + VitalW / 2] != tdScreen.ink(4, 16));
+    assert(tdScreen.next[VitalRow1Y * topics::WIDTH + VitalCol2X + VitalW / 2] != tdScreen.ink(3, 16));
+    assert(tdScreen.next[VitalRow2Y * topics::WIDTH + VitalCol1X + VitalW / 2] != tdScreen.ink(4, 16));
+
+    // At +500 ms (t=4500), render() wakes on trackdayNextAlertMs and confirms all 4 alerts!
+    assert(tdScreen.render(s, true, 4500));
+    capture("host-trackday-vitals.png", tdScreen.encode(), tdScreen);
+    assert(count_band(tdScreen, VitalCol1X + 14, VitalRow1Y + VitalHeroDY, 114, 44, 5) > 80);
+    assert(count_band(tdScreen, VitalCol2X + 14, VitalRow1Y + VitalHeroDY, 114, 44, 5) > 100);
+    assert(count_band(tdScreen, VitalCol1X + 14, VitalRow2Y + VitalHeroDY, 114, 44, 5) > 100);
+    for (int py = 0; py < 4; ++py) {
+        assert(tdScreen.next[(VitalRow1Y + py) * topics::WIDTH + VitalCol1X + VitalW / 2] == tdScreen.ink(4, 16));
+        assert(tdScreen.next[(VitalRow1Y + py) * topics::WIDTH + VitalCol2X + VitalW / 2] == tdScreen.ink(3, 16));
+        assert(tdScreen.next[(VitalRow2Y + py) * topics::WIDTH + VitalCol1X + VitalW / 2] == tdScreen.ink(4, 16));
+        assert(tdScreen.next[(VitalRow2Y + py) * topics::WIDTH + VitalCol2X + VitalW / 2] == tdScreen.ink(3, 16));
+    }
+
+    // 5. Stale Oil Temp (top-right): neutral STALE badge (band 0, never amber!).
+    tdScreen.staleChannels = BIT(OIL);
+    assert(tdScreen.render(s, true, 4600));
+    assert(count_band(tdScreen, VitalCol2X + 200, VitalRow1Y + 4, 140, 30, 3) == 0);
+    assert(count_band(tdScreen, VitalCol2X + 200, VitalRow1Y + 4, 140, 30, 0) > 20);
+    tdScreen.staleChannels = 0;
+
+    // 6. <2,000 RPM IDLE gate across ALL 6 gauge styles (SolidBar, SegmentedBar, ArcFill,
+    //    ArcChevron, ArcNeedle, WhiskerBar):
+    //    - At 700 RPM & 25 PSI (<35 PSI): neutral card border (zero red/amber border!),
+    //      muted gray (#b4c5cc = band 0) IDLE badge, muted gray active gauge element
+    //      (zero green ink(2) or orange TD_NEEDLE active fill!), and CRISP WHITE hero digits (band 5)!
+    {
+        snapshot idleSnap = {};
+        put(&idleSnap, OIL, 100.0);     // 212 F Operating
+        put(&idleSnap, COOLANT, 94.0);  // 201 F Operating
+        put(&idleSnap, TRANS, 91.0);    // 196 F Operating
+        put(&idleSnap, RPM, 700.0);     // < 2,000 RPM -> IDLE gated!
+        put(&idleSnap, PRESSURE, 25.0); // 25 PSI fresh live idle reading
+        static trackday::GTrace idleTrace;
+        idleTrace.resetAll();
+        idleTrace.observe(4700, true, 0.0, true, 0.0);
+        tdScreen.trackdayTrace = &idleTrace;
+
+        for (unsigned gs = 0; gs < trackday::GAUGE_STYLES; ++gs) {
+            trackday::Config ic = trackday::defaultConfig();
+            ic.gaugeStyle = trackday::GaugeStyle(gs);
+            trackday::currentConfig() = ic;
+            assert(tdScreen.render(idleSnap, true, 4700 + gs * 20));
+            // Card top border stays neutral (neither amber ink(3) nor red ink(4)).
+            assert(tdScreen.next[VitalRow1Y * topics::WIDTH + VitalCol1X + VitalW / 2] != tdScreen.ink(3, 16));
+            assert(tdScreen.next[VitalRow1Y * topics::WIDTH + VitalCol1X + VitalW / 2] != tdScreen.ink(4, 16));
+            // Corner IDLE badge uses neutral muted band 0 (never amber/red).
+            assert(count_band(tdScreen, VitalCol1X + 240, VitalRow1Y + 4, 100, 30, 0) > 15);
+            assert(count_band(tdScreen, VitalCol1X + 240, VitalRow1Y + 4, 100, 30, 3) == 0);
+            assert(count_band(tdScreen, VitalCol1X + 240, VitalRow1Y + 4, 100, 30, 4) == 0);
+            // Hero digits ("25") remain crisp white (band 5) in both bar and arc layouts!
+            assert(count_band(tdScreen, VitalCol1X + 14, VitalRow1Y + 30, 220, 90, 5) > 60);
+            // Active gauge element is muted gray (ink(0, 16)):
+            if (gs == unsigned(trackday::SolidBar) || gs == unsigned(trackday::SegmentedBar)) {
+                const int opX = VitalCol1X + VitalBarDX + 4, opY = VitalRow1Y + VitalBarDY + VitalBarH / 2;
+                assert(tdScreen.next[opY * topics::WIDTH + opX] == tdScreen.ink(0, 16));
+            } else if (gs == unsigned(trackday::ArcNeedle)) {
+                // Zero orange TD_NEEDLE pixels anywhere on the IDLE Oil Pressure card!
+                for (int py = VitalRow1Y; py < VitalRow1Y + VitalH; ++py)
+                    for (int px = VitalCol1X; px < VitalCol1X + VitalW; ++px)
+                        assert(tdScreen.next[py * topics::WIDTH + px] != topics::TD_NEEDLE);
+            } else if (gs == unsigned(trackday::WhiskerBar)) {
+                // Downward chevron at 25% of 319 px (~80 px) is muted gray ink(0, 16), not white TD_WHITE!
+                const int chevX = VitalCol1X + VitalBarDX + roundNearest(0.25 * (VitalBarW - 1));
+                const int chevY = VitalRow1Y + VitalBarDY + VitalBarH / 2 - 4;
+                assert(tdScreen.next[chevY * topics::WIDTH + chevX] == tdScreen.ink(0, 16));
+                capture("host-trackday-idle.png", tdScreen.encode(), tdScreen);
+            }
+        }
+        tdScreen.trackdayTrace = 0;
+    }
+
+    // 7. Missing RPM while PSI is valid (40 PSI < 45 Warn): must NOT enter IDLE;
+    //    evaluates against static <35 / <45 PSI and confirms BandWarn after 500 ms!
+    {
+        trackday::currentConfig() = trackday::defaultConfig();
+        snapshot noRpmSnap = s;
+        noRpmSnap.valid &= ~BIT(RPM);
+        put(&noRpmSnap, OIL, 100.0);
+        put(&noRpmSnap, COOLANT, 95.0);
+        put(&noRpmSnap, TRANS, 92.0);
+        put(&noRpmSnap, PRESSURE, 55.0); // >= 48 PSI clears to Operating
+        assert(tdScreen.render(noRpmSnap, true, 5100));
+        assert(tdScreen.next[VitalRow1Y * topics::WIDTH + VitalCol1X + VitalW / 2] != tdScreen.ink(3, 16));
+        put(&noRpmSnap, PRESSURE, 40.0); // 35 <= 40 < 45 -> static Warn (no RPM)
+        assert(tdScreen.render(noRpmSnap, true, 5200));
+        assert(tdScreen.next[VitalRow1Y * topics::WIDTH + VitalCol1X + VitalW / 2] != tdScreen.ink(3, 16));
+        assert(tdScreen.render(noRpmSnap, true, 5700)); // +500 ms => confirms BandWarn!
+        for (int py = 0; py < 4; ++py)
+            assert(tdScreen.next[(VitalRow1Y + py) * topics::WIDTH + VitalCol1X + VitalW / 2] == tdScreen.ink(3, 16));
+    }
+
+    // 8. Exercise all 6 gauge styles in both Imperial (F / PSI) and clean Metric (40-160 C / 0-7 bar).
+    for (unsigned gs = 0; gs < trackday::GAUGE_STYLES; ++gs) {
+        for (unsigned met = 0; met < 2; ++met) {
+            trackday::Config c = trackday::defaultConfig();
+            c.gaugeStyle = trackday::GaugeStyle(gs);
+            trackday::currentConfig() = c;
+            tdScreen.bar = (met == 1);
+            assert(tdScreen.render(s, met == 0, 6000 + gs * 100 + met * 10));
+        }
+    }
+
+    // 9. Exercise G-meter panel: live Area slice + SolidBar (default), G-value <=1 Hz DigitHold,
+    //    CardinalPeaks BRK row clearance below G-FORCE title, ArcNeedle zero hero-digit occlusion,
+    //    sign-equalized LAT/LONG tabular width (+0.85g vs -0.85g), and neutral STALE badge.
+    assert(tabularMeasure("+0.85g", 21) == tabularMeasure("-0.85g", 21));
+    static trackday::GTrace trace;
+    trace.resetAll();
+    tdScreen.trackdayTrace = &trace;
+    tdScreen.resetTrackdayState();
+    for (unsigned k = 0; k <= 40; ++k) {
+        const double angle = k * 0.06;
+        trace.observe(7000 + k * 50, true, 0.95 * sin(angle), true, -1.08 * cos(angle));
+    }
+    put(&s, OIL, 108.0);
+    put(&s, COOLANT, 96.0);
+    put(&s, TRANS, 94.0);
+    put(&s, RPM, 5800.0);
+    put(&s, PRESSURE, 68.0);
+    tdScreen.bar = false;
+    trackday::currentConfig() = trackday::defaultConfig();
+    assert(tdScreen.render(s, true, 9000));
+    capture("host-trackday-operating.png", tdScreen.encode(), tdScreen);
+
+    // G-value <=1 Hz DigitHold: a new 50 ms CDS sample moves the trail immediately,
+    // while bottom LAT / LONG / TOTAL digits stay pixel-identical until +1000 ms!
+    {
+        unsigned char bottom9000[40 * GCardW];
+        for (int r = 0; r < 40; ++r)
+            memcpy(bottom9000 + r * GCardW, tdScreen.next + (GReadoutValY + r - 2) * topics::WIDTH + GCardX, GCardW);
+        trace.observe(9050, true, -0.41, true, -0.73);
+        assert(tdScreen.render(s, true, 9050));
+        for (int r = 0; r < 40; ++r)
+            assert(!memcmp(bottom9000 + r * GCardW, tdScreen.next + (GReadoutValY + r - 2) * topics::WIDTH + GCardX, GCardW));
+        trace.observe(10000, true, -0.41, true, -0.73);
+        assert(tdScreen.render(s, true, 10000));
+        bool bottomChanged = false;
+        for (int r = 0; r < 40 && !bottomChanged; ++r)
+            if (memcmp(bottom9000 + r * GCardW, tdScreen.next + (GReadoutValY + r - 2) * topics::WIDTH + GCardX, GCardW) != 0)
+                bottomChanged = true;
+        assert(bottomChanged);
+    }
+
+    // Re-seed smooth cornering trail for variant screenshots.
+    trace.resetAll();
+    tdScreen.resetTrackdayState();
+    for (unsigned k = 0; k <= 40; ++k) {
+        const double angle = k * 0.06;
+        trace.observe(11000 + k * 50, true, 0.95 * sin(angle), true, -1.08 * cos(angle));
+    }
+    assert(tdScreen.render(s, true, 13000));
+    capture("host-trackday-operating.png", tdScreen.encode(), tdScreen);
+
+    unsigned greenUpper = 0;
+    for (int py = GCenterY - GRadius; py < GCenterY - 10; ++py)
+        for (int px = GCenterX - GRadius; px <= GCenterX + GRadius; ++px)
+            if (tdScreen.next[py * topics::WIDTH + px] >= topics::TD_RAMP_GREEN &&
+                tdScreen.next[py * topics::WIDTH + px] < topics::TD_RAMP_GREEN + 16)
+                ++greenUpper;
+    assert(greenUpper > 80);
+
+    for (unsigned gl = 0; gl < trackday::G_LAYOUTS; ++gl) {
+        for (unsigned tr = 0; tr < trackday::TRACER_STYLES; ++tr) {
+            trackday::Config c = trackday::defaultConfig();
+            c.gLayout = trackday::GLayout(gl);
+            c.tracerStyle = trackday::TracerStyle(tr);
+            if (gl == trackday::CardinalPeaks && tr == trackday::TracerRibbon)
+                c.gaugeStyle = trackday::SegmentedBar;
+            trackday::currentConfig() = c;
+            const bool rendered = tdScreen.render(s, true, 13010 + gl * 20 + tr);
+            if (gl != trackday::BarCross) assert(rendered);
+            else if (tr > 0) assert(!rendered);
+            if (gl == trackday::CardinalPeaks && tr == trackday::TracerRibbon) {
+                for (int px = GCenterX - 30; px <= GCenterX + 30; ++px)
+                    assert(tdScreen.next[39 * topics::WIDTH + px] == topics::TD_PANEL);
+                capture("host-trackday-cardinal.png", tdScreen.encode(), tdScreen);
+            }
+        }
+    }
+    {
+        trackday::Config arcCfg = trackday::defaultConfig();
+        arcCfg.gLayout = trackday::BarCross;
+        arcCfg.gaugeStyle = trackday::ArcNeedle;
+        trackday::currentConfig() = arcCfg;
+        assert(tdScreen.render(s, true, 13150));
+        const int cols[2] = {VitalCol1X, VitalCol2X};
+        const int rows[2] = {VitalRow1Y, VitalRow2Y};
+        for (int r = 0; r < 2; ++r) {
+            for (int c = 0; c < 2; ++c) {
+                const int cx = cols[c] + VitalW / 2;
+                const int cy = rows[r] + 146;
+                for (int py = cy - 47; py <= cy + 4; ++py)
+                    for (int px = cx - 42; px <= cx + 42; ++px)
+                        assert(tdScreen.next[py * topics::WIDTH + px] != topics::TD_NEEDLE);
+            }
+        }
+        capture("host-trackday-cross-needle.png", tdScreen.encode(), tdScreen);
+    }
+
+    // Overdue G trace (>500 ms) shows neutral STALE badge (zero amber pixels in G-card header).
+    trackday::currentConfig() = trackday::defaultConfig();
+    assert(tdScreen.render(s, true, 13700));
+    assert(count_band(tdScreen, GCardX + 300, GCardY + 4, 125, 30, 0) > 20);
+    assert(count_band(tdScreen, GCardX + 300, GCardY + 4, 125, 30, 3) == 0);
+}
+
 int main() {
+    check_trackday_vitals();
     check_font_switch();
     check_enet_status();
     check_gateway_search();

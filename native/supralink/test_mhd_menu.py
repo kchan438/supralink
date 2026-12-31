@@ -21,7 +21,7 @@ class MhdMenuTest(unittest.TestCase):
 
     def test_tab_follows_the_dashboard_tabs_and_starts_hidden(self):
         self.assertEqual(FOOTER_ACTIONS, TAB_ACTIONS + (MHD_ACTION, STATS_ACTION))
-        self.assertEqual((menu.MHD_PAGE, menu.BUTTON, MHD_ACTION), (5, 355, 40 + 18))
+        self.assertEqual((menu.MHD_PAGE, menu.BUTTON, MHD_ACTION), (6, 356, 40 + 18))
         button = self.root.find(f"components/button[@id='{menu.BUTTON}']")
         self.assertEqual(button.get("action"), str(MHD_ACTION))
         self.assertEqual(button.get("selectAction"), str(2480 + menu.MHD_PAGE))

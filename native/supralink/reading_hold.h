@@ -24,7 +24,7 @@ class ReadingHold {
     // channel (0 until known). It lasts across visits of a page on the same
     // link type: the page gets the same share of the link each time, and a
     // switch between HSFZ and MOST changes the timing completely.
-    unsigned period[LAST_PAGE+1][CHANNELS], periodSource;
+    unsigned period[LAST_COLLECTOR_PAGE+1][CHANNELS], periodSource;
 
     unsigned freshnessPeriod(const scalar& r) const {
         // Rail reads can arrive in bursts. Keep the original freshness window
@@ -49,6 +49,9 @@ class ReadingHold {
             // A first cooling round can take 15 slots with separate reads.
             if(page==OIL_PAGE && (BIT(r.channel) & COOLING_BITS))
                 return 15*mostSlotMs>asked ? 15*mostSlotMs : asked;
+            // Trackday polls three temperatures alongside the RPM/pressure pair.
+            if(page==TRACKDAY_PAGE && (BIT(r.channel) & TRACKDAY_TEMP_BITS))
+                return 12*mostSlotMs>asked ? 12*mostSlotMs : asked;
             // Oil temperature shares startup with the cooling probes.
             return page==OIL_PAGE && r.channel==OIL && 10*mostSlotMs>asked ?
                    10*mostSlotMs : asked;
@@ -71,7 +74,7 @@ class ReadingHold {
         return ttl<2500 ? 2500 : ttl;
     }
     unsigned expectedPeriod(const scalar& r) const {
-        const unsigned learned=page<=LAST_PAGE ? period[page][r.channel] : 0;
+        const unsigned learned=page<=LAST_COLLECTOR_PAGE ? period[page][r.channel] : 0;
         const unsigned initial=firstPeriod(r);
         // The first pair can be closer together than a full busy round.
         if(mostSlotMs && page==OVERVIEW_PAGE && (fast(r.channel) || r.channel==AFR) && initial>learned)
@@ -122,7 +125,7 @@ class ReadingHold {
                     at[ch]=0;
                 continue;
             }
-            if(learnPeriod && (chain & bit) && page<=LAST_PAGE) learn(channels[i],s.time-at[ch]);
+            if(learnPeriod && (chain & bit) && page<=LAST_COLLECTOR_PAGE) learn(channels[i],s.time-at[ch]);
             chain|=bit;
             setDeadlines(channels[i],s.time);
             // A change in the group rotation can outpace the learned period.

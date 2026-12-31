@@ -44,13 +44,36 @@ def _oil_cooling_mask():
         return icon.copy()
 
 
+def _checkered_flag(d, s):
+    """A compact checkered flag: tilted mast and 4x3 alternating squares."""
+    def at(*xy):
+        return [v * s for v in xy]
+    d.line(at(6, 25.5, 6, 4.5), fill=255, width=2 * s)
+    cell_w, cell_h = 4.2, 4.2
+    x0, y0 = 7.4, 5.2
+    for row in range(3):
+        for col in range(4):
+            if (row + col) % 2 == 0:
+                ax, ay = x0 + col * cell_w, y0 + row * cell_h
+                d.rectangle(at(ax, ay, ax + cell_w, ay + cell_h), fill=255)
+            else:
+                ax, ay = x0 + col * cell_w, y0 + row * cell_h
+                d.rectangle(at(ax, ay, ax + cell_w, ay + cell_h), outline=255, width=max(1, s // 2))
+
+
 def _intake_fuel_mask():
     with Image.open(ART / "intake-fuel" / "intake-fuel-mask.png") as icon:
         return icon.copy()
 
 
 INTAKE_TAB = 2
-ICONS = {1: _oil_cooling_mask, INTAKE_TAB: _intake_fuel_mask, IGNITION_TAB: lambda: _mask(_cylinder, 8)}
+TRACKDAY_TAB = 5
+ICONS = {
+    1: _oil_cooling_mask,
+    INTAKE_TAB: _intake_fuel_mask,
+    IGNITION_TAB: lambda: _mask(_cylinder, 8),
+    TRACKDAY_TAB: lambda: _mask(_checkered_flag, 8),
+}
 
 
 def icon_left(tab):

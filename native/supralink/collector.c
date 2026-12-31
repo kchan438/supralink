@@ -131,7 +131,7 @@ static int channel_index(unsigned ch) {
 
 static uint64_t fast_group(unsigned page) {
     if(page==0) return BIT(BOOST)|BIT(RPM)|BIT(PRESSURE);
-    if(page==OIL_PAGE || page==G_METER_PAGE) return BIT(RPM)|BIT(PRESSURE);
+    if(page==OIL_PAGE || page==G_METER_PAGE || page==TRACKDAY_PAGE) return BIT(RPM)|BIT(PRESSURE);
     if(page==INTAKE_PAGE) return BIT(RAIL_ACTUAL)|BIT(RAIL_TARGET);
     if(page==IGNITION_PAGE) return (BIT(CYL6)<<1)-BIT(CYL1);
     return 0;
@@ -433,7 +433,7 @@ static int collect(struct diag_link *link,struct enet_target target,int parent,s
                     const uint64_t soon=now+watch_sweep_interval(1,sweep_ms);
                     if(watch_sweep_due>soon) watch_sweep_due=soon;
                 }
-            } else if(got==1 && selected<=G_METER_PAGE) {
+            } else if(got==1 && selected<=LAST_COLLECTOR_PAGE) {
                 /* A repeated G-meter selection can represent a new visit after
                  * the user switched away and back before the previous ack. */
                 const uint64_t shared=page_channels(sample.page) & page_channels(selected);

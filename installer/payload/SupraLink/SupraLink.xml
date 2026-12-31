@@ -37,13 +37,6 @@
       <raAction id="4458" />
       <raAction id="4492" />
       <raAction id="63" />
-      <raAction id="2480" />
-      <raAction id="2481" />
-      <raAction id="2482" />
-      <raAction id="2483" />
-      <raAction id="2484" />
-      <raAction id="2485" />
-      <raAction id="2486" />
       <raAction id="4020" />
       <raAction id="4040" />
       <raAction id="4021" />
@@ -257,6 +250,38 @@
       <raAction id="5363" />
       <hmiAction id="5202" target="5200" />
       <hmiAction id="5212" target="5210" />
+      <raAction id="2480" />
+      <raAction id="2481" />
+      <raAction id="2482" />
+      <raAction id="2483" />
+      <raAction id="2484" />
+      <raAction id="2485" />
+      <raAction id="2486" />
+      <raAction id="2487" />
+      <raAction id="59" />
+      <hmiAction id="6002" target="6000" />
+      <hmiAction id="6012" target="6010" />
+      <raAction id="6080" />
+      <raAction id="6081" />
+      <raAction id="6082" />
+      <raAction id="6083" />
+      <raAction id="6084" />
+      <raAction id="6085" />
+      <hmiAction id="6022" target="6020" />
+      <raAction id="6086" />
+      <raAction id="6087" />
+      <raAction id="6088" />
+      <hmiAction id="6032" target="6030" />
+      <raAction id="6089" />
+      <raAction id="6090" />
+      <raAction id="6091" />
+      <raAction id="6092" />
+      <hmiAction id="6042" target="6040" />
+      <raAction id="6093" />
+      <raAction id="6094" />
+      <raAction id="6095" />
+      <raAction id="6096" />
+      <raAction id="6097" />
     </actions>
     <models>
       <raBoolModel id="3636" />
@@ -536,6 +561,47 @@
       <raBoolModel id="5110" />
       <raBoolModel id="5353" />
       <raPreviewModel id="5760" modelType="StatePreview" previewState="5761" />
+      <raPreviewModel id="6130" modelType="StatePreview" previewState="6131" />
+      <raPreviewModel id="6140" modelType="StatePreview" previewState="6141" />
+      <raBoolModel id="6060" />
+      <raPreviewModel id="6150" modelType="StatePreview" previewState="6151" />
+      <raBoolModel id="6061" />
+      <raPreviewModel id="6160" modelType="StatePreview" previewState="6161" />
+      <raBoolModel id="6062" />
+      <raPreviewModel id="6170" modelType="StatePreview" previewState="6171" />
+      <raBoolModel id="6063" />
+      <raPreviewModel id="6180" modelType="StatePreview" previewState="6181" />
+      <raBoolModel id="6064" />
+      <raPreviewModel id="6190" modelType="StatePreview" previewState="6191" />
+      <raBoolModel id="6065" />
+      <raPreviewModel id="6200" modelType="StatePreview" previewState="6201" />
+      <raPreviewModel id="6210" modelType="StatePreview" previewState="6211" />
+      <raBoolModel id="6066" />
+      <raPreviewModel id="6220" modelType="StatePreview" previewState="6221" />
+      <raBoolModel id="6067" />
+      <raPreviewModel id="6230" modelType="StatePreview" previewState="6231" />
+      <raBoolModel id="6068" />
+      <raPreviewModel id="6240" modelType="StatePreview" previewState="6241" />
+      <raPreviewModel id="6250" modelType="StatePreview" previewState="6251" />
+      <raBoolModel id="6069" />
+      <raPreviewModel id="6260" modelType="StatePreview" previewState="6261" />
+      <raBoolModel id="6070" />
+      <raPreviewModel id="6270" modelType="StatePreview" previewState="6271" />
+      <raBoolModel id="6071" />
+      <raPreviewModel id="6280" modelType="StatePreview" previewState="6281" />
+      <raBoolModel id="6072" />
+      <raPreviewModel id="6290" modelType="StatePreview" previewState="6291" />
+      <raPreviewModel id="6300" modelType="StatePreview" previewState="6301" />
+      <raBoolModel id="6073" />
+      <raPreviewModel id="6310" modelType="StatePreview" previewState="6311" />
+      <raBoolModel id="6074" />
+      <raPreviewModel id="6320" modelType="StatePreview" previewState="6321" />
+      <raBoolModel id="6075" />
+      <raPreviewModel id="6330" modelType="StatePreview" previewState="6331" />
+      <raBoolModel id="6076" />
+      <raPreviewModel id="6340" modelType="StatePreview" previewState="6341" />
+      <raBoolModel id="6077" />
+      <raPreviewModel id="6350" modelType="StatePreview" previewState="6351" />
     </models>
     <events>
       <focusEvent id="4401" targetModel="4400" />
@@ -546,6 +612,7 @@
       <focusEvent id="2504" target="354" />
       <focusEvent id="2505" target="355" />
       <focusEvent id="2506" target="356" />
+      <focusEvent id="2507" target="357" />
     </events>
     <hmiStates>
       <hmiState id="100" text="SupraLink" disableCursorLink="true">
@@ -919,7 +986,7 @@
           </gauge>
           <button id="350" action="48" selectAction="2480" text=" ">
             <properties>
-              <property id="20" value="370" />
+              <property id="20" value="322" />
               <property id="21" value="413" />
               <property id="9" value="96" />
               <property id="10" value="46" />
@@ -928,7 +995,7 @@
           </button>
           <button id="351" action="49" selectAction="2481" text=" ">
             <properties>
-              <property id="20" value="466" />
+              <property id="20" value="418" />
               <property id="21" value="413" />
               <property id="9" value="96" />
               <property id="10" value="46" />
@@ -937,7 +1004,7 @@
           </button>
           <button id="352" action="51" selectAction="2482" text=" ">
             <properties>
-              <property id="20" value="562" />
+              <property id="20" value="514" />
               <property id="21" value="413" />
               <property id="9" value="96" />
               <property id="10" value="46" />
@@ -946,7 +1013,7 @@
           </button>
           <button id="353" action="52" selectAction="2483" text=" ">
             <properties>
-              <property id="20" value="658" />
+              <property id="20" value="610" />
               <property id="21" value="413" />
               <property id="9" value="96" />
               <property id="10" value="46" />
@@ -955,16 +1022,25 @@
           </button>
           <button id="354" action="54" selectAction="2484" text=" ">
             <properties>
-              <property id="20" value="754" />
+              <property id="20" value="706" />
               <property id="21" value="413" />
               <property id="9" value="96" />
               <property id="10" value="46" />
               <property id="25" value="1" />
             </properties>
           </button>
-          <button id="355" action="58" selectAction="2485" text=" ">
+          <button id="355" action="59" selectAction="2485" text=" ">
             <properties>
               <property id="20" value="802" />
+              <property id="21" value="413" />
+              <property id="9" value="96" />
+              <property id="10" value="46" />
+              <property id="25" value="1" />
+            </properties>
+          </button>
+          <button id="356" action="58" selectAction="2486" text=" ">
+            <properties>
+              <property id="20" value="850" />
               <property id="21" value="413" />
               <property id="9" value="96" />
               <property id="10" value="46" />
@@ -972,9 +1048,9 @@
               <property id="3" value="false" />
             </properties>
           </button>
-          <button id="356" action="57" selectAction="2486" text=" ">
+          <button id="357" action="57" selectAction="2487" text=" ">
             <properties>
-              <property id="20" value="802" />
+              <property id="20" value="898" />
               <property id="21" value="413" />
               <property id="9" value="96" />
               <property id="10" value="46" />
@@ -1831,6 +1907,7 @@
           <button id="3987" action="3986" text="Color coding" previewModel="4200" />
           <checkbox id="3983" action="3984" model="3635" text="Peak markers" />
           <button id="5801" action="5802" text="Fonts" previewModel="5810" />
+          <button id="6001" action="6002" text="Trackday" previewModel="6130" />
         </components>
       </hmiState>
       <hmiState id="5210" parentId="100" text="Alerts and limits">
@@ -1838,6 +1915,195 @@
           <button id="3911" action="3910" text="Warning limits" />
           <button id="4262" action="4261" text="Tire profile" previewModel="4300" />
           <button id="4412" action="4411" text="Shift lights" previewModel="4420" />
+        </components>
+      </hmiState>
+      <hmiState id="6000" parentId="5200" text="Trackday">
+        <components>
+          <button id="6011" action="6012" text="Gauge style" previewModel="6140" />
+          <button id="6021" action="6022" text="G layout" previewModel="6210" />
+          <button id="6031" action="6032" text="G tracer" previewModel="6250" />
+          <button id="6041" action="6042" text="G persistence" previewModel="6300" />
+        </components>
+      </hmiState>
+      <hmiState id="6131" text="Trackday">
+        <components>
+          <label id="6132" text="Set Trackday gauge" />
+          <label id="6133" text="and G-meter views." />
+        </components>
+      </hmiState>
+      <hmiState id="6141" text="Gauge style">
+        <components>
+          <label id="6142" text="Set Trackday gauge" />
+          <label id="6143" text="and G-meter views." />
+          <label id="6144" text="Choose bar or arc" />
+          <label id="6145" text="vital gauge form." />
+        </components>
+      </hmiState>
+      <hmiState id="6010" parentId="6000" text="Gauge style">
+        <components>
+          <radiobutton id="6100" model="6060" action="6080" text="Solid bar" previewModel="6150" />
+          <radiobutton id="6101" model="6061" action="6081" text="Segmented bar" previewModel="6160" />
+          <radiobutton id="6102" model="6062" action="6082" text="Arc fill" previewModel="6170" />
+          <radiobutton id="6103" model="6063" action="6083" text="Arc pointer" previewModel="6180" />
+          <radiobutton id="6104" model="6064" action="6084" text="Arc needle" previewModel="6190" />
+          <radiobutton id="6105" model="6065" action="6085" text="Whisker bar" previewModel="6200" />
+        </components>
+      </hmiState>
+      <hmiState id="6151" text="Solid bar">
+        <components>
+          <label id="6152" text="Fill a flat bar" />
+          <label id="6153" text="with limit ticks." />
+        </components>
+      </hmiState>
+      <hmiState id="6161" text="Segmented bar">
+        <components>
+          <label id="6162" text="Light 40 flat steps" />
+          <label id="6163" text="at 5F or 2.5 PSI." />
+        </components>
+      </hmiState>
+      <hmiState id="6171" text="Arc fill">
+        <components>
+          <label id="6172" text="Fill a wide 140 deg" />
+          <label id="6173" text="arc to the value." />
+        </components>
+      </hmiState>
+      <hmiState id="6181" text="Arc pointer">
+        <components>
+          <label id="6182" text="Show zone arc with" />
+          <label id="6183" text="a chevron pointer." />
+        </components>
+      </hmiState>
+      <hmiState id="6191" text="Arc needle">
+        <components>
+          <label id="6192" text="Sweep an outer" />
+          <label id="6193" text="orange pointer over" />
+          <label id="6194" text="the 140 deg arc." />
+        </components>
+      </hmiState>
+      <hmiState id="6201" text="Whisker bar">
+        <components>
+          <label id="6202" text="Fixed zone spine" />
+          <label id="6203" text="with chevron mark." />
+        </components>
+      </hmiState>
+      <hmiState id="6211" text="G layout">
+        <components>
+          <label id="6212" text="Set Trackday gauge" />
+          <label id="6213" text="and G-meter views." />
+          <label id="6214" text="Choose friction" />
+          <label id="6215" text="rings or G-bars." />
+        </components>
+      </hmiState>
+      <hmiState id="6020" parentId="6000" text="G layout">
+        <components>
+          <radiobutton id="6106" model="6066" action="6086" text="Clean rings" previewModel="6220" />
+          <radiobutton id="6107" model="6067" action="6087" text="Cardinal peaks" previewModel="6230" />
+          <radiobutton id="6108" model="6068" action="6088" text="Axis G-bars" previewModel="6240" />
+        </components>
+      </hmiState>
+      <hmiState id="6221" text="Clean rings">
+        <components>
+          <label id="6222" text="Neutral 0.5 to 1.5g" />
+          <label id="6223" text="rings and axes." />
+        </components>
+      </hmiState>
+      <hmiState id="6231" text="Cardinal peaks">
+        <components>
+          <label id="6232" text="Show peak g values" />
+          <label id="6233" text="outside N/S/E/W." />
+        </components>
+      </hmiState>
+      <hmiState id="6241" text="Axis G-bars">
+        <components>
+          <label id="6242" text="Four segmented arms" />
+          <label id="6243" text="with peak markers." />
+        </components>
+      </hmiState>
+      <hmiState id="6251" text="G tracer">
+        <components>
+          <label id="6252" text="Set Trackday gauge" />
+          <label id="6253" text="and G-meter views." />
+          <label id="6254" text="Choose how recent" />
+          <label id="6255" text="G history trails." />
+        </components>
+      </hmiState>
+      <hmiState id="6030" parentId="6000" text="G tracer">
+        <components>
+          <radiobutton id="6109" model="6069" action="6089" text="Line tracer" previewModel="6260" />
+          <radiobutton id="6110" model="6070" action="6090" text="Fading dots" previewModel="6270" />
+          <radiobutton id="6111" model="6071" action="6091" text="Swept ribbon" previewModel="6280" />
+          <radiobutton id="6112" model="6072" action="6092" text="Area slice" previewModel="6290" />
+        </components>
+      </hmiState>
+      <hmiState id="6261" text="Line tracer">
+        <components>
+          <label id="6262" text="Tapered line path" />
+          <label id="6263" text="behind the G ball." />
+        </components>
+      </hmiState>
+      <hmiState id="6271" text="Fading dots">
+        <components>
+          <label id="6272" text="Discrete samples" />
+          <label id="6273" text="that shrink back." />
+        </components>
+      </hmiState>
+      <hmiState id="6281" text="Swept ribbon">
+        <components>
+          <label id="6282" text="Tapered ribbon" />
+          <label id="6283" text="along recent G." />
+        </components>
+      </hmiState>
+      <hmiState id="6291" text="Area slice">
+        <components>
+          <label id="6292" text="Origin-anchored" />
+          <label id="6293" text="decaying G wedges." />
+        </components>
+      </hmiState>
+      <hmiState id="6301" text="G persistence">
+        <components>
+          <label id="6302" text="Set Trackday gauge" />
+          <label id="6303" text="and G-meter views." />
+          <label id="6304" text="Set time window of" />
+          <label id="6305" text="the G-meter trail." />
+        </components>
+      </hmiState>
+      <hmiState id="6040" parentId="6000" text="G persistence">
+        <components>
+          <radiobutton id="6113" model="6073" action="6093" text="Short (0.5 s)" previewModel="6310" />
+          <radiobutton id="6114" model="6074" action="6094" text="Medium (2 s)" previewModel="6320" />
+          <radiobutton id="6115" model="6075" action="6095" text="Long (5 s)" previewModel="6330" />
+          <radiobutton id="6116" model="6076" action="6096" text="Extended (10 s)" previewModel="6340" />
+          <radiobutton id="6117" model="6077" action="6097" text="Max (12 s)" previewModel="6350" />
+        </components>
+      </hmiState>
+      <hmiState id="6311" text="Short (0.5 s)">
+        <components>
+          <label id="6312" text="Keep the last" />
+          <label id="6313" text="0.5 s of G trail." />
+        </components>
+      </hmiState>
+      <hmiState id="6321" text="Medium (2 s)">
+        <components>
+          <label id="6322" text="Keep the last" />
+          <label id="6323" text="2 s of G trail." />
+        </components>
+      </hmiState>
+      <hmiState id="6331" text="Long (5 s)">
+        <components>
+          <label id="6332" text="Default 5 s trail" />
+          <label id="6333" text="for one corner." />
+        </components>
+      </hmiState>
+      <hmiState id="6341" text="Extended (10 s)">
+        <components>
+          <label id="6342" text="Keep 10 s across" />
+          <label id="6343" text="linked corners." />
+        </components>
+      </hmiState>
+      <hmiState id="6351" text="Max (12 s)">
+        <components>
+          <label id="6352" text="Maximum 12 s trail" />
+          <label id="6353" text="for complex turns." />
         </components>
       </hmiState>
     </hmiStates>

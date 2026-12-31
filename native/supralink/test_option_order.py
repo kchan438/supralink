@@ -29,7 +29,7 @@ class OptionOrderTest(unittest.TestCase):
         self.assertEqual([row.get("text") for row in options], [
             "SupraLink on full screen", "Reset peak values", "Display", "Alerts and limits",
             "Tuning options", "Developers options"])
-        self.assertEqual(self.contents(5200), ["Units", "Color coding", "Peak markers", "Fonts"])
+        self.assertEqual(self.contents(5200), ["Units", "Color coding", "Peak markers", "Fonts", "Trackday"])
         self.assertEqual(self.contents(5210), ["Warning limits", "Tire profile", "Shift lights"])
 
     def test_display_fonts_opens_two_native_choices_and_returns_to_display(self):

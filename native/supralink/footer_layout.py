@@ -6,7 +6,9 @@ ICON_SIZE = 28
 # Action 53 is the existing detail-temperature tap, 55/56 the Units radios.
 # Action 50 opened the former Coolant page,
 # which is now the right half of Oil & Cooling.
-TAB_ACTIONS = (48, 49, 51, 52, 54)
+# Action 59 opens the sandboxed Trackday all-in-one page (always-visible 6th tab).
+TRACKDAY_ACTION = 59
+TAB_ACTIONS = (48, 49, 51, 52, 54, TRACKDAY_ACTION)
 # Optional tabs follow in page order (page_list.h): a selected tuning platform
 # (tuning_menu.py), then Head unit stats when Options > Developers
 # options > Show head unit stats shows it (stats_menu.py).

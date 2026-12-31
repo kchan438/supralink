@@ -252,26 +252,24 @@ static int footerButtonAt(bool fullscreen, int screenX, int screenY,
     return hit;
 }
 
-// Five tab centers on the F32 1280 x 480 panel,
-// as in tools/test-idrive-navigation.py.
-static const int fullscreenIconX[] = {430,535,640,745,850};
+// Six base tab centers on the F32 1280 x 480 panel (incl. Trackday).
+static const int fullscreenIconX[] = {378,483,588,692,797,902};
 
 static void checkFooterTapTargets(bool fullscreen, bool stats) {
-    // Screen coordinates measured on the visible icons, independently of the
-    // generated RHMI hitboxes. A fingertip can land off-center on any icon.
-    const int standardX[] = {531,617,702,787,873};
-    const int sixStandard[] = {489,574,659,745,830,915};
-    const int sixFull[] = {378,483,588,692,797,902};
-    const int* centers = stats ? (fullscreen ? sixFull : sixStandard) : (fullscreen ? fullscreenIconX : standardX);
-    const int count = stats ? 6 : 5;
-    // The six-tab list (page_list.h) is footerBounds row 1, here numbered by slot.
-    expanded::ButtonBounds six[6];
-    for (int slot = 0; slot < 6; ++slot) {
-        six[slot] = expanded::footerBounds[1][slot];
-        six[slot].id = 350 + slot;
+    // Screen coordinates derived from the centered 6-tab and 7-tab layouts.
+    const int standardX[] = {489,574,659,745,830,915};
+    const int sevenStandard[] = {446,531,617,702,787,873,958};
+    const int sevenFull[] = {325,430,535,640,745,850,955};
+    const int* centers = stats ? (fullscreen ? sevenFull : sevenStandard) : (fullscreen ? fullscreenIconX : standardX);
+    const int count = stats ? 7 : 6;
+    // The seven-tab list (page_list.h) is footerBounds row 1, here numbered by slot.
+    expanded::ButtonBounds seven[7];
+    for (int slot = 0; slot < 7; ++slot) {
+        seven[slot] = expanded::footerBounds[1][slot];
+        seven[slot].id = 350 + slot;
     }
     auto hit = [=](int x, int y) {
-        return stats ? footerButtonAt(fullscreen,x,y,six,count)
+        return stats ? footerButtonAt(fullscreen,x,y,seven,count)
                      : footerButtonAt(fullscreen,x,y,expanded::buttonBounds,count);
     };
     const int row = fullscreen ? 455 : 443;
@@ -307,9 +305,9 @@ int main(int argc,char** argv) {
     unsigned checked=0;
     assert(expanded::boundsProperties[0]==20 && expanded::boundsProperties[1]==21);
     for(const expanded::ButtonBounds& button : expanded::buttonBounds) {
-        if(button.id<350 || button.id>354) continue;
+        if(button.id<350 || button.id>355) continue;
         const int page=int(button.id)-350;
-        assert(button.standard[0]==370+96*page && button.standard[1]==413);
+        assert(button.standard[0]==322+96*page && button.standard[1]==413);
         // RHMI first offsets into the ID6 canvas, then scales it to the CID.
         const int *r=button.fullscreen;
         const int centerX=(180+r[0]+r[2]/2)*1280/1440;
@@ -317,7 +315,7 @@ int main(int argc,char** argv) {
         assert(abs(centerX-fullscreenIconX[page])<=2 && abs(centerY-455)<=2);
         checked|=1u<<page;
     }
-    assert(checked==0x1f);
+    assert(checked==0x3f);
     // The OK label is centred at (1030,342) in the 1172 x 400 artwork.
     // The tire widget underneath it returns to full size after dismissal.
     bool foundOK=false;
@@ -477,7 +475,8 @@ int main(int argc,char** argv) {
     // sprite. Check the actual fullscreen framebuffer so a missing sprite fails here.
     v.image(151,52004);
     v.present(60); assert(posts==2);
-    assert(!std::memcmp(artPixel(777,423),"\xff\xdf\x78\xff",4));
+    // On the 6-tab footer, tab 4 (G Meter) shifts left by 48 px (777 -> 729).
+    assert(!std::memcmp(artPixel(729,423),"\xff\xdf\x78\xff",4));
     // A Home bar with its peak pointer arrives as RGBA rows (markedImage in
     // plugin.cpp); a later image() of the same sprite replaces it again.
     v.image(73,51450); v.present(61);
@@ -511,7 +510,7 @@ int main(int argc,char** argv) {
     assert(!std::memcmp(artPixel(197,47),"\x33\x28\x17\xff",4));
     // The filtered footer can move an edge pixel. Check the selected icon inside its tile.
     unsigned bluePixels=0;
-    for(int y=409;y<437;++y) for(int x=764;x<792;++x)
+    for(int y=409;y<437;++y) for(int x=716;x<744;++x)
         bluePixels+=artPixel(x,y)[0]>220 && artPixel(x,y)[1]>190 && artPixel(x,y)[2]<150;
     assert(bluePixels>20);
     assert(frame[panelHeight-1][panelWidth*4-1]==255);
@@ -540,14 +539,14 @@ int main(int argc,char** argv) {
         assert(!std::memcmp(artPixel(197,47),"\x33\x28\x17\xff",4));
         assert(!std::memcmp(artPixel(197,48),"\x56\x34\x12\xff",4));
     }
-    const int detents[]={0,1,2,3,4,3,4,3,2,1,0};
+    const int detents[]={0,1,2,3,4,5,4,5,4,3,2,1,0};
     for(unsigned n=0;n<sizeof detents/sizeof *detents;++n) {
         v.image(151,52000+detents[n]);
         v.present(73+n);
-        for(int tab=0;tab<5;++tab) {
+        for(int tab=0;tab<6;++tab) {
             bool blue=false;
             // Read the displayed glyph, excluding the rounded selector.
-            for(int y=409;y<437;++y) for(int x=380+96*tab;x<408+96*tab;++x)
+            for(int y=409;y<437;++y) for(int x=332+96*tab;x<360+96*tab;++x)
                 if(artPixel(x,y)[0]>220 && artPixel(x,y)[1]>190 && artPixel(x,y)[2]<150) blue=true;
             assert(blue==(tab==detents[n]));
         }

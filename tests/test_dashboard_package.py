@@ -246,8 +246,8 @@ class DashboardPackageTest(unittest.TestCase):
         original = path.read_bytes()
         for selector, attribute, value in (
                 ("hmiStates/hmiState[@id='4270']/components/checkbox[@id='4470']", "action", "63"),
-                ("hmiStates/hmiState[@id='100']/components/button[@id='356']", "action", "54"),
-                ("actions/raAction[@id='57']", "id", "59")):
+                ("hmiStates/hmiState[@id='100']/components/button[@id='357']", "action", "54"),
+                ("actions/raAction[@id='57']", "id", "999")):
             with self.subTest(selector=selector):
                 layout = ElementTree.fromstring(original)
                 layout.find(f"pluginApp/{selector}").set(attribute, value)
@@ -266,8 +266,8 @@ class DashboardPackageTest(unittest.TestCase):
         path = self.payload / "SupraLink.xml"
         original = path.read_bytes()
         for selector, attribute, value in (
-                ("hmiStates/hmiState[@id='100']/components/button[@id='355']", "action", "54"),
-                ("actions/raAction[@id='58']", "id", "59"),
+                ("hmiStates/hmiState[@id='100']/components/button[@id='356']", "action", "54"),
+                ("actions/raAction[@id='58']", "id", "999"),
                 ("hmiStates/hmiState[@id='5300']/components/button[@id='3761']", "text", "MHD"),
                 ("hmiStates/hmiState[@id='3750']", "parentId", "4270")):
             with self.subTest(selector=selector):

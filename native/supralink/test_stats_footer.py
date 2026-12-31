@@ -19,7 +19,7 @@ class StatsFooterTest(unittest.TestCase):
         cls.six = [Image.open(footer.ART / f"footer6-{p}.png").convert("RGBA") for p in range(footer.TABS)]
 
     def test_one_footer_per_tab(self):
-        self.assertEqual(footer.TABS, 6)
+        self.assertEqual(footer.TABS, 7)
         for image in self.six:
             self.assertEqual(image.size, self.five[0].size)
 

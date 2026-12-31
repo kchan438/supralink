@@ -1,0 +1,174 @@
+{
+  "$comment": "Sandboxed Trackday view tokens synced with i3igpete/trackday-hmi-guide@71b7200 (Design Principles 1-20, FAA HF-STD-001B §5.6, ISO 15008:2017, and SupraLink value_limits.h). Not a safety certification or validated engine limit spec.",
+  "$source": "https://github.com/i3igpete/trackday-hmi-guide/blob/71b7200/tokens.json",
+  "display": {
+    "targetAddressability": [1280, 480],
+    "bodyCanvasPx": [1172, 400],
+    "nominalDiagonalInches": 8.8,
+    "nominalPpi": 155.3,
+    "pixelPitchMm": 0.164,
+    "minFontPx": 19,
+    "minCapHeightBodyPx": 14,
+    "minCapHeightPanelPx": 15.1,
+    "heroDigitsAlwaysWhite": true,
+    "horizontalBarCornerRadiusPx": 0,
+    "solidBarMinFillPx": 2,
+    "normalBorderPx": 2,
+    "alertBorderPx": 4,
+    "defaults": {
+      "gaugeStyle": "solid",
+      "scaleLabels": "major",
+      "gLayout": "rings",
+      "tracerStyle": "slice",
+      "persistenceSec": 5
+    },
+    "glyphHeightPx": {
+      "600mm": { "min2p9mrad": 11, "pref4p5mrad": 17, "ansiMin16arcmin": 17 },
+      "700mm": { "min2p9mrad": 13, "pref4p5mrad": 20, "ansiMin16arcmin": 20 },
+      "800mm": { "min2p9mrad": 15, "pref4p5mrad": 23, "ansiMin16arcmin": 23, "ansiPref20to22arcmin": [28, 31] }
+    },
+    "updateRatesHz": {
+      "alphanumericDigitsMaxHz": 1,
+      "graphicsGrossMinHz": 2,
+      "graphicsGrossMaxRecommendedHz": 5,
+      "note": "FAA HF-STD-001B §5.6.5.1.1-5.6.5.1.3: readable hero and secondary digits <=1 Hz; bars/arcs/G-dot may animate smoother without interpolating warning checks, peaks, or logs."
+    }
+  },
+  "colors": {
+    "bg": "#03090d",
+    "panel": "#0b141a",
+    "badgeBg": "#111d23",
+    "border": "#4f6b78",
+    "text": "#edf4f7",
+    "white": "#f7fbfc",
+    "muted": "#b4c5cc",
+    "track": "#1c333d",
+    "mutedTrack": "#1b2930",
+    "structural": {
+      "ringMinor": "#5a7684",
+      "crosshair": "#62818f",
+      "tickMinor": "#62818f"
+    },
+    "states": {
+      "cold": "#37cafa",
+      "operating": "#4ec496",
+      "warn": "#ffbd4a",
+      "critical": "#ff808c",
+      "staleOrUnavailable": "#b4c5cc"
+    },
+    "zoneBackgrounds": {
+      "cold": "#153b4e",
+      "operating": "#143c2f",
+      "warn": "#473413",
+      "critical": "#5c1d26"
+    },
+    "optionalNeedle": {
+      "analogRect": "#ff7a29",
+      "note": "Verify separation from warn (#ffbd4a) and critical (#ff808c) per FAA HF-STD-001B §5.6.6.2.2.12; outer-annulus pointer with thick dark outline (#03090d) + white centerline (#f7fbfc) never crosses hero digits."
+    },
+    "gMeterRings": {
+      "major1p0": "#9db4be",
+      "minor": "#5a7684",
+      "labels": "#b4c5cc",
+      "note": "Neutral achromatic grid (Principle 15); color lives on live ball, tracers, active bar-cross segments, and readouts."
+    }
+  },
+  "alertPolicy": {
+    "severityOrder": ["critical", "warn"],
+    "priorityOrder": ["oilPressure", "coolantTemp", "oilTemp", "transTemp"],
+    "priorityNote": "Tie-breaker for single-slot shared cues only (e.g., off-page tab badge, future audio/spoken alert, or future HUD alert). Never hide or demote a second simultaneous Critical card on the 2x2 Trackday grid.",
+    "hysteresis": {
+      "tempClearDeltaF": 5,
+      "oilPressureClearDeltaPsi": 3,
+      "minPersistMs": 500
+    }
+  },
+  "thresholds": {
+    "fluids": {
+      "coldBelowF": 176,
+      "coldBelowC": 80,
+      "scaleC": [40, 160],
+      "majorLabelsC": [40, 70, 100, 130, 160],
+      "trackScaleNote": "Unified 100-300°F (40-160°C) truncated track-range origin (5°F x 40 slices); intentional automotive exception to zero-origin per FAA HF-STD-001B §5.6.3.3.1.5 (no // overlay).",
+      "mappedCoolingNote": "B58 electronic Heat Management Module targets ~221-230°F (105-110°C) in Eco/light cruise and ~194-203°F (90-95°C) under Sport/load; keep coolant Warn at 239°F to avoid false cruise/cooldown alarms (tighten to 221°F only for lowered 85-90°C custom track maps).",
+      "conditionalAlarmNote": "Production implementations should gate high-coolant alerts on engine-running / speed threshold (MoTeC pattern, e.g. >50 km/h for 30 s) to suppress pit-lane heat-soak nuisance alarms.",
+      "oilTemp": {
+        "warnF": 257,
+        "warnC": 125,
+        "criticalF": 275,
+        "criticalC": 135,
+        "scaleF": [100, 300],
+        "majorTickF": 50,
+        "minorTickF": 25,
+        "segmentStepF": 5,
+        "majorLabelsF": [100, 150, 200, 250, 300]
+      },
+      "coolantTemp": {
+        "warnF": 239,
+        "warnC": 115,
+        "criticalF": 248,
+        "criticalC": 120,
+        "scaleF": [100, 300],
+        "majorTickF": 50,
+        "minorTickF": 25,
+        "segmentStepF": 5,
+        "majorLabelsF": [100, 150, 200, 250, 300]
+      },
+      "transTemp": {
+        "warnF": 230,
+        "warnC": 110,
+        "criticalF": 248,
+        "criticalC": 120,
+        "scaleF": [100, 300],
+        "majorTickF": 50,
+        "minorTickF": 25,
+        "segmentStepF": 5,
+        "majorLabelsF": [100, 150, 200, 250, 300]
+      },
+      "radiatorOutlet": {
+        "coldBelowF": 140,
+        "criticalF": 220,
+        "scaleF": [40, 260],
+        "majorTickF": 50,
+        "minorTickF": 25
+      }
+    },
+    "intakeAir": {
+      "warnF": 122,
+      "warnC": 50,
+      "criticalF": 150,
+      "scaleF": [40, 200],
+      "majorTickF": 40,
+      "minorTickF": 20
+    },
+    "oilPressure": {
+      "staticCriticalPsi": 35,
+      "staticWarnPsi": 45,
+      "idleGateRpm": 2000,
+      "idleStateColor": "#b4c5cc",
+      "idleStateNote": "Below idleGateRpm, render neutral border + muted gray bar/chevron + IDLE badge while keeping live white hero digits (alert check paused, sensor still fresh). If RPM is missing/stale while PSI is valid, evaluate against static <35 / <45 PSI and note RPM unavailable.",
+      "scalePsi": [0, 100],
+      "scaleBar": [0, 7],
+      "majorTickPsi": 20,
+      "minorTickPsi": 10,
+      "segmentStepPsi": 2.5,
+      "majorLabelsPsi": [0, 20, 40, 60, 80, 100],
+      "majorLabelsBar": [0, 1, 2, 3, 4, 5, 6, 7],
+      "note": "Balanced static pair: Crit <35 PSI (2.4 bar), Warn <45 PSI (3.1 bar) on static 0-100 PSI (0-7 bar) axis (idle-gated <2,000 RPM) — zero sliding ticks and no dynamic RPM margin toggle. Verify DME 4436 abs-vs-gauge and log hot baseline on-car before shipping."
+    },
+    "gMeter": {
+      "neutralMaxG": 0.9,
+      "greenRefG": 1.0,
+      "scaleRadiusG": 1.5,
+      "ringsG": [0.5, 1.0, 1.5],
+      "ringLabelsG": [0.5, 1.0, 1.5],
+      "neutralRings": true,
+      "lowGLiveBallColor": "#edf4f7",
+      "lowGTracerColor": "#b4c5cc",
+      "tracerStyles": ["line", "dots", "ribbon", "slice"],
+      "persistenceOptionsSec": [0.5, 2, 5, 10, 12],
+      "defaultPersistenceSec": 5,
+      "note": "Non-alert performance reference only; 1.0 g is not a traction or tire-grip limit. Low-G (<=0.90 g) stays achromatic (crisp white live ball/digits + neutral gray fading tracer) to avoid semantic collision with Cold (#37cafa) and preserve peripheral attention for Oil Pressure / fluid alerts; blends into green (#4ec496) at >=1.00 g. Left placement minimizes LHD eye travel for active tracer evaluation; Oil Pressure sits top-left of the 2x2 grid directly beside the G-meter. SupraLink sign convention: lon < 0 = Brake (BRK up), lon > 0 = Accel (ACC down), lat < 0 = Left, lat > 0 = Right (kept intentionally pending parked-car check against driving.acceleration; trackday-hmi-guide uses +lon = BRK up)."
+    }
+  }
+}

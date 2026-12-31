@@ -31,7 +31,7 @@ BAR, RULE = (6, 11, 15, 255), (35, 64, 75, 255)
 TITLE_INK, COUNT_INK = (210, 232, 248, 255), (164, 189, 202, 255)
 # A tab's tile: the selected tab's rounded highlight with its icon.
 TILE = (-16, 2, ICON_SIZE + 16, HEIGHT - 2)
-TITLE_RIGHT = 300
+TITLE_RIGHT = 198
 
 
 def icon_left(tab, count):

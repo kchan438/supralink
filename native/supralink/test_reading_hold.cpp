@@ -434,7 +434,7 @@ int main() {
     rejectedLambdaAndMisses();
     checkRailPair();
     railPollingGap();
-    checkOil(0); checkOil(1);
+    checkOil(0); checkOil(1); checkOil(TRACKDAY_PAGE);
     lifecycle();
     sharedAcrossPages();
     pendingPageReads();
@@ -458,5 +458,25 @@ int main() {
     delayedFirstTemperaturePair();
     requestedPace();
     reportedUnavailableCurrent();
+
+    // Trackday MOST first-round temperature budget (12 * mostSlotMs).
+    {
+        ReadingHold th;
+        snapshot a=most(1000,TRACKDAY_PAGE);
+        a.updated=BIT(RPM)|BIT(PRESSURE);
+        put(&a,RPM,3200); put(&a,PRESSURE,52);
+        th.observe(a);
+        snapshot b=most(1300,TRACKDAY_PAGE);
+        b.updated=BIT(OIL);
+        put(&b,OIL,108);
+        th.observe(b);
+        uint64_t valid=0;
+        assert(!(staleAt(th,b,4500,&valid)&BIT(OIL)) && (valid&BIT(OIL)));
+        th.selectPage(OVERVIEW_PAGE,4600);
+        snapshot out=b;
+        th.display(out,4600);
+        assert(out.valid & BIT(OIL));
+    }
+
     puts("PASS: per-reading fresh/stale/expiry, measured poll periods, fixed cooling polls, failed reads, recovery and generation boundaries");
 }
