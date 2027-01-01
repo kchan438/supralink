@@ -13,6 +13,10 @@ permissions:
 
 jobs:
   native:
+    if: &same-repo >-
+      github.repository == 'kchan438/supralink' &&
+      (github.event_name == 'push' ||
+       github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -28,6 +32,7 @@ jobs:
           -DSUPRALINK_INSTALLER_GATEWAY -fsyntax-only native/supralink/plugin.cpp
 
   installer:
+    if: *same-repo
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
