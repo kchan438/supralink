@@ -2,24 +2,13 @@ from hashlib import sha256
 from pathlib import Path
 import os
 import argparse
-import struct
 import shutil
 import subprocess
 import tempfile
 from zipfile import ZipFile, ZIP_DEFLATED
 
 from dashboard_payload import read_dashboard_payload, release_archive_stem, release_tag
-
-
-def check_exe(data, machine, embedded):
-    if data[:2] != b"MZ":
-        raise ValueError("Windows executable header missing")
-    pe = struct.unpack_from("<I", data, 60)[0]
-    if data[pe:pe+4] != b"PE\0\0" or struct.unpack_from("<H", data, pe+4)[0] != machine:
-        raise ValueError("Incorrect Windows architecture")
-    for name, contents in embedded.items():
-        if contents not in data:
-            raise ValueError(f"Windows executable is missing embedded {name}")
+from windows_payload import ARCHITECTURES, FILEOPS, LAUNCHER, check_exe
 
 
 root = Path(__file__).resolve().parents[1]
@@ -32,18 +21,16 @@ exe_name = f'SupraLinkInstaller-{args.release}.exe' if args.release else 'SupraL
 out = root/'build'
 out.mkdir(exist_ok=True)
 payload = {f'SupraLink/{name}': data for name, data in read_dashboard_payload(args.payload).items()}
-payload['tools/gaugedeck-fileops'] = (root/'installer/payload/tools/gaugedeck-fileops').read_bytes()
+payload[FILEOPS] = (root/'installer/payload'/FILEOPS).read_bytes()
 if not all(payload.values()):
     raise ValueError('Installer payload contains an empty file')
 payload_manifest = ''.join(f'{sha256(data).hexdigest()}  {name}\n' for name, data in sorted(payload.items()))
 build_id = args.release or 'local-' + sha256(payload_manifest.encode()).hexdigest()
 files = {p.relative_to(root/'windows').as_posix():p.read_bytes() for p in (root/'windows').rglob('*')
          if p.is_file() and p.name not in {'LICENSE-EntryNav-Apps', 'setup.nsi'}}
-launcher = 'Open SupraLink Installer.cmd'
-files[launcher] = files[launcher].replace(b'SupraLinkInstaller.exe', exe_name.encode('ascii'))
+files[LAUNCHER] = files[LAUNCHER].replace(b'SupraLinkInstaller.exe', exe_name.encode('ascii'))
 go = os.environ.get('GO', 'go')
 env = dict(os.environ, CGO_ENABLED='0', GOPROXY='off', GOTOOLCHAIN='local', GOSUMDB='off', GOFLAGS='-mod=readonly')
-architectures = [('x64','amd64',0x8664), ('arm64','arm64',0xaa64)]
 with tempfile.TemporaryDirectory() as tmp:
     installer = Path(tmp)/'installer'
     shutil.copytree(root/'installer', installer, ignore=shutil.ignore_patterns('payload'))
@@ -57,7 +44,7 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run([go,'test','-v','-count=1','./...'],cwd=installer,env=test_env,check=True)
     webview = Path(subprocess.check_output([go, 'list', '-m', '-f', '{{.Dir}}', 'github.com/jchv/go-webview2'],
                                                cwd=installer, env=env, text=True).strip())
-    for folder, arch, machine in architectures:
+    for folder, arch, machine in ARCHITECTURES:
         loader = (webview/'webviewloader/sdk'/folder/'WebView2Loader.dll').read_bytes()
         check_exe(loader, machine, {})
         files[f'{folder}/WebView2Loader.dll'] = loader
@@ -85,7 +72,7 @@ with tempfile.TemporaryDirectory(dir=out) as tmp:
         for name,data in files.items():
             if z.read(prefix+name) != data:
                 raise ValueError(f'Windows installer ZIP readback failed for {name}')
-        for folder,_,machine in architectures:
+        for folder,_,machine in ARCHITECTURES:
             exe = z.read(prefix+folder+'/'+exe_name)
             check_exe(exe,machine,payload)
             print(folder, 'PE and byte-for-byte verification of', len(payload), 'embedded files passed.')
