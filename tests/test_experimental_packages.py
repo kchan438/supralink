@@ -1,5 +1,6 @@
 """Exercise the final cross-check before uploading either test download."""
 from pathlib import Path
+import struct
 import sys
 from tempfile import TemporaryDirectory
 import unittest
@@ -24,15 +25,52 @@ class ExperimentalPackagesTest(unittest.TestCase):
         self.pack(self.dashboard, self.payload)
         self.pack(self.portable, self.payload)
 
-    def pack(self, path, files):
+    def pack(self, path, files, *, omit=None, replace=None):
+        def pe(machine):
+            header = bytearray(64)
+            header[:2] = b"MZ"
+            struct.pack_into("<I", header, 60, 64)
+            return header + b"PE\0\0" + struct.pack("<H", machine)
+
+        entries = {"payload/SupraLink/" + name: data for name, data in files.items()}
+        if path == self.portable:
+            entries["Open SupraLink Installer.cmd"] = (root / "windows/Open SupraLink Installer.cmd").read_bytes()
+            embedded = b"".join(files.values()) + (root / "installer/payload/tools/gaugedeck-fileops").read_bytes()
+            for folder, machine in (("x64", 0x8664), ("arm64", 0xaa64)):
+                entries[folder + "/WebView2Loader.dll"] = pe(machine)
+                entries[folder + "/SupraLinkInstaller.exe"] = pe(machine) + embedded
+        entries.update(replace or {})
         with ZipFile(path, "w") as archive:
-            for name, data in files.items():
-                archive.writestr("SupraLink/payload/SupraLink/" + name, data)
-            if path == self.portable:
-                archive.writestr("SupraLink/README.md", "Portable installer")
+            for name, data in entries.items():
+                if name != omit:
+                    archive.writestr("SupraLink/" + name, data)
 
     def test_matching_payloads(self):
         verify_pair(self.dashboard, self.portable, self.payload)
+
+    def test_a_second_dashboard_is_not_a_portable_installer(self):
+        self.portable.write_bytes(self.dashboard.read_bytes())
+        with self.assertRaises(ValueError):
+            verify_pair(self.dashboard, self.portable, self.payload)
+
+    def test_missing_portable_components(self):
+        for name in ("Open SupraLink Installer.cmd", "x64/WebView2Loader.dll", "arm64/SupraLinkInstaller.exe"):
+            with self.subTest(name=name):
+                self.pack(self.portable, self.payload, omit=name)
+                with self.assertRaises(ValueError):
+                    verify_pair(self.dashboard, self.portable, self.payload)
+
+    def test_mixed_or_damaged_portable_components(self):
+        with ZipFile(self.portable) as archive:
+            exe = archive.read("SupraLink/x64/SupraLinkInstaller.exe")
+        for name, data in (("arm64/SupraLinkInstaller.exe", exe),
+                           ("x64/SupraLinkInstaller.exe", exe[:-1]),
+                           ("arm64/WebView2Loader.dll", b"MZ"),
+                           ("Open SupraLink Installer.cmd", b"")):
+            with self.subTest(name=name):
+                self.pack(self.portable, self.payload, replace={name: data})
+                with self.assertRaises(ValueError):
+                    verify_pair(self.dashboard, self.portable, self.payload)
 
     def test_either_archive_can_be_stale(self):
         for path in (self.dashboard, self.portable):

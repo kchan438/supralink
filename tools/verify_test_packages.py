@@ -5,6 +5,24 @@ from pathlib import Path
 from zipfile import ZipFile
 
 from dashboard_payload import read_dashboard_payload
+from windows_payload import ARCHITECTURES, FILEOPS, LAUNCHER, check_exe
+
+root = Path(__file__).resolve().parents[1]
+
+
+def verify_portable(archive, payload):
+    def component(name):
+        path = "SupraLink/" + name
+        if archive.namelist().count(path) != 1:
+            raise ValueError(f"Missing or duplicate portable component: {name}")
+        return archive.read(path)
+
+    if component(LAUNCHER) != (root / "windows" / LAUNCHER).read_bytes():
+        raise ValueError("Unexpected portable launcher")
+    embedded = {**payload, FILEOPS: (root / "installer/payload" / FILEOPS).read_bytes()}
+    for folder, _, machine in ARCHITECTURES:
+        check_exe(component(f"{folder}/WebView2Loader.dll"), machine, {})
+        check_exe(component(f"{folder}/SupraLinkInstaller.exe"), machine, embedded)
 
 
 def verify_pair(dashboard, portable, payload):
@@ -17,23 +35,24 @@ def verify_pair(dashboard, portable, payload):
         raise ValueError("SupraLink.manifest must record the hashes of this native pair")
 
     expected = {"SupraLink/payload/SupraLink/" + name: data for name, data in payload.items()}
-    for path in (dashboard, portable):
+    for path, is_portable in ((dashboard, False), (portable, True)):
         with ZipFile(path) as archive:
             names = archive.namelist()
-            if path == portable:
+            if is_portable:
                 names = [name for name in names if name.startswith("SupraLink/payload/")]
             if sorted(names) != sorted(expected):
                 raise ValueError(f"Unexpected payload entries in {path.name}")
             for name, data in expected.items():
                 if archive.read(name) != data:
                     raise ValueError(f"{path.name} has a different {name}")
+            if is_portable:
+                verify_portable(archive, payload)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--local", action="store_true", help="Compare with a fresh local native build")
     args = parser.parse_args()
-    root = Path(__file__).resolve().parents[1]
     build = root / "build"
     source = build / "native/SupraLink" if args.local else root / "installer/payload/SupraLink"
     verify_pair(build / "SupraLink-Dashboard.zip",

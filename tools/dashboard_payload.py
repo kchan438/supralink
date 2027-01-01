@@ -161,7 +161,7 @@ def validate_dashboard_menu(layout):
 
 
 def native_stamp(root, files):
-    """Fingerprint production sources and the two ARM binaries from one build."""
+    """Fingerprint production sources and all six outputs from one build."""
     patterns = ("native/supralink/*.h", "native/supralink/*.c", "native/supralink/plugin.cpp",
                 "native/supralink/build.sh", "native/supralink/bench-include/**/*",
                 "native/supralink/fullscreen_art.py", "native/supralink/footer_icons.py",
@@ -185,8 +185,7 @@ def native_stamp(root, files):
                 data = data.replace(b"\r\n", b"\n")
             sources.update(sha256(data).digest())
     return (f"{sources.hexdigest()}  sources\n"
-            + "".join(f"{sha256(files[name]).hexdigest()}  {name}\n"
-                      for name in ("libSupraLink.so", "supralink-collector-qnx")))
+            + "".join(f"{sha256(files[name]).hexdigest()}  {name}\n" for name in DASHBOARD_FILES))
 
 
 def read_dashboard_payload(directory):
@@ -199,7 +198,8 @@ def read_dashboard_payload(directory):
         if directory.resolve() == (root / folder).resolve():
             stamp_path = root / stamp
             if not stamp_path.is_file() or stamp_path.read_text() != native_stamp(root, files):
-                raise ValueError(f"Outdated {kind} native payload. Rebuild and sync both binaries and native.sha256.")
+                raise ValueError(f"Outdated {kind} native payload. Rebuild all six files and native.sha256 "
+                                 "together. See docs/EXPERIMENTAL_BUILDS.md.")
     return files
 
 

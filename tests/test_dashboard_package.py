@@ -8,18 +8,21 @@ import unittest
 from xml.etree import ElementTree
 from zipfile import ZipFile
 
+root = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(root / "tools"))
+from dashboard_payload import native_stamp
+
 
 class DashboardPackageTest(unittest.TestCase):
     commands = ("package-dashboard.py", "package-windows.py")
 
     def setUp(self):
-        root = Path(__file__).resolve().parents[1]
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         workspace = Path(temp.name)
         self.tools = workspace / "tools"
         self.tools.mkdir()
-        for name in (*self.commands, "dashboard_payload.py"):
+        for name in (*self.commands, "dashboard_payload.py", "windows_payload.py"):
             shutil.copy(root / "tools" / name, self.tools / name)
         self.output = workspace / "build"
         self.payload = workspace / "SupraLink"
@@ -56,11 +59,15 @@ class DashboardPackageTest(unittest.TestCase):
         (dest.parent / "native.sha256").write_text("obsolete")
         self.assertBothReject("Outdated local native payload")
 
+    def test_local_output_changes_invalidate_a_valid_stamp(self):
+        files = {path.name: path.read_bytes() for path in self.payload.iterdir()}
+        stamp = native_stamp(self.tools.parent, files)
+        for name in files:
+            with self.subTest(name=name):
+                changed = {**files, name: files[name] + b" "}
+                self.assertNotEqual(stamp, native_stamp(self.tools.parent, changed))
+
     def test_stamp_covers_compiled_assets(self):
-        import importlib.util
-        spec = importlib.util.spec_from_file_location("dashboard_payload", self.tools / "dashboard_payload.py")
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
         root = self.tools.parent
         files = {path.name: path.read_bytes() for path in self.payload.iterdir()}
         for name in ("native/supralink/fullscreen_art.py", "native/supralink/footer_layout.py",
@@ -69,11 +76,11 @@ class DashboardPackageTest(unittest.TestCase):
                      "installer/payload/SupraLink/SupraLink.xml",
                      "installer/payload/SupraLink/SupraLink_ALL_Images.zip"):
             with self.subTest(name=name):
-                before = mod.native_stamp(root, files)
+                before = native_stamp(root, files)
                 source = root / name
                 source.parent.mkdir(parents=True, exist_ok=True)
                 source.write_bytes(b"changed")
-                self.assertNotEqual(before, mod.native_stamp(root, files))
+                self.assertNotEqual(before, native_stamp(root, files))
 
     def test_missing_swipe_widget_is_rejected(self):
         with ZipFile(self.payload / "SupraLink_ALL_Widgets.zip", "w") as widgets:
